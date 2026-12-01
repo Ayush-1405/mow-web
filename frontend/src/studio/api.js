@@ -9,6 +9,16 @@ const rpc = async (name, args) => {
   return data;
 };
 
+// The compressed-storage functions (v3_38) may not be on the server yet (before that release is applied). Then the
+// Studio uses the original v3_36 functions and table reads, so opening and saving keep working either way.
+export const isMissingFunction = (err) => err?.code === "PGRST202" || /Could not find the function/i.test(err?.message || "");
+let NEW_STORAGE = null;   // null = not known yet, true / false after the first call
+async function withFallback(newer, older) {
+  if (NEW_STORAGE === false) return older();
+  try { const r = await newer(); NEW_STORAGE = true; return r; }
+  catch (err) { if (!isMissingFunction(err)) throw err; NEW_STORAGE = false; return older(); }
+}
+
 export const isConflict = (err) => /DS_CONFLICT/.test(err?.message || "");
 export const cleanError = (err) => String(err?.message || err || "Something went wrong.").replace(/^DS_CONFLICT:\s*/, "");
 
@@ -24,7 +34,16 @@ export async function listDrawings({ archived = false, projectId = null, search 
 }
 
 // Drawings are stored compressed (v3_38); older drawings may still hold a plain jsonb copy. Exactly one is filled.
-export async function loadDrawing(id) {
+async function loadDrawingOld(id) {
+  const { data, error } = await supabase.from("ds_drawings")
+    .select("id, name, project_id, department_id, data, version, updated_at, updated_by, archived_at, projects(project_code, customer)")
+    .eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Drawing not found, or you do not have access to it.");
+  return data;
+}
+export const loadDrawing = (id) => withFallback(() => loadDrawingNew(id), () => loadDrawingOld(id));
+async function loadDrawingNew(id) {
   const rows = await rpc("ds_load_drawing", { p_id: id });
   const r = Array.isArray(rows) ? rows[0] : rows;
   if (!r) throw new Error("Drawing not found, or you do not have access to it.");
@@ -42,7 +61,14 @@ export async function listRevisions(drawingId) {
   if (error) throw error;
   return data || [];
 }
-export async function loadRevision(id) {
+async function loadRevisionOld(id) {
+  const { data, error } = await supabase.from("ds_drawing_revisions").select("id, drawing_id, revision_no, label, data, drawing_version, created_at").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Revision not found.");
+  return data;
+}
+export const loadRevision = (id) => withFallback(() => loadRevisionNew(id), () => loadRevisionOld(id));
+async function loadRevisionNew(id) {
   const rows = await rpc("ds_load_revision", { p_id: id });
   const r = Array.isArray(rows) ? rows[0] : rows;
   if (!r) throw new Error("Revision not found.");
@@ -50,13 +76,23 @@ export async function loadRevision(id) {
   return { id: r.id, drawing_id: r.drawing_id, revision_no: r.revision_no, label: r.label, data: doc, drawing_version: r.drawing_version, created_at: r.created_at };
 }
 
-export async function createDrawing(name, projectId, doc) {
+export const createDrawing = (name, projectId, doc) => withFallback(() => createDrawingNew(name, projectId, doc), async () => {
+  const rows = await rpc("ds_create_drawing", { p_name: name, p_project_id: projectId || null, p_data: doc });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  return { id: r.id, version: r.version };
+});
+async function createDrawingNew(name, projectId, doc) {
   const p = await packDocument(doc);
   const rows = await rpc("ds_create_drawing_gz", { p_name: name, p_project_id: projectId || null, p_data_b64: p.b64, p_entity_count: p.entityCount, p_raw_bytes: p.rawBytes });
   const r = Array.isArray(rows) ? rows[0] : rows;
   return { id: r.id, version: r.version };
 }
-export async function saveDrawing(id, expectedVersion, doc) {
+export const saveDrawing = (id, expectedVersion, doc) => withFallback(() => saveDrawingNew(id, expectedVersion, doc), async () => {
+  const rows = await rpc("ds_save_drawing", { p_id: id, p_expected_version: expectedVersion, p_data: doc });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  return { version: r.version, updatedAt: r.updated_at };
+});
+async function saveDrawingNew(id, expectedVersion, doc) {
   const p = await packDocument(doc);
   const rows = await rpc("ds_save_drawing_gz", { p_id: id, p_expected_version: expectedVersion, p_data_b64: p.b64, p_entity_count: p.entityCount, p_raw_bytes: p.rawBytes });
   const r = Array.isArray(rows) ? rows[0] : rows;
