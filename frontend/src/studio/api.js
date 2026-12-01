@@ -1,6 +1,7 @@
 // Mood Design Studio — server access. Every read goes through row-level security; every write is a database function that
 // re-checks the caller (ds_* in v3_36). The full editable drawing is stored on the server, never only in the browser.
 import { supabase } from "../lib/supabase";
+import { packDocument, unpackDocument } from "./io/packing.js";
 
 const rpc = async (name, args) => {
   const { data, error } = await supabase.rpc(name, args);
@@ -22,13 +23,17 @@ export async function listDrawings({ archived = false, projectId = null, search 
   return data || [];
 }
 
+// Drawings are stored compressed (v3_38); older drawings may still hold a plain jsonb copy. Exactly one is filled.
 export async function loadDrawing(id) {
-  const { data, error } = await supabase.from("ds_drawings")
-    .select("id, name, project_id, department_id, data, version, updated_at, updated_by, archived_at, projects(project_code, customer)")
-    .eq("id", id).maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error("Drawing not found, or you do not have access to it.");
-  return data;
+  const rows = await rpc("ds_load_drawing", { p_id: id });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  if (!r) throw new Error("Drawing not found, or you do not have access to it.");
+  const doc = r.data_b64 ? await unpackDocument(r.data_b64) : r.data;
+  return {
+    id: r.id, name: r.name, project_id: r.project_id, department_id: r.department_id, data: doc, version: r.version,
+    updated_at: r.updated_at, updated_by: r.updated_by, archived_at: r.archived_at,
+    projects: r.project_id ? { project_code: r.project_code, customer: r.project_customer } : null,
+  };
 }
 
 export async function listRevisions(drawingId) {
@@ -38,15 +43,22 @@ export async function listRevisions(drawingId) {
   return data || [];
 }
 export async function loadRevision(id) {
-  const { data, error } = await supabase.from("ds_drawing_revisions").select("id, drawing_id, revision_no, label, data, drawing_version, created_at").eq("id", id).maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error("Revision not found.");
-  return data;
+  const rows = await rpc("ds_load_revision", { p_id: id });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  if (!r) throw new Error("Revision not found.");
+  const doc = r.data_b64 ? await unpackDocument(r.data_b64) : r.data;
+  return { id: r.id, drawing_id: r.drawing_id, revision_no: r.revision_no, label: r.label, data: doc, drawing_version: r.drawing_version, created_at: r.created_at };
 }
 
-export const createDrawing = (name, projectId, doc) => rpc("ds_create_drawing", { p_name: name, p_project_id: projectId || null, p_data: doc });
+export async function createDrawing(name, projectId, doc) {
+  const p = await packDocument(doc);
+  const rows = await rpc("ds_create_drawing_gz", { p_name: name, p_project_id: projectId || null, p_data_b64: p.b64, p_entity_count: p.entityCount, p_raw_bytes: p.rawBytes });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  return { id: r.id, version: r.version };
+}
 export async function saveDrawing(id, expectedVersion, doc) {
-  const rows = await rpc("ds_save_drawing", { p_id: id, p_expected_version: expectedVersion, p_data: doc });
+  const p = await packDocument(doc);
+  const rows = await rpc("ds_save_drawing_gz", { p_id: id, p_expected_version: expectedVersion, p_data_b64: p.b64, p_entity_count: p.entityCount, p_raw_bytes: p.rawBytes });
   const r = Array.isArray(rows) ? rows[0] : rows;
   return { version: r.version, updatedAt: r.updated_at };
 }

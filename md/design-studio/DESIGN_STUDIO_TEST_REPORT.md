@@ -114,3 +114,24 @@ Full suite 122/122. Browser: `dev/e2e_dwg_import.mjs` with samples B, C and D �
 
 Not tested yet: AutoCAD 2004 / 2010 / 2013 format files (the same layout, but no sample yet); designers checking imported
 drawings against AutoCAD side by side; saving the largest import (17 MB) to the live server.
+
+## 8. Compressed drawing storage (v3_38, added 2026-12-01)
+Problem found by the Owner: saving the 77,700-object import (17.4 MB JSON) failed with "canceling statement due to statement
+timeout". Measured on the live database (rolled back): turning 17 MB of text into jsonb took 10–52 s (8 s limit for signed-in
+requests); plain json parsing took 0.3 s, so the cost is jsonb construction itself — rounding numbers or using arrays did not
+get under 8 s.
+
+Fix: the browser gzips the drawing (CompressionStream) and the server stores the bytes (bytea) after checking access, version,
+gzip header and limits; no server-side JSON parsing. The same drawing is 3.17 MB compressed (4.2 MB sent).
+
+| Check (live database, rolled back, signed-in test user, 8 s limit) | Result |
+|---|---|
+| create the real 77,700-object drawing | 0.57 s |
+| save it | 0.19 s |
+| load it (identical bytes back) | 0.12 s |
+
+`backend/supabase/tests/design_studio_storage.sql` — 23/23 (access rules, conflicts, bad / uncompressed / oversized data
+refused, revisions keep the compressed copy and are returned without data, older app's jsonb saves still work and replace the
+compressed copy, 3 MB save in 0.16–0.20 s). Existing `design_studio.sql` 30/30 with v3_38 applied.
+`frontend/tests/studio_packing.test.mjs` — 4/4 (exact round trip of 50,000 objects, standard gzip, base64 with line breaks,
+damaged data). Full suite 126/126.

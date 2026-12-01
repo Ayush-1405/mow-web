@@ -23,6 +23,8 @@ The full feature register (with status per feature) is in the app: Help › Feat
 - Lineweight display (LWT) approximates 96 dpi on screen.
 - The drafting workspace is desktop-first: it needs a mouse, keyboard and a wide screen. The launcher list works on phones.
 - Grip editing is drag-to-move (click-hot-grip-then-click is not implemented).
+- Drawings are stored compressed (v3_38). The server checks size and format but does not read inside the drawing; every
+  object is validated in the browser when it is opened (nothing is dropped silently).
 - Local recovery copies are limited to drawings under ~4.5 MB of JSON (browser storage); bigger drawings rely on the server autosave every 15 s.
 - One person editing at a time per drawing: a second person's stale save is refused (conflict banner offering "save as copy"); there is no live co-editing.
 - Read-only revision tabs cannot be edited; "Save as copy" makes an editable drawing from them.
