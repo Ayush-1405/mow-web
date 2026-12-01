@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { t } from "../../lib/i18n";
 import { formatCurrency } from "../../lib/retailModules";
-import { listProjects, listInteriorPeople } from "../../lib/interiorApi";
+import { listProjects, listInteriorPeople, canEditInteriorProject } from "../../lib/interiorApi";
+import InteriorProjectEditModal from "./InteriorProjectEditModal.jsx";
 import InteriorAttachments from "./InteriorAttachments.jsx";
 import InteriorWorkingDrawings from "./InteriorWorkingDrawings.jsx";
 import InteriorSiteExecution from "./InteriorSiteExecution.jsx";
@@ -62,6 +63,9 @@ export default function InteriorProjectDetail({ lang, staffProfile, lookups }) {
   const [error, setError] = useState(false);
   const [project, setProject] = useState(null);
   const [people, setPeople] = useState([]);
+  const [canEdit, setCanEdit] = useState(false);   // admins + Interior Department Head (server decides)
+  const [editing, setEditing] = useState(false);
+  const [savedMsg, setSavedMsg] = useState(false);
   // "project-timeline" is accepted as an alias for the tab's own "projectTimeline"
   // key so a plain, readable query string (?tab=project-timeline) works
   // without requiring callers to know the internal camelCase key.
@@ -78,12 +82,13 @@ export default function InteriorProjectDetail({ lang, staffProfile, lookups }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
-    const [{ data, error: err }, peopleRes] = await Promise.all([listProjects(), listInteriorPeople()]);
+    const [{ data, error: err }, peopleRes, editAllowed] = await Promise.all([listProjects(), listInteriorPeople(), canEditInteriorProject()]);
     if (err) { setError(true); setLoading(false); return; }
     const found = (data || []).find((p) => p.id === projectId);
     if (!found) { setError(true); setLoading(false); return; }
     setProject(found);
     setPeople(peopleRes.data || []);
+    setCanEdit(editAllowed);
     setLoading(false);
   }, [projectId]);
 
@@ -123,10 +128,26 @@ export default function InteriorProjectDetail({ lang, staffProfile, lookups }) {
           <div className="sub">{t("interiorLiveDataNote", lang)}</div>
         </div>
         <ChatButton projectId={projectId} label={`💬 ${t("projectChatLabel", lang)}`} />
+        {canEdit && (
+          <button className="btn btn-outline" style={{ marginTop: 0, width: "auto" }} onClick={() => { setSavedMsg(false); setEditing(true); }}>
+            ✏️ {t("editProjectButton", lang)}
+          </button>
+        )}
         <button className="btn btn-outline" style={{ marginTop: 0, width: "auto" }} onClick={() => navigate(`/interior-projects/master-report/${projectId}`)}>
           {t("masterReportButtonLabel", lang)}
         </button>
       </div>
+
+      {savedMsg && <div className="msg success">{t("editProjectSavedMsg", lang)}</div>}
+      {editing && (
+        <InteriorProjectEditModal
+          lang={lang}
+          project={project}
+          people={people}
+          onCancel={() => setEditing(false)}
+          onSaved={(updated) => { setProject((p) => ({ ...p, ...updated })); setEditing(false); setSavedMsg(true); }}
+        />
+      )}
 
       <div className="dept-meta-grid">
         <div className="card dept-meta-tile"><div className="label">{t("stageLabel", lang)}</div><div className="value">{project.stage}</div></div>

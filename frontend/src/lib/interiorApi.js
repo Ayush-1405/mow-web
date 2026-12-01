@@ -201,6 +201,27 @@ export async function updateProjectField(id, field, value) {
 // a blind spread of a form object, so a stray extra key on the client
 // object can never leak into an unintended column. last_update is touched
 // the same way updateProjectField() does.
+// Edit project (customer, location, value, dates, lead/assistant) — admins and the Interior Department Head only.
+// The server decides (interior_can_edit_project / interior_edit_project, v3_37) and writes Activity History itself;
+// a database guard also stops anyone else changing the value, customer, due date or team through a plain update.
+export async function canEditInteriorProject() {
+  const { data, error } = await supabase.rpc("interior_can_edit_project");
+  return !error && data === true;
+}
+
+export async function editInteriorProject(id, { customer, location, project_value, start_date, due_date, lead_executive_id, executive_assistant_id }) {
+  return supabase.rpc("interior_edit_project", {
+    p_project_id: id,
+    p_customer: customer,
+    p_location: location || null,
+    p_project_value: project_value,
+    p_start_date: start_date || null,
+    p_due_date: due_date || null,
+    p_lead_executive_id: lead_executive_id || null,
+    p_executive_assistant_id: executive_assistant_id || null,
+  });
+}
+
 export async function updateProjectDetails(id, { location, start_date, next_update, on_time, next_action, remarks }) {
   const patch = { location, start_date, next_update, on_time, next_action, remarks, last_update: new Date().toISOString().slice(0, 10) };
   const { data, error } = await supabase.from("projects").update(patch).eq("id", id).select().single();
