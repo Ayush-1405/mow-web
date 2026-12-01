@@ -10,10 +10,10 @@ import { formatLength } from "../../studio/core/units.js";
 import * as api from "../../studio/api.js";
 import { MENUS, RIBBON } from "./menus.js";
 import { Icon } from "./icons.jsx";
-import { HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { DimStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 
-const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
+const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
 const AUTOSAVE_MS = 15000;
 const STATUS = {
   saved: ["Saved", "ok"], dirty: ["Unsaved changes", "warn"], saving: ["Saving…", "warn"], offline: ["Offline — kept on this device", "err"],
@@ -58,7 +58,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }),
+      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
     },
   }), [setPref]);
@@ -290,6 +290,7 @@ export default function StudioWorkspace() {
 
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "dimstyle" && ctl && <DimStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
       {dialog?.type === "help" && <HelpDialog tab={dialog.tab} onClose={() => setDialog(null)} />}
       {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}

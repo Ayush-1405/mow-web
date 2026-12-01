@@ -52,6 +52,7 @@ const P = {
   block: <><rect x="4" y="4" width="7" height="7" /><circle cx="16.5" cy="7.5" r="3.5" /><rect x="4" y="14" width="16" height="6" strokeDasharray="2 2" /></>,
   attdef: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 14l2-5 2 5M7.8 12.3h2.4M14 10h4M14 14h3" /></>,
   attedit: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 12h6M15 15l4-4-1.5-1.5-4 4z" /></>,
+  dimstyle: <><path d="M4 6v7M20 6v7M4 10h16" /><path d="M7 18h10M9 15h6" /></>,
   planned: <><circle cx="12" cy="12" r="8" strokeDasharray="2.5 2.5" /><path d="M12 8v4l3 2" /></>,
 };
 

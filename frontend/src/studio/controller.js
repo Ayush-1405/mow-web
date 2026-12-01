@@ -97,6 +97,7 @@ export class TabController {
       case "LAYER": ui.openLayers(); break;
       case "UNITS": ui.openUnits(); break;
       case "OSNAP": ui.openOsnap(); break;
+      case "DIMSTYLE": ui.openDimStyle?.(); break;
       case "REGEN": this.redraw(); break;
       case "ORTHO": case "GRID": case "SNAP": { const k = name.toLowerCase(); this.env.setPref(k, !this.env.prefs()[k]); this.engine.log(`${name} ${this.env.prefs()[k] ? "on" : "off"}`); this.redraw(); break; }
       case "SELECTALL": this.setSelection(this.allEditable()); break;
@@ -183,7 +184,7 @@ export class TabController {
     return {
       cursor: this.cursor, cursorWorld: this.cursorWorld, snap: this.snap, base, preview, tip,
       rect: this.press?.mode === "rect" ? { a: this.press.start, b: this.cursor } : null,
-      hover: picking && !this.press ? this.hover : null, crosshair: true, picking,
+      hover: picking && !this.press ? this.hover : null, crosshair: true, picking, cursorSize: this.env.prefs().cursorSize ?? 100,
       guides: this.guides, acquired: this.wantsPoint() ? this.acquired : null,
     };
   }

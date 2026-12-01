@@ -247,6 +247,7 @@ test("DIMRADIUS / DIMDIAMETER / DIMANGULAR through the command line", () => {
 // ------------------------------------------------------------------ leader
 test("LEADER: arrow point, bend, landing, note", () => {
   const { drawing, type } = setup();
+  drawing.doc.settings.dimStyle = { textHeight: 100 };                  // the drawing style sets leader / dimension text height
   type("LE", "0,0", "500,500", "1000,500", "SEE DETAIL A", "");
   const l = ofType(drawing, "leader")[0];
   assert.equal(l.pts.length, 3); assert.equal(l.text, "SEE DETAIL A");
