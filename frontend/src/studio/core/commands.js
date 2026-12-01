@@ -21,7 +21,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   POL: "POLYGON", DT: "TEXT", T: "MTEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
   EL: "ELLIPSE", SPL: "SPLINE", H: "HATCH", BH: "HATCH", MT: "MTEXT", DRA: "DIMRADIUS", DDI: "DIMDIAMETER", DAN: "DIMANGULAR",
   LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
-  B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT",
+  B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -260,7 +260,24 @@ def("ERASE", "Delete objects.", function* (ctx) {
 
 // ------------------------------------------------------------------------------------------------ Phase 3: editing tools
 const CURVES = ["line", "arc", "circle", "polyline"];
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, dimH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+/** A round text height near `h` (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 × 10^k). */
+export function niceHeight(h) {
+  if (!(h > 0)) return 100;
+  const k = Math.pow(10, Math.floor(Math.log10(h)));
+  const steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  return steps.map((s) => s * k).reduce((best, v) => (Math.abs(Math.log(v / h)) < Math.abs(Math.log(best / h)) ? v : best), k);
+}
+/**
+ * Size and marks for a new dimension / leader. The drawing's dimension style wins; without one the text is made readable
+ * at the current zoom (about 14 px tall), so a dimension never shows as lines only.
+ */
+export function dimProps(ctx) {
+  const st = ctx.drawing.doc.settings.dimStyle || {};
+  const worldPerPx = (ctx.view.pickTolerance?.() ?? 6) / 6;
+  const h = st.textHeight > 0 ? st.textHeight : niceHeight(14 * worldPerPx);
+  return { h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize } : {}) };
+}
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -496,15 +513,15 @@ function* dimCommand(ctx, kind) {
     const m = G.mid(p1.point, p2.point);
     return Math.abs(at.y - m.y) >= Math.abs(at.x - m.x) ? 0 : Math.PI / 2;
   };
-  const make = (at) => ({ type: "dim", kind, p1: p1.point, p2: p2.point, at, rot: kind === "linear" ? linearRot(at) : 0, h: LAST.dimH });
+  const make = (at) => ({ type: "dim", kind, p1: p1.point, p2: p2.point, at, rot: kind === "linear" ? linearRot(at) : 0, ...dimProps(ctx) });
   for (;;) {
     const options = [...(kind === "linear" ? [opt("H", "Horizontal"), opt("V", "Vertical")] : []), opt("T", "Text height")];
     const r = yield { want: "point", prompt: "Specify dimension line location", options, noOrtho: true, preview: (p) => [make(p)] };
     if (r.option?.key === "H") { force = 0; continue; }
     if (r.option?.key === "V") { force = Math.PI / 2; continue; }
     if (r.option?.key === "T") {
-      const v = yield { want: "value", kind: "length", prompt: "Specify dimension text height", defaultText: formatLength(LAST.dimH, ctx.units()), allowNone: true };
-      if (!v.none && v.value > 0) LAST.dimH = v.value;
+      const v = yield { want: "value", kind: "length", prompt: "Specify dimension text height (for this drawing)", defaultText: formatLength(dimProps(ctx).h, ctx.units()), allowNone: true };
+      if (!v.none && v.value > 0) ctx.drawing.transact("Dimension style", (tx) => tx.set("settings.dimStyle", { ...(ctx.drawing.doc.settings.dimStyle || {}), textHeight: v.value }));
       continue;
     }
     if (!r.point) return;
@@ -688,7 +705,7 @@ function* radialDim(ctx, kind) {
   if (!s.e) return;
   const e = s.e, u = G.normalize(G.sub(s.point, e.c));
   const p1 = kind === "radius" ? e.c : G.add(e.c, G.mul(u, -e.r)), p2 = G.add(e.c, G.mul(u, e.r));
-  const make = (at) => ({ type: "dim", kind, p1, p2, at, rot: 0, h: LAST.dimH });
+  const make = (at) => ({ type: "dim", kind, p1, p2, at, rot: 0, ...dimProps(ctx) });
   const r = yield { want: "point", prompt: "Specify dimension line location", noOrtho: true, preview: (p) => [make(p)] };
   if (!r.point) return;
   const d = addEntity(ctx, "Dimension", make(r.point));
@@ -706,7 +723,7 @@ def("DIMANGULAR", "Angle between two lines, of an arc, or between three points (
     make = (at) => {
       const R = Math.max(G.dist(a.c, at), 1e-6);
       const inSector = G.angleInArc(G.normAngle(G.angleOf(a.c, at)), a.a0, a.a1);
-      return { type: "dim", kind: "angular", c: a.c, p1: G.arcPoint(a.c, a.r, a.a0), p2: G.arcPoint(a.c, a.r, a.a1), at: inSector ? at : G.arcPoint(a.c, R, mid), rot: 0, h: LAST.dimH };
+      return { type: "dim", kind: "angular", c: a.c, p1: G.arcPoint(a.c, a.r, a.a0), p2: G.arcPoint(a.c, a.r, a.a1), at: inSector ? at : G.arcPoint(a.c, R, mid), rot: 0, ...dimProps(ctx) };
     };
   } else if (s.e?.type === "line") {
     const l1 = s.e;
@@ -734,13 +751,13 @@ def("DIMANGULAR", "Angle between two lines, of an arc, or between three points (
       if (i < 0) i = 0;
       const ra = rays[i], rb = rays[(i + 1) % 4];
       const leg = (r) => G.add(X, G.mul(r.dir, r.reach > 1e-6 ? r.reach : Math.max(R, 1)));
-      return { type: "dim", kind: "angular", c: X, p1: leg(ra), p2: leg(rb), at, rot: 0, h: LAST.dimH };
+      return { type: "dim", kind: "angular", c: X, p1: leg(ra), p2: leg(rb), at, rot: 0, ...dimProps(ctx) };
     };
   } else if (s.none) {
     const v = yield { want: "point", prompt: "Specify angle vertex" }; if (!v.point) return;
     const a = yield { want: "point", prompt: "Specify first angle endpoint", base: v.point }; if (!a.point) return;
     const b = yield { want: "point", prompt: "Specify second angle endpoint", base: v.point }; if (!b.point) return;
-    make = (at) => ({ type: "dim", kind: "angular", c: v.point, p1: a.point, p2: b.point, at, rot: 0, h: LAST.dimH });
+    make = (at) => ({ type: "dim", kind: "angular", c: v.point, p1: a.point, p2: b.point, at, rot: 0, ...dimProps(ctx) });
   } else return;
   const r = yield { want: "point", prompt: "Specify dimension arc line location", noOrtho: true, preview: (p) => [make(p)] };
   if (!r.point) return;
@@ -753,7 +770,7 @@ def("LEADER", "Arrow with a note: pick the arrow point, then the bend points, th
   const pts = [first.point];
   for (;;) {
     const r = yield { want: "point", prompt: pts.length >= 2 ? "Specify next point (Enter to type the note)" : "Specify next point", base: pts[pts.length - 1], allowNone: pts.length >= 2,
-      preview: (p) => (G.dist(p, pts[0]) > 0 ? [{ type: "leader", pts: [...pts, p], text: "", h: LAST.dimH }] : []) };
+      preview: (p) => (G.dist(p, pts[0]) > 0 ? [{ type: "leader", pts: [...pts, p], text: "", h: dimProps(ctx).h }] : []) };
     if (r.none) break;
     if (!r.point) return;
     if (G.samePoint(r.point, pts[pts.length - 1])) { ctx.message("That point is the same as the previous one."); continue; }
@@ -766,7 +783,7 @@ def("LEADER", "Arrow with a note: pick the arrow point, then the bend points, th
     if (t.none || !t.value) break;
     lines.push(t.value);
   }
-  addEntity(ctx, "Leader", { type: "leader", pts, text: lines.join("\n").slice(0, 2000), h: LAST.dimH });
+  addEntity(ctx, "Leader", { type: "leader", pts, text: lines.join("\n").slice(0, 2000), h: dimProps(ctx).h });
 });
 
 def("STRETCH", "Stretch: drag a crossing window over the points to move, then give the base and second points.", function* (ctx) {
@@ -969,7 +986,8 @@ def("PASTECLIP", "Paste the clipboard at an insertion point.", function* (ctx) {
 // one-step commands handled by the host UI
 for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
-  ["LAYER", "Open the layer manager."], ["UNITS", "Drawing units and precision."], ["OSNAP", "Object snap settings."],
+  ["LAYER", "Open the layer manager."], ["UNITS", "Drawing units and precision."], ["OSNAP", "Object snap, tracking and cursor settings."],
+  ["DIMSTYLE", "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions)."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield

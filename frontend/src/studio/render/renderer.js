@@ -197,6 +197,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     if (e.type === "dim" || e.type === "leader") {
       ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
       tracePath(ctx, view, e); ctx.stroke();
+      if (e.arrow === "dot") { ctx.fillStyle = ink; for (const a of E.dimGeometry(e).arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(1, a.r * view.scale), 0, G.TAU); ctx.fill(); } }
       const t = e.type === "dim" ? E.dimGeometry(e, units).text : E.leaderGeometry(e).text;
       if (t) drawText(ctx, view, t, ink);
       return;
@@ -302,9 +303,14 @@ export function drawOverlay(canvas, view, o, themeName = "light") {
   if (o.cursor && o.crosshair) {
     const s = o.cursor;
     ctx.strokeStyle = theme.cross; ctx.lineWidth = 1;
+    // cursor size: percentage of the screen (100 = lines across the whole canvas, like AutoCAD's CURSORSIZE)
+    const pct = Math.max(1, Math.min(100, o.cursorSize ?? 100));
+    const half = pct >= 100 ? Infinity : (Math.max(view.w, view.h) * pct) / 200;
+    const x0 = Math.max(0, s.x - half), x1 = Math.min(view.w, s.x + half), y0 = Math.max(0, s.y - half), y1 = Math.min(view.h, s.y + half);
+    const gap = Math.min(6, half / 3);
     ctx.beginPath();
-    ctx.moveTo(0, Math.round(s.y) + 0.5); ctx.lineTo(s.x - 6, Math.round(s.y) + 0.5); ctx.moveTo(s.x + 6, Math.round(s.y) + 0.5); ctx.lineTo(view.w, Math.round(s.y) + 0.5);
-    ctx.moveTo(Math.round(s.x) + 0.5, 0); ctx.lineTo(Math.round(s.x) + 0.5, s.y - 6); ctx.moveTo(Math.round(s.x) + 0.5, s.y + 6); ctx.lineTo(Math.round(s.x) + 0.5, view.h);
+    ctx.moveTo(x0, Math.round(s.y) + 0.5); ctx.lineTo(s.x - gap, Math.round(s.y) + 0.5); ctx.moveTo(s.x + gap, Math.round(s.y) + 0.5); ctx.lineTo(x1, Math.round(s.y) + 0.5);
+    ctx.moveTo(Math.round(s.x) + 0.5, y0); ctx.lineTo(Math.round(s.x) + 0.5, s.y - gap); ctx.moveTo(Math.round(s.x) + 0.5, s.y + gap); ctx.lineTo(Math.round(s.x) + 0.5, y1);
     ctx.stroke();
     if (o.picking) ctx.strokeRect(Math.round(s.x) - 4.5, Math.round(s.y) - 4.5, 9, 9);
   }

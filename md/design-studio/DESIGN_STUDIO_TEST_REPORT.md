@@ -173,3 +173,12 @@ crossing at (1000,1000)), perpendicular (300,0) and tangent (3050, 86.603) snaps
 Browser (`dev/e2e_phase3c.mjs`, headless Edge, real mouse): Insert ribbon enabled, BLOCK from the ribbon, INSERT (one rotated),
 Properties of a block copy, redefinition, POLAR line exactly at 45°, OTRACK click exactly on y = 800 after pausing on a corner — 7/7.
 Not tested yet: designers using blocks and tracking on real work.
+
+## 12. Readable dimensions, dimension style, cursor size (added 2026-12-01)
+Reported: dimensions showed "in line only" — the number was missing. Cause: a fixed 100 mm text height; on the company's large
+plans (drawn in inches, many metres across) that is 1-2 px on screen, below what can be drawn. Fixed: a new dimension takes the
+drawing's dimension style, or (when none is set) a round height about 14 px tall at the zoom it is drawn (30 m plan -> 400 mm).
+`tests/studio_dimstyle.test.mjs` 5/5 (round heights, automatic size, style with ticks + arrow size, dots explode to circles,
+height typed in DIMLINEAR saved for the drawing). Full suite 168/168.
+Browser (`dev/e2e_dimstyle.mjs`, real mouse): dimension on a 30 m plan readable (12.6 px), Format > Dimension style sets text 350
++ architectural ticks on both existing dimensions, two dimensions edited together in Properties, cursor size 10 % — 7/7.

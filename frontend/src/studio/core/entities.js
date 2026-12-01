@@ -10,6 +10,7 @@
 //   dim       { kind: linear|aligned, p1, p2, at (a point on the dimension line), rot (direction; linear = 0 or 90°), h (text height), text? (override) }
 //             kind radius: p1 = centre, p2 = a point on the curve; diameter: p1, p2 = the two ends; angular: c = vertex,
 //             p1 / p2 on the two legs. at = where the dimension line / text goes.
+//             Optional: arrow: "arrow" (default) | "tick" (architectural oblique stroke) | "dot"; as = arrow size (default = h)
 //   text.width (optional, > 0): multiline text wrapped to that width (MTEXT)
 //   ellipse   { c, ax, ratio, t0, t1 }            (see curves.js)
 //   spline    { deg, ctrl, knots, fit? }           (see curves.js)
@@ -207,6 +208,16 @@ const arrow = (segs, tip, dir, ah, aw) => {
   const w = { x: -dir.y, y: dir.x }, back = G.add(tip, G.mul(dir, ah));
   segs.push([tip, G.add(back, G.mul(w, aw))], [tip, G.add(back, G.mul(w, -aw))]);
 };
+export const ARROW_TYPES = ["arrow", "tick", "dot"];
+/** The end mark of a dimension line: arrowhead, 45° architectural tick, or a dot (drawn as a small closed arc). */
+function endMark(segs, arcs, tip, dir, e) {
+  const s = e.as > 0 ? e.as : e.h;
+  if (e.arrow === "tick") {
+    const t = G.normalize({ x: dir.x - dir.y, y: dir.y + dir.x });          // dir turned 45°
+    segs.push([G.add(tip, G.mul(t, -s / 2)), G.add(tip, G.mul(t, s / 2))]);
+  } else if (e.arrow === "dot") arcs.push({ c: tip, r: s * 0.2, a0: 0, a1: 0 });
+  else arrow(segs, tip, dir, s, s * 0.35);
+}
 /** Text that reads left to right along direction rot, placed off x h above the point. */
 function readable(p, rot, h, value, off = 0.3) {
   let trot = G.normAngle(rot);
@@ -227,7 +238,7 @@ function landing(segs, from, at, h, value) {
  * Returns { segments, arcs, text, len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
  */
 export function dimGeometry(e, units) {
-  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = h, aw = h * 0.35;
+  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = e.as > 0 ? e.as : h;
   const segs = [], arcs = [];
   if (e.kind === "radius" || e.kind === "diameter") {
     const c = e.kind === "radius" ? e.p1 : G.mid(e.p1, e.p2);
@@ -242,17 +253,17 @@ export function dimGeometry(e, units) {
     if (e.kind === "diameter") {
       const q0 = G.add(c, G.mul(u, -r));
       segs.push([q0, q]);
-      arrow(segs, q0, u, ah, aw);
-      arrow(segs, q, G.mul(u, -1), ah, aw);
+      endMark(segs, arcs, q0, u, e);
+      endMark(segs, arcs, q, G.mul(u, -1), e);
       if (outside) { segs.push([q, e.at]); text = landing(segs, q, e.at, h, value); }
       else text = readable(c, G.angleOf(q0, q), h, value);
     } else if (outside) {
       segs.push([q, e.at]);
-      arrow(segs, q, u, ah, aw);
+      endMark(segs, arcs, q, u, e);
       text = landing(segs, q, e.at, h, value);
     } else {
       segs.push([c, q]);
-      arrow(segs, q, G.mul(u, -1), ah, aw);
+      endMark(segs, arcs, q, G.mul(u, -1), e);
       text = readable(G.mid(c, q), G.angleOf(c, q), h, value);
     }
     return { segments: segs, arcs, text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) };
@@ -270,8 +281,8 @@ export function dimGeometry(e, units) {
     arcs.push({ c: e.c, r: R, a0: G.normAngle(s0), a1: G.normAngle(s1) });
     const A0 = G.arcPoint(e.c, R, s0), A1 = G.arcPoint(e.c, R, s1);
     if (R * sweep > 2.5 * ah) {
-      arrow(segs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, ah, aw);
-      arrow(segs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, ah, aw);
+      endMark(segs, arcs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, e);
+      endMark(segs, arcs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, e);
     }
     const m = s0 + sweep / 2;
     const measure = angleText(sweep, units), value = e.text || measure;
@@ -295,8 +306,8 @@ export function dimGeometry(e, units) {
   segs.push([d1, d2]);
   if (G.dist(d1, d2) > 1e-9) {
     const u = G.normalize(G.sub(d2, d1));
-    arrow(segs, d1, u, ah, aw);
-    arrow(segs, d2, G.mul(u, -1), ah, aw);
+    endMark(segs, arcs, d1, u, e);
+    endMark(segs, arcs, d2, G.mul(u, -1), e);
   }
   const measure = dimText(len, units);
   return { rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) };
@@ -442,6 +453,7 @@ const T = {
     moveGrip: (e, i, p) => (i === 0 ? { ...e, p1: cp(p) } : i === 1 ? { ...e, p2: cp(p) } : i === 2 ? { ...e, at: cp(p) } : { ...e, c: cp(p) }),
     transform: (e, m) => {
       const out = { ...e, p1: G.mApply(m, e.p1), p2: G.mApply(m, e.p2), at: G.mApply(m, e.at), h: e.h * G.mUniformScale(m) };
+      if (e.as > 0) out.as = e.as * G.mUniformScale(m);
       if (e.c) out.c = G.mApply(m, e.c);
       if (e.kind === "linear") {
         const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) });
@@ -452,6 +464,7 @@ const T = {
     length: (e) => (e.kind === "angular" ? 0 : dimGeometry(e).len),
     valid: (e) => DIM_KINDS.includes(e.kind) && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
       && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
+      && (e.arrow === undefined || ARROW_TYPES.includes(e.arrow)) && (e.as === undefined || (fin(e.as) && e.as > 0))
       && (e.kind === "angular"
         ? finPt(e.c) && G.dist(e.c, e.p1) >= G.TOL.zeroLength && G.dist(e.c, e.p2) >= G.TOL.zeroLength
           && Math.abs(G.ccwSweep(G.angleOf(e.c, e.p1), G.angleOf(e.c, e.p2))) > 1e-9 && G.dist(e.c, e.at) >= G.TOL.zeroLength

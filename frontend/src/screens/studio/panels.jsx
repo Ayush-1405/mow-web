@@ -121,6 +121,25 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
     </>
   ) : null;
 
+  // dimensions (one or many): text height and end marks edit them all together
+  const dims = sel.length && sel.every((e) => e.type === "dim") ? sel : null;
+  const dimSection = dims ? (
+    <>
+      <div className="mds-psec">{dims.length > 1 ? `Dimensions (${dims.length})` : "Dimension style"}</div>
+      <Row label="Text height"><EditField readOnly={ro} text={common("h") === VARIES ? VARIES : fl(common("h"))} parse={pl}
+        onCommit={(v) => (v > 0 ? bulk("h", v) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+      <Row label="Arrows"><span className="v"><select disabled={ro} value={common("arrow") === VARIES ? VARIES : common("arrow") || "arrow"}
+        onChange={(ev) => apply("Properties", () => sel.map((e) => { const { arrow: _a, ...rest } = e; return ev.target.value === "arrow" ? rest : { ...rest, arrow: ev.target.value }; }))}>
+        {common("arrow") === VARIES && <option value={VARIES}>{VARIES}</option>}
+        <option value="arrow">Arrowheads</option><option value="tick">Architectural ticks</option><option value="dot">Dots</option>
+      </select></span></Row>
+      <Row label="Arrow size"><EditField readOnly={ro} text={common("as") === VARIES ? VARIES : common("as") ? fl(common("as")) : ""}
+        parse={(t) => (String(t).trim() === "" ? { ok: true, value: 0 } : pl(t))}
+        onCommit={(v) => apply("Properties", () => sel.map((e) => { const { as: _s, ...rest } = e; return v > 0 ? { ...rest, as: v } : rest; }))} /></Row>
+      <div className="mds-pnote">Leave Arrow size empty to match the text height. Format &gt; Dimension style (D) sets these for the whole drawing.</div>
+    </>
+  ) : null;
+
   let geom = null;
   if (one) {
     const e = one;
@@ -189,7 +208,6 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Text override"><EditField readOnly={ro} text={e.text || ""}
           parse={(t) => (String(t).length <= 200 ? { ok: true, value: String(t).trim() } : { ok: false })}
           onCommit={(v) => upd({ text: v || undefined })} /></Row>
-        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
       </>);
     }
   }
@@ -281,6 +299,7 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         {general}
         {one && <div className="mds-psec">Geometry</div>}
         {geom}
+        {dimSection}
         {sel.length > 1 && <div className="mds-pnote">Select a single object to edit its geometry. Layer, colour, linetype and lineweight change for all {sel.length}.</div>}
       </div>
     </aside>
@@ -360,10 +379,59 @@ export function UnitsDialog({ ctl, onClose }) {
 }
 
 // ------------------------------------------------------------------------------------------------ object snaps
+export function DimStyleDialog({ ctl, onClose }) {
+  const d = ctl.drawing;
+  const units = d.doc.settings.units;
+  const inUnit = defaultInputUnit(units.format);
+  const st = d.doc.settings.dimStyle || {};
+  const [h, setH] = useState(st.textHeight > 0 ? formatLength(st.textHeight, units) : "");
+  const [arrow, setArrow] = useState(st.arrow || "arrow");
+  const [as, setAs] = useState(st.arrowSize > 0 ? formatLength(st.arrowSize, units) : "");
+  const [applyAll, setApplyAll] = useState(true);
+  const [err, setErr] = useState(null);
+  const count = Object.values(d.doc.entities).filter((e) => e.type === "dim").length;
+  const len = (t) => { if (!String(t).trim()) return { ok: true, value: 0 }; const r = parseLength(t, inUnit); return r.ok && r.mm > 0 ? { ok: true, value: r.mm } : { ok: false }; };
+  const save = () => {
+    const th = len(h), az = len(as);
+    if (!th.ok) { setErr("Text height must be a length greater than zero (or empty for automatic)."); return; }
+    if (!az.ok) { setErr("Arrow size must be a length greater than zero (or empty)."); return; }
+    const next = { ...(th.value ? { textHeight: th.value } : {}), arrow, ...(az.value ? { arrowSize: az.value } : {}) };
+    try {
+      d.transact("Dimension style", (tx) => {
+        tx.set("settings.dimStyle", next);
+        if (applyAll) for (const e of Object.values(d.doc.entities)) {
+          if (e.type !== "dim") continue;
+          const { arrow: _a, as: _s, ...rest } = e;
+          tx.update({ ...rest, ...(th.value ? { h: th.value } : {}), ...(arrow !== "arrow" ? { arrow } : {}), ...(az.value ? { as: az.value } : {}) });
+        }
+      });
+      onClose();
+    } catch (e) { setErr(e.message); }
+  };
+  return (
+    <Modal title="Dimension style" size="narrow" onClose={onClose}
+      foot={<><button type="button" className="mds-btn" onClick={onClose}>Cancel</button><button type="button" className="mds-btn primary" onClick={save}>Save</button></>}>
+      {err && <div className="mds-perr">{err}</div>}
+      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Text height</span>
+        <input aria-label="Text height" value={h} placeholder="automatic" onChange={(e) => setH(e.target.value)} /></label>
+      <p className="mds-note">Empty = automatic: new dimensions get text that is readable at the zoom you draw them at. For plans plotted at 1:50, 2.5 mm on paper = 125 mm.</p>
+      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Ends</span>
+        <select aria-label="Ends" value={arrow} onChange={(e) => setArrow(e.target.value)}>
+          <option value="arrow">Arrowheads</option><option value="tick">Architectural ticks</option><option value="dot">Dots</option>
+        </select></label>
+      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Arrow size</span>
+        <input aria-label="Arrow size" value={as} placeholder="same as text" onChange={(e) => setAs(e.target.value)} /></label>
+      <label style={{ display: "flex", gap: 8, padding: "6px 0" }}><input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
+        Also change the {count} existing dimension{count === 1 ? "" : "s"} in this drawing</label>
+      <p className="mds-note">Units and precision of the numbers come from Format &gt; Units.</p>
+    </Modal>
+  );
+}
+
 export function OsnapDialog({ prefs, setPref, onClose }) {
   const o = prefs.osnap;
   return (
-    <Modal title="Object snap settings" size="narrow" onClose={onClose} foot={<button type="button" className="mds-btn primary" onClick={onClose}>Done</button>}>
+    <Modal title="Drafting settings — snaps, tracking, cursor" size="narrow" onClose={onClose} foot={<button type="button" className="mds-btn primary" onClick={onClose}>Done</button>}>
       <label style={{ display: "flex", gap: 8, marginBottom: 10 }}><input type="checkbox" checked={prefs.osnapOn} onChange={(e) => setPref("osnapOn", e.target.checked)} /> Object snap on (F3)</label>
       {SNAP_TYPES.map((t) => (
         <label key={t} style={{ display: "flex", gap: 8, padding: "3px 0" }}>
@@ -377,6 +445,10 @@ export function OsnapDialog({ prefs, setPref, onClose }) {
           {[90, 45, 30, 22.5, 15, 10, 5].map((a) => <option key={a} value={String(a)}>{a}°</option>)}
         </select></label>
       <label style={{ display: "flex", gap: 8, padding: "3px 0" }}><input type="checkbox" checked={!!prefs.otrack} onChange={(e) => setPref("otrack", e.target.checked)} /> Object snap tracking on — pause on a snap point to use it</label>
+      <div className="mds-psec" style={{ marginTop: 8 }}>Cursor</div>
+      <label style={{ display: "flex", gap: 8, padding: "3px 0", alignItems: "center" }}>Crosshair size
+        <input type="range" min="3" max="100" step="1" aria-label="Crosshair size" value={prefs.cursorSize ?? 100} onChange={(e) => setPref("cursorSize", Number(e.target.value))} />
+        <span style={{ minWidth: 70 }}>{(prefs.cursorSize ?? 100) >= 100 ? "Full screen" : `${prefs.cursorSize}% of screen`}</span></label>
     </Modal>
   );
 }

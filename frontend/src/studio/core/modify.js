@@ -357,7 +357,7 @@ export function explode(e, units) {
   if (e.type === "dim") {
     const g = E.dimGeometry(e, units);
     return [...g.segments.filter(([a, b]) => G.dist(a, b) > G.TOL.zeroLength).map(([a, b]) => ({ type: "line", ...p, a, b })),
-      ...g.arcs.map((x) => ({ type: "arc", ...p, ...x })), { type: "text", ...p, ...g.text }];
+      ...g.arcs.map((x) => (x.a0 === x.a1 ? { type: "circle", ...p, c: x.c, r: x.r } : { type: "arc", ...p, ...x })), { type: "text", ...p, ...g.text }];
   }
   if (e.type === "leader") {
     const g = E.leaderGeometry(e);
