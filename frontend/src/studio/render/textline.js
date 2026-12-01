@@ -2,6 +2,19 @@
 // shows a small 1 over a small 2 with a bar between). Used by the screen renderer and the plot engine (PDF), on any
 // canvas-like context that has fillText, measureText, moveTo / lineTo / stroke.
 
+/**
+ * Set a canvas font string. The canvas drops a width keyword ("condensed") from its font string, so the width is set on
+ * its own (ctx.fontStretch) where the browser has it; PdfCanvas reads it from the string.
+ */
+export function setFont(ctx, css) {
+  ctx.font = css;
+  if ("fontStretch" in ctx) {
+    // the width keyword comes before the size ("350 condensed 12px ..."); a family name is never read as one
+    const m = String(css).split(/[\d.]+px/)[0].match(/\b((?:ultra-|extra-|semi-)?(?:condensed|expanded))\b/);
+    ctx.fontStretch = m ? m[1] : "normal";
+  }
+}
+
 /** Cap height and descent as fractions of the font size when the context cannot tell (PdfCanvas, Helvetica). */
 const CAP = 0.718, DESC = 0.207;
 /** A stacked part is this much of the text height; the gap between the bar and each part. */
@@ -27,15 +40,16 @@ export function stackRuns(line) {
 
 /**
  * Draw `line` at (x, y) with the context's current textAlign / textBaseline, font size `size` (device units) and font
- * family `family`. Without stacking (or without a fraction in the line) this is exactly ctx.fillText.
+ * `family`: a family list ("Arial, sans-serif") or a function px → canvas font string (weight, width, family). Without
+ * stacking (or without a fraction in the line) this is exactly ctx.fillText.
  */
 export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
   const runs = stack ? stackRuns(line) : null;
   if (!runs || !runs.some((r) => r.num)) { ctx.fillText(line, x, y); return; }
   const align = ctx.textAlign, base = ctx.textBaseline;
-  const font = (px) => `${px}px ${family}`;
+  const font = typeof family === "function" ? family : (px) => `${px}px ${family}`;
   const part = size * STACK_PART;
-  ctx.font = font(size);
+  setFont(ctx, font(size));
   const mz = ctx.measureText("0");
   // the baseline of the line from the anchor y (browser canvas: em box; PdfCanvas: cap height, as its fillText)
   const asc = Number.isFinite(mz.fontBoundingBoxAscent) ? mz.fontBoundingBoxAscent : CAP * size;
@@ -43,8 +57,8 @@ export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
   const pdfLike = !Number.isFinite(mz.fontBoundingBoxAscent);
   const baseY = y + ({ top: asc, hanging: asc, middle: pdfLike ? asc / 2 : (asc - desc) / 2, bottom: -desc, ideographic: -desc }[base] ?? 0);
   const widths = runs.map((r) => {
-    if (r.s !== undefined) { ctx.font = font(size); return ctx.measureText(r.s).width; }
-    ctx.font = font(part);
+    if (r.s !== undefined) { setFont(ctx, font(size)); return ctx.measureText(r.s).width; }
+    setFont(ctx, font(part));
     return Math.max(ctx.measureText(r.num).width, ctx.measureText(r.den).width) + size * 0.1;
   });
   const total = widths.reduce((a, b) => a + b, 0);
@@ -53,9 +67,9 @@ export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   runs.forEach((r, i) => {
     const w = widths[i];
-    if (r.s !== undefined) { ctx.font = font(size); ctx.fillText(r.s, cx, baseY); }
+    if (r.s !== undefined) { setFont(ctx, font(size)); ctx.fillText(r.s, cx, baseY); }
     else {
-      ctx.font = font(part);
+      setFont(ctx, font(part));
       const nw = ctx.measureText(r.num).width, dw = ctx.measureText(r.den).width;
       ctx.fillText(r.num, cx + (w - nw) / 2, mid - size * STACK_GAP);
       ctx.fillText(r.den, cx + (w - dw) / 2, mid + size * STACK_GAP + CAP * part);
@@ -66,5 +80,5 @@ export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
     }
     cx += w;
   });
-  ctx.font = font(size); ctx.textAlign = align; ctx.textBaseline = base;
+  setFont(ctx, font(size)); ctx.textAlign = align; ctx.textBaseline = base;
 }

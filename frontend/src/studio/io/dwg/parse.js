@@ -9,16 +9,53 @@ import { OBJECT_TYPES, frameObject } from "./objects.js";
 const EMPTY_STR = new Uint8Array(0);
 
 // ------------------------------------------------------------------ common parts
-function readEED(r) {
+/** Extended data blocks. With keep = true their raw bytes are returned (used for STYLE: the TrueType family name). */
+function readEED(r, keep = false) {
   let n = 0;
+  const out = keep ? [] : null;
   for (;;) {
     const size = r.BS();
     if (!size) break;
     r.Hraw();                        // application handle
-    r.pos += size * 8;               // raw EED bytes (not used)
-    if (r.pos > r.end) throw new DwgError("EED overruns object");
+    if (r.pos + size * 8 > r.end) throw new DwgError("EED overruns object");
+    if (keep) { const b = new Uint8Array(size); for (let i = 0; i < size; i++) b[i] = r.RC(); out.push(b); }
+    else r.pos += size * 8;          // raw EED bytes (not used)
     if (++n > 10000) throw new DwgError("too many EED blocks");
   }
+  return out;
+}
+
+/**
+ * The strings (group 1000) in R2007+ extended data: each item is a 1-byte code (group − 1000); a string is a 2-byte
+ * length and that many UTF-16LE characters. Reading stops at the first item it does not know (never guessed past).
+ */
+export function eedStrings(blocks) { return eedValues(blocks).strings; }
+/** Strings (1000) and longs (1071) of extended data, in order. */
+export function eedValues(blocks) {
+  const out = [], longs = [];
+  // bytes after the code: 1002 brace 1, 1003 layer and 1005 handle 8, points 24, reals 8, 1070 2, 1071 4
+  const SIZE = { 2: 1, 3: 8, 5: 8, 10: 24, 11: 24, 12: 24, 13: 24, 40: 8, 41: 8, 42: 8, 70: 2, 71: 4 };
+  for (const b of blocks || []) {
+    let i = 0;
+    while (i < b.length) {
+      const code = b[i++];
+      if (code === 0) {
+        if (i + 2 > b.length) break;
+        const len = b[i] | (b[i + 1] << 8); i += 2;
+        if (i + len * 2 > b.length) break;
+        let s = "";
+        for (let k = 0; k < len; k++) s += String.fromCharCode(b[i + 2 * k] | (b[i + 2 * k + 1] << 8));
+        i += len * 2;
+        out.push(s);
+      } else if (code === 71) {
+        if (i + 4 > b.length) break;
+        longs.push((b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0); i += 4;
+      } else if (code === 4) { if (i >= b.length) break; i += 1 + b[i]; }   // binary chunk: 1-byte length
+      else if (SIZE[code] !== undefined) i += SIZE[code];
+      else break;
+    }
+  }
+  return { strings: out, longs };
 }
 
 function readENC(r) {
@@ -77,9 +114,9 @@ function commonEntityHandles(h, e, self) {
   if (e.edgeVs) h.H(self);
 }
 
-function commonObject(r) {
-  readEED(r);
-  return { numReactors: r.BL(), xdicMissing: r.B(), hasDs: r.B() };
+function commonObject(r, keepEed = false) {
+  const eed = readEED(r, keepEed);
+  return { numReactors: r.BL(), xdicMissing: r.B(), hasDs: r.B(), ...(eed?.length ? { eed } : {}) };
 }
 function commonObjectHandles(h, o, self) {
   o.owner = h.H(self);
@@ -456,6 +493,16 @@ const ENT_HANDLES = {
   LEADER(h, o, self) { o.annotation = h.H(self); o.dimstyle = h.H(self); },
   ATTDEF(h, o, self) { o.style = h.H(self); },
   MTEXT(h, o, self) { o.style = h.H(self); },
+  // per leader line: its line type and arrowhead; then the note's text style (or the block); then the multileader style,
+  // leader line type, arrowhead, text style and block of the object itself (checked on real drawings: the text style
+  // handles point to STYLE objects)
+  MULTILEADER(h, o, self) {
+    for (const L of o.leaders || []) for (let i = 0; i < L.lines.length; i++) { h.H(self); h.H(self); }
+    if (o.hasText) o.textStyle = h.H(self); else o.blockContent = h.H(self);
+    o.mleaderStyle = h.H(self); h.H(self); h.H(self);
+    const ts = h.H(self);
+    if (!o.textStyle) o.textStyle = ts;
+  },
   INSERT(h, o, self) {
     o.block = h.H(self);
     if (o.hasAttribs) { o.owned = []; for (let i = 0; i < o.numOwned; i++) o.owned.push(h.H(self)); o.seqend = h.H(self); }
@@ -552,7 +599,7 @@ export function parseObject(buf, offset, classes) {
       out.common = common;
     } else {
       out.kind = "object";
-      const common = commonObject(r);
+      const common = commonObject(r, typeName === "STYLE");
       out.data = obj(r, s);
       if (r.pos !== r.end) throw new DwgError(`data stream mismatch (${r.pos - r.end} bits)`);
       commonObjectHandles(h, common, f.handle);

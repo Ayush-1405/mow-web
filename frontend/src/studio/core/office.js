@@ -3,6 +3,7 @@
 // settings a new office drawing starts with. Lengths are millimetres (the Studio's canonical unit).
 import { aciHex } from "../io/acad.js";
 import { createDocument, newLayer } from "./document.js";
+import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
 
 const IN = 25.4;
 
@@ -38,7 +39,24 @@ export const OFFICE_DIM_STYLE = Object.freeze({
   linetype: "dashed",
   lineweight: 0.13,
   layer: "dim",
+  textStyle: "canadra",
 });
+
+/**
+ * The office text styles, with the names and fonts the office drawings use (read from their STYLE tables: the TrueType
+ * family is stored in each style's extended data). "canadra" is the dimension style's font (SSParis, despite its name);
+ * "candara" is the notes' font (Bahnschrift SemiLight Condensed); room names in Times New Roman; the title block in Arial.
+ */
+export const OFFICE_TEXT_STYLES = Object.freeze([
+  { ...STANDARD },
+  { name: "canadra", font: "SSParis", file: "", bold: false, italic: false, wf: 1, oblique: 0, h: 0 },
+  { name: "candara", font: "Bahnschrift SemiLight Condensed", file: "", bold: false, italic: false, wf: 1, oblique: 0, h: 0 },
+  { name: "Times", font: "Times New Roman", file: "times.ttf", bold: false, italic: false, wf: 1, oblique: 0, h: 0 },
+  { name: "ARIAL", font: "Arial", file: "arial.ttf", bold: false, italic: false, wf: 1, oblique: 0, h: 0 },
+  { name: "Century-Gothic", font: "Century Gothic", file: "GOTHIC.TTF", bold: false, italic: false, wf: 1, oblique: 0, h: 0 },
+]);
+/** New text in an office drawing: canadra (as the office's texts); notes (leaders): candara. */
+export const OFFICE_CURRENT = Object.freeze({ textStyle: "canadra", leaderTextStyle: "candara" });
 
 /** Units of an office drawing: inches (the office draws and dimensions in inches). Grid 12". */
 export const OFFICE_UNITS = Object.freeze({ format: "in", precision: 2, fraction: 16, anglePrecision: 2 });
@@ -55,7 +73,8 @@ export function createOfficeDocument() {
   doc.layers = officeLayers();
   doc.layerSeq = doc.layers.length;
   doc.currentLayer = "L0";
-  doc.settings = { ...doc.settings, units: { ...OFFICE_UNITS }, grid: OFFICE_GRID, dimStyle: JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)) };
+  doc.settings = { ...doc.settings, units: { ...OFFICE_UNITS }, grid: OFFICE_GRID, dimStyle: JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)), ...OFFICE_CURRENT };
+  doc.textStyles = sanitizeTextStyles(OFFICE_TEXT_STYLES);
   return doc;
 }
 
@@ -74,13 +93,19 @@ export function addOfficeLayers(drawing, tx) {
  * Bring a drawing up to the office standard in one undo step: adds the office layers it does not have yet (a layer with
  * the same name, in any letter case, is left exactly as it is) and sets the office dimension style. With
  * `restyleDims`, the existing dimensions take the office look too (their own text overrides are kept).
- * Returns { layersAdded: [names], dimsChanged }.
+ * Also adds the office text styles it lacks. Returns { layersAdded: [names], stylesAdded: [names], dimsChanged }.
  */
 export function applyOfficeStandard(drawing, { restyleDims = false } = {}) {
-  const added = [];
+  const added = [], stylesAdded = [];
   let dimsChanged = 0;
   drawing.transact("Office standard", (tx) => {
     added.push(...addOfficeLayers(drawing, tx));
+    // the office text styles the drawing does not have yet (a style of the same name is kept as it is)
+    const have = new Set((drawing.doc.textStyles || []).map((x) => x.name.toUpperCase()));
+    const extra = OFFICE_TEXT_STYLES.filter((x) => !have.has(x.name.toUpperCase()));
+    if (extra.length) tx.set("textStyles", sanitizeTextStyles([...(drawing.doc.textStyles || []), ...extra]));
+    stylesAdded.push(...extra.map((x) => x.name));
+    if (!drawing.doc.settings.leaderTextStyle) tx.set("settings.leaderTextStyle", OFFICE_CURRENT.leaderTextStyle);
     tx.set("settings.dimStyle", JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)));
     if (restyleDims) {
       for (const e of Object.values(drawing.doc.entities)) {
@@ -90,14 +115,14 @@ export function applyOfficeStandard(drawing, { restyleDims = false } = {}) {
       }
     }
   });
-  return { layersAdded: added, dimsChanged };
+  return { layersAdded: added, stylesAdded, dimsChanged };
 }
 
 /** A dimension with the office look (geometry, measured points and any typed text kept). */
 export function officeDim(e, drawing) {
   const st = OFFICE_DIM_STYLE;
   const layer = drawing.layerByName(st.layer);
-  const out = { ...e, h: st.textHeight, arrow: st.arrow, as: st.arrowSize, linetype: st.linetype, lineweight: st.lineweight };
+  const out = { ...e, h: st.textHeight, arrow: st.arrow, as: st.arrowSize, linetype: st.linetype, lineweight: st.lineweight, style: st.textStyle };
   if (e.kind !== "angular") out.fmt = { ...st.fmt };
   if (layer) out.layer = layer.id;
   return out;

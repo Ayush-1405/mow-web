@@ -10,7 +10,7 @@ import { formatLength } from "../../studio/core/units.js";
 import * as api from "../../studio/api.js";
 import { MENUS, RIBBON } from "./menus.js";
 import { Icon } from "./icons.jsx";
-import { DimStyleDialog, DxfExportDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { DimStyleDialog, DxfExportDialog, TextStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import DwgImport from "./DwgImport.jsx";
 import { Modal } from "./panels.jsx";
 import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.jsx";
@@ -62,7 +62,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
     },
@@ -313,6 +313,7 @@ export default function StudioWorkspace() {
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dimstyle" && ctl && <DimStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "textstyle" && ctl && <TextStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "plot" && ctl && <PlotDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "publish" && ctl && <PublishDialog ctl={ctl} onClose={() => setDialog(null)} />}

@@ -9,6 +9,8 @@
 // PdfDocument collects pages and writes a PDF 1.4 file (one font, uncompressed or Flate-compressed content streams,
 // a cross-reference table with exact byte offsets).
 
+import { PdfFontSet } from "./pdffonts.js";
+
 export const PT_PER_MM = 72 / 25.4;
 
 // Helvetica advance widths (1/1000 em) for WinAnsi 32..126 (Adobe AFM). Other characters use 556.
@@ -84,8 +86,9 @@ function arcBeziers(a0, sw) {
 
 export class PdfCanvas {
   /** wPt, hPt: page size in points. */
-  constructor(wPt, hPt) {
+  constructor(wPt, hPt, fonts = new PdfFontSet()) {
     this.W = wPt; this.H = hPt;
+    this.fonts = fonts;       // which PDF font writes each canvas font (io/pdffonts.js)
     this.ops = [];
     this.stack = [];
     this.m = [1, 0, 0, 1, 0, 0];
@@ -200,20 +203,34 @@ export class PdfCanvas {
   strokeRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); this.beginPath(); }
   clearRect() { /* a new page is already blank */ }
   _fontSize() { const m = String(this.font).match(/([\d.]+)px/); return m ? +m[1] : 10; }
-  measureText(t) { return { width: textWidth(winAnsi(t).codes, this._fontSize()) }; }
-  /** Real text in Helvetica. Alignment and baseline follow the canvas rules (top = cap height, middle = half cap height). */
+  /** Width of a text in the current font (a substitute font: the width the real font has). */
+  measureText(t) {
+    const f = this.fonts.pick(this.font), size = this._fontSize();
+    const own = (winAnsi(t).codes.reduce((a, c) => a + f.width(c), 0) / 1000) * size;
+    const want = f.fit ? f.fit(String(t), size) : null;
+    return { width: want > 0 ? want : own };
+  }
+  /**
+   * Real text in the PDF font chosen for the current canvas font (io/pdffonts.js). Alignment and baseline follow the
+   * canvas rules (top = cap height, middle = half cap height).
+   */
   fillText(text, x, y) {
     const { codes, missing } = winAnsi(text);
     if (!codes.length) return;
     this.stats.missingChars += missing;
     const size = this._fontSize();
-    const w = textWidth(codes, size);
+    const f = this.fonts.pick(this.font);
+    const own = (codes.reduce((a, c) => a + f.width(c), 0) / 1000) * size;
+    // a substitute font is stretched to the width the real font has, so the drawing keeps its layout
+    const want = f.fit ? f.fit(String(text), size) : null;
+    const sx = want > 0 && own > 0 ? want / own : 1;
+    const w = own * sx;
     const dx = this.textAlign === "center" ? -w / 2 : this.textAlign === "right" || this.textAlign === "end" ? -w : 0;
-    const dy = { top: CAP * size, hanging: CAP * size, middle: (CAP * size) / 2, bottom: -DESC * size, ideographic: -DESC * size }[this.textBaseline] ?? 0;
+    const dy = { top: f.cap * size, hanging: f.cap * size, middle: (f.cap * size) / 2, bottom: -f.desc * size, ideographic: -f.desc * size }[this.textBaseline] ?? 0;
     // text space (y up) -> user space (y down) -> device (y down) -> PDF (y up)
-    const M = mul([1, 0, 0, -1, 0, this.H], mul(this.m, [1, 0, 0, -1, x + dx, y + dy]));
+    const M = mul([1, 0, 0, -1, 0, this.H], mul(this.m, [sx, 0, 0, -1, x + dx, y + dy]));
     this._set("rg", this.fillStyle, colorOp(this.fillStyle, "rg"));
-    this.ops.push(`BT /F1 ${num(size)} Tf ${M.map((v) => num(v)).join(" ")} Tm ${pdfString(codes)} Tj ET`);
+    this.ops.push(`BT /${f.res} ${num(size)} Tf ${M.map((v) => num(v)).join(" ")} Tm ${pdfString(codes)} Tj ET`);
     this.stats.texts++;
   }
   content() { return this.ops.join("\n") + "\n"; }
@@ -231,10 +248,10 @@ async function deflate(bytes) {
 }
 
 export class PdfDocument {
-  constructor({ title = "Drawing", author = "", subject = "" } = {}) { this.pages = []; this.info = { title, author, subject }; }
+  constructor({ title = "Drawing", author = "", subject = "" } = {}) { this.pages = []; this.info = { title, author, subject }; this.fonts = new PdfFontSet(); }
   /** Add a page of wMm × hMm; returns its PdfCanvas. */
   addPage(wMm, hMm) {
-    const c = new PdfCanvas(wMm * PT_PER_MM, hMm * PT_PER_MM);
+    const c = new PdfCanvas(wMm * PT_PER_MM, hMm * PT_PER_MM, this.fonts);
     this.pages.push(c);
     return c;
   }
@@ -244,15 +261,15 @@ export class PdfDocument {
     const objs = [];                       // index = object number - 1; each is an array of string | Uint8Array chunks
     const add = (chunks) => { objs.push(chunks); return objs.length; };
     const catalog = add(null), pages = add(null);
-    const font = add(["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]);
-    const kids = [];
+    const contents = [];
     for (const pg of this.pages) {
       let body = latin1(pg.content());
       let filter = "";
       if (compress) { body = await deflate(body); filter = " /Filter /FlateDecode"; }
-      const content = add([`<< /Length ${body.length}${filter} >>\nstream\n`, body, "\nendstream"]);
-      kids.push(add([`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${num(pg.W)} ${num(pg.H)}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`]));
+      contents.push(add([`<< /Length ${body.length}${filter} >>\nstream\n`, body, "\nendstream"]));
     }
+    const fontRes = await this.fonts.write(add, compress ? deflate : null);      // the fonts the pages used
+    const kids = this.pages.map((pg, i) => add([`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${num(pg.W)} ${num(pg.H)}] /Resources << /Font << ${fontRes} >> >> /Contents ${contents[i]} 0 R >>`]));
     objs[catalog - 1] = [`<< /Type /Catalog /Pages ${pages} 0 R >>`];
     objs[pages - 1] = [`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`];
     const info = add([`<< /Title ${pdfText(this.info.title)} /Author ${pdfText(this.info.author)} /Subject ${pdfText(this.info.subject)} /Producer (Mood Design Studio) /CreationDate (${pdfDate(date)}) >>`]);

@@ -6,6 +6,7 @@ import { afterEdit } from "./depend.js";
 import { bboxUnion } from "./geom.js";
 import { DEFAULT_UNIT_SETTINGS } from "./units.js";
 import { sanitizeLayouts } from "./layout.js";
+import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -37,6 +38,7 @@ export function createDocument({ withTemplate = true } = {}) {
     blocks: {},
     constraints: [],
     unreadable: [],
+    textStyles: [{ ...STANDARD }],
   };
 }
 export const MAX_BLOCK_OBJECTS = 50000;
@@ -83,6 +85,7 @@ export function validateDocument(raw) {
   doc.entities = entities;
   doc.order = order;
   if (doc.layouts !== undefined) doc.layouts = sanitizeLayouts(doc.layouts);     // paper layouts: bad values repaired
+  doc.textStyles = sanitizeTextStyles(doc.textStyles);                          // text styles: always a Standard one
   doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };
 }

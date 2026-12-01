@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import * as L from "../../studio/core/layout.js";
 import { defaultInputUnit, formatLength, parseLength } from "../../studio/core/units.js";
+import { preparePdfFonts } from "../../studio/render/plotfonts.js";
 import { plotToPdf } from "../../studio/render/plot.js";
 import { EditField, Modal, Row, RO } from "./panels.jsx";
 
@@ -17,6 +18,15 @@ const mm2 = (v) => String(Math.round(v * 100) / 100);   // paper millimetres sho
 const sizeText = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 /** Model / layout tabs below the drawing. */
+/** How each font of the drawing went into the PDF (embedded, standard PDF font, or Helvetica in its place and why). */
+function FontReport({ fonts }) {
+  if (!fonts?.length) return null;
+  const label = (f) => (f.how === "embedded" ? "embedded" : f.how === "standard" ? "standard PDF font" : f.how === "Helvetica" ? `printed in Helvetica (${f.reason})` : `shown as ${f.how}`);
+  return (
+    <div className="mds-pnote" data-testid="pdf-fonts">Fonts: {fonts.map((f, i) => <span key={`${f.font}-${i}`}>{i ? "; " : ""}<strong>{f.font}</strong> — {label(f)}</span>)}</div>
+  );
+}
+
 export function LayoutTabs({ ctl, bump }) {
   const layouts = ctl?.layouts || [];
   const go = (id) => { if (!ctl) return; if (ctl.engine.active) ctl.escape(); ctl.setSpace(id); bump(); };
@@ -155,7 +165,7 @@ export function PlotDialog({ ctl, onClose }) {
     setErr(null); setBusy(true);
     try {
       if (what === "model" && !ext) throw new Error("The drawing is empty: there is nothing to plot.");
-      const { bytes, report } = await plotToPdf(d, [target], { title: `${ctl.meta.name || "Drawing"}${what === "layout" && lo ? ` — ${lo.name}` : ""}`, units });
+      const { bytes, report } = await plotToPdf(d, [target], { title: `${ctl.meta.name || "Drawing"}${what === "layout" && lo ? ` — ${lo.name}` : ""}`, units, prepareFonts: preparePdfFonts });
       download(bytes, fileName);
       setDone({ name: fileName, size: bytes.length, report });
     } catch (e) { setErr(e.message || String(e)); }
@@ -195,6 +205,7 @@ export function PlotDialog({ ctl, onClose }) {
           {done.report.pages.map((p) => <div key={p.name} className="mds-note">{p.name}: {L.PAPER_SIZES[p.paper]?.label || p.paper} {p.orient}, {p.viewports.map((v) => v.label).join(", ") || "no viewport"}, {p.objects.toLocaleString()} objects</div>)}
           {done.report.hatchTint > 0 && <div className="mds-perr">{done.report.hatchTint} hatch{done.report.hatchTint === 1 ? " was" : "es were"} too dense to plot line by line and {done.report.hatchTint === 1 ? "was" : "were"} printed as a light tint.</div>}
           {done.report.missingChars > 0 && <div className="mds-perr">{done.report.missingChars} character{done.report.missingChars === 1 ? "" : "s"} in the text cannot be shown by the PDF font and printed as “?”.</div>}
+          <FontReport fonts={done.report.fonts} />
         </div>)}
     </Modal>
   );
@@ -212,7 +223,7 @@ export function PublishDialog({ ctl, onClose }) {
     setErr(null); setBusy(true);
     try {
       const list = layouts.filter((l) => pick.has(l.id));
-      const { bytes, report } = await plotToPdf(ctl.drawing, list, { title: ctl.meta.name || "Drawing", units: ctl.drawing.doc.settings.units });
+      const { bytes, report } = await plotToPdf(ctl.drawing, list, { title: ctl.meta.name || "Drawing", units: ctl.drawing.doc.settings.units, prepareFonts: preparePdfFonts });
       const name = `${safeName(ctl.meta.name)} - ${list.length} sheet${list.length === 1 ? "" : "s"}.pdf`;
       download(bytes, name);
       setDone({ name, size: bytes.length, report });
@@ -235,6 +246,7 @@ export function PublishDialog({ ctl, onClose }) {
           <div><strong>{done.name}</strong> — {done.report.pages.length} page{done.report.pages.length === 1 ? "" : "s"}, {sizeText(done.size)}, saved to your downloads.</div>
           {done.report.hatchTint > 0 && <div className="mds-perr">{done.report.hatchTint} dense hatch(es) printed as a light tint.</div>}
           {done.report.missingChars > 0 && <div className="mds-perr">{done.report.missingChars} character(s) printed as “?”.</div>}
+          <FontReport fonts={done.report.fonts} />
         </div>)}
     </Modal>
   );

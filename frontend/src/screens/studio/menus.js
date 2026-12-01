@@ -24,7 +24,7 @@ export const MENUS = [
     { label: "Full screen", a: "ui:fullscreen", key: "F11" }, "-", P("Named views", 4), P("3D views / orbit", 6),
   ] },
   { label: "Insert", items: [{ label: "Block…", a: "cmd:INSERT", key: "I" }, { label: "Create block…", a: "cmd:BLOCK", key: "B" }, { label: "Attribute definition…", a: "cmd:ATTDEF", key: "ATT" }, { label: "Edit attributes…", a: "cmd:ATTEDIT", key: "ATE" }, "-", P("Reference image…", 4), P("DXF underlay…", 4)] },
-  { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, P("Text style…", 3), { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }] },
+  { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }] },
   { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, P("Customize aliases", 3)] },
   { label: "Draw", items: [
     { label: "Line", a: "cmd:LINE", key: "L" }, { label: "Polyline", a: "cmd:PLINE", key: "PL" }, { label: "Rectangle", a: "cmd:RECTANG", key: "REC" },

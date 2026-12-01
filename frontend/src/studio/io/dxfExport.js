@@ -7,6 +7,7 @@ import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
 import * as H from "../core/hatch.js";
 import { aciHex } from "./acad.js";
+import { isShx, sanitizeTextStyles } from "../core/textstyle.js";
 
 export const EXPORT_UNITS = { mm: { mm: 1, insunits: 4, metric: 1 }, cm: { mm: 10, insunits: 5, metric: 1 }, m: { mm: 1000, insunits: 6, metric: 1 }, in: { mm: 25.4, insunits: 1, metric: 0 }, ft: { mm: 304.8, insunits: 2, metric: 0 } };
 const R2D = 180 / Math.PI;
@@ -86,6 +87,9 @@ export function documentToDxf(doc, { unit = null } = {}) {
   const anon = [];                                   // anonymous dimension blocks to write: { name, ents (export units) }
   const arrowBlocks = new Set();                     // AutoCAD arrow blocks used by dimensions (_DOT, _ARCHTICK)
   const zeroLayerId = (doc.layers.find((l) => l.name === "0") || doc.layers[0])?.id;
+  // text styles: every style of the drawing goes into the STYLE table; objects name theirs (group 7)
+  const textStyles = sanitizeTextStyles(doc.textStyles);
+  const styleOfName = (n) => (n ? textStyles.find((x) => x.name.toUpperCase() === String(n).toUpperCase())?.name : null) || "Standard";
   let dimBlockSeq = 0;
 
   function common(type, owner, e, sub, preset = null) {
@@ -112,13 +116,13 @@ export function documentToDxf(doc, { unit = null } = {}) {
       if (t.stack) s = s.replace(/(\d) (\d+)\/(\d+)/g, "$1\\S$2/$3;").replace(/(^|[^\dS])(\d+)\/(\d+)(?!;)/g, "$1\\S$2/$3;");
       for (let i = 0; i + 250 < s.length; i += 250) w(3, s.slice(i, i + 250));
       w(1, s.slice(Math.floor(Math.max(0, s.length - 1) / 250) * 250));
-      w(7, "Standard"); w(11, Math.cos(t.rot || 0)); w(21, Math.sin(t.rot || 0)); w(31, 0);
+      w(7, dxfString(styleOfName(t.style))); w(11, Math.cos(t.rot || 0)); w(21, Math.sin(t.rot || 0)); w(31, 0);
       return;
     }
     common("TEXT", owner, base, "AcDbText");
     xy(10, t.p); w(40, t.h); w(1, dxfString(t.value)); if (t.rot) w(50, (t.rot || 0) * R2D);
     if (t.wf && t.wf !== 1) w(41, t.wf);
-    w(7, "Standard");
+    w(7, dxfString(styleOfName(t.style)));
     const hj = { left: 0, center: 1, right: 2 }[t.hAlign || "left"] ?? 0, vj = { baseline: 0, bottom: 1, middle: 2, top: 3 }[t.vAlign || "baseline"] ?? 0;
     if (hj) wi(72, hj);
     if (hj || vj) xy(11, t.p);
@@ -271,7 +275,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
           for (const a of attrs) {
             const t = E.transform({ ...a, type: "text", value: e.attrs?.[a.tag] ?? a.value ?? "" }, M);
             common("ATTRIB", hd, e0, "AcDbText");
-            xy(10, t.p); w(40, t.h); w(1, dxfString(t.value)); if (t.rot) w(50, t.rot * R2D); w(7, "Standard");
+            xy(10, t.p); w(40, t.h); w(1, dxfString(t.value)); if (t.rot) w(50, t.rot * R2D); w(7, dxfString(styleOfName(a.style)));
             const hj = { left: 0, center: 1, right: 2 }[t.hAlign || "left"] ?? 0, vj = { baseline: 0, bottom: 1, middle: 2, top: 3 }[t.vAlign || "baseline"] ?? 0;
             if (hj) wi(72, hj); if (hj || vj) xy(11, t.p);
             w(100, "AcDbAttribute"); w(2, dxfString(a.tag)); wi(70, 0); if (vj) wi(74, vj);
@@ -282,7 +286,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
       }
       case "attdef": {
         common("ATTDEF", owner, e, "AcDbText");
-        xy(10, e.p); w(40, e.h); w(1, dxfString(e.value ?? "")); if (e.rot) w(50, e.rot * R2D); w(7, "Standard");
+        xy(10, e.p); w(40, e.h); w(1, dxfString(e.value ?? "")); if (e.rot) w(50, e.rot * R2D); w(7, dxfString(styleOfName(e.style)));
         const hj = { left: 0, center: 1, right: 2 }[e.hAlign || "left"] ?? 0, vj = { baseline: 0, bottom: 1, middle: 2, top: 3 }[e.vAlign || "baseline"] ?? 0;
         if (hj) wi(72, hj); if (hj || vj) xy(11, e.p);
         w(100, "AcDbAttributeDefinition"); w(3, dxfString(e.prompt || e.tag)); w(2, dxfString(e.tag)); wi(70, 0); if (vj) wi(74, vj);
@@ -412,8 +416,17 @@ export function documentToDxf(doc, { unit = null } = {}) {
   }
   w(0, "ENDTAB");
   // STYLE
-  table("STYLE", H_.style, 1);
-  const styleH = rec("STYLE", H_.style, "AcDbTextStyleTableRecord"); w(2, "Standard"); wi(70, 0); w(40, 0); w(41, 1); w(50, 0); wi(71, 0); w(42, stdDimH); w(3, "txt"); w(4, "");
+  // each style: fixed height (export units), width factor, oblique (degrees), the font file, and for a TrueType font the
+  // family name and bold / italic flags in the ACAD extended data (as AutoCAD writes them)
+  table("STYLE", H_.style, textStyles.length);
+  const styleHandles = new Map();
+  for (const ts of textStyles) {
+    const hd = rec("STYLE", H_.style, "AcDbTextStyleTableRecord"); styleHandles.set(ts.name.toUpperCase(), hd);
+    w(2, dxfString(ts.name)); wi(70, 0); w(40, ts.h > 0 ? ts.h / U.mm : 0); w(41, ts.wf); w(50, ts.oblique * R2D); wi(71, 0);
+    w(42, ts.h > 0 ? ts.h / U.mm : stdDimH); w(3, dxfString(ts.file || "")); w(4, "");
+    if (!isShx(ts.file)) { w(1001, "ACAD"); w(1000, dxfString(ts.font)); wi(1071, (ts.bold ? 0x02000000 : 0) | (ts.italic ? 0x01000000 : 0) | 0x22); }
+  }
+  const styleH = styleHandles.get(styleOfName(doc.settings?.dimStyle?.textStyle).toUpperCase()) || styleHandles.get("STANDARD");
   w(0, "ENDTAB");
   table("VIEW", H_.view, 0); w(0, "ENDTAB");
   table("UCS", H_.ucs, 0); w(0, "ENDTAB");

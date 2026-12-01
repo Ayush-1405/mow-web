@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-01**. Branch `studio-office-standard` (worktree `wt-office`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-01**. Branch `studio-text-styles` (worktree `wt-office`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, and this batch (office standard).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, and this batch (text styles and fonts).
 
 ## Honest position
 
@@ -107,6 +107,20 @@ See OFFICE_STYLE_REFERENCE.md.
 | Lineweights: AutoCAD's full list (adds 0.05, 0.15, 0.20, 0.30, 0.40 … 2.11) so 0.20 / 0.30 are no longer rounded | Same |
 | Totals | Node: 320 tests, 315 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §18; one sweep run had a timing failure, re-run 73/73). |
 
+## Batch "Office style, piece 3: text styles and fonts" (2026-12-01)
+
+| Item | Evidence |
+|---|---|
+| `core/textstyle.js`: text styles in the drawing (always a Standard one), styles on texts / attributes / notes / dimensions, current style for text, notes and dimensions; edit, rename (every use follows, one undo), delete unused | `tests/studio_text_styles.test.mjs` |
+| DWG: the STYLE's extended data kept (TrueType family + bold / italic flags); MULTILEADER handle stream decoded for the note's text style; texts / attributes / notes / dimension numbers keep their style | Sample 3: dimensions all "canadra" (SSParis), the 14 notes "candara" (Bahnschrift SemiLight Condensed), room names "Times" |
+| DXF: STYLE read (font file, oblique, family from group 1000 / flags 1071) and written the same way; group 7 on every text | Round-trip test |
+| STYLE / ST dialog (Format › Text style): new, font, bold, italic, width factor, oblique, fixed height, preview, "use for text / notes / dimensions", missing fonts listed; TEXT › Style option; Properties › Text style (several objects); Dimension style › Text style | `dev/e2e_textstyle.mjs`, command sweep scenario |
+| `render/fonts.js`: the installed font draws each style; a name with weight / width words is split (Bahnschrift SemiLight Condensed → Bahnschrift 350 condensed, with `ctx.fontStretch`); a missing font gets Arial (or Times New Roman for serif names) and is reported; SHX → Arial | Node + browser (the canvas font of each drawn text recorded) |
+| PDF (`io/pdffonts.js`, `io/ttf.js`, `render/plotfonts.js`): standard PDF fonts for Arial / Times / Courier (widths measured from the installed font); other fonts embedded only with the browser's font access and an allowing licence (OS/2 fsType); variable fonts and .ttc not embedded; otherwise Helvetica at the real width; the plot dialog lists each font | Node (Candara embedded, pdf-lib reads it) + browser (Candara embedded from the laptop's fonts; Bahnschrift and SSParis reported) |
+| Office standard: office text styles canadra / candara / Times / ARIAL / Century-Gothic; dimensions in canadra, notes in candara | Same |
+| Fixed: the office reference said Candara for dimensions; the file says SSParis (the style is only *named* "canadra") | OFFICE_STYLE_REFERENCE.md |
+| Totals | Node: 334 tests, 329 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §19). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -142,6 +156,13 @@ See OFFICE_STYLE_REFERENCE.md.
   paper millimetres. The office's own DASH pattern scale (LTSCALE) is not copied.
 - **Stacked fractions are a property of the number format** (`fmt.stack`), set per dimension style on import (if AutoCAD
   stacked any fraction of that style). The stored text stays `81 1/2"` so search, export and tests read plainly.
+- **Fonts are never downloaded, bundled or uploaded.** The Studio uses the fonts of the computer it runs on. A PDF embeds a
+  font only when the browser is allowed to read the font file (Local Font Access, which asks the user once) and the font's own
+  licence flag allows embedding. This keeps the company within font licences.
+- **A missing font is drawn with a substitute and listed**, as AutoCAD does, instead of guessing a look-alike. The office's
+  SSParis (dimension numbers) is missing on the test laptop: the Owner decides whether to install it or pick another font.
+- **The PDF does not embed variable fonts** (Bahnschrift): the file holds every weight and width, and a PDF reader would show
+  the regular one. Such text is printed in Helvetica at the real font's width.
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 

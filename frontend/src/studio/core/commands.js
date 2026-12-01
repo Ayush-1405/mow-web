@@ -16,6 +16,7 @@ import * as LO from "./layout.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 import { validDimFormat } from "./dimformat.js";
+import { newTextProps, setCurrentTextStyle, styleOf } from "./textstyle.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -27,7 +28,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
   GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
   QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
-  B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE",
+  B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT",
 });
 
@@ -315,6 +316,7 @@ export function dimProps(ctx) {
     ...(st.linetype && E.LINETYPES.includes(st.linetype) ? { linetype: st.linetype } : {}),
     ...(E.LINEWEIGHTS.includes(st.lineweight) ? { lineweight: st.lineweight } : {}),
     ...(layer ? { layer: layer.id } : {}),
+    ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
   };
 }
 const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
@@ -609,9 +611,28 @@ def("POLYGON", "Draw a regular polygon (Inscribed in / Circumscribed about a cir
   addEntity(ctx, "Polygon", make(rad, r.point ? G.angleOf(c.point, r.point) : Math.PI / 2));
 });
 
-def("TEXT", "Write a line of text (start point, height, rotation, then type the text).", function* (ctx) {
-  const s = yield { want: "point", prompt: "Specify start point of text" }; if (!s.point) return;
-  const h = yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
+/** Ask for a text style name and make it current (the Style option of TEXT). Returns true when it changed. */
+function* chooseTextStyle(ctx, which = "text") {
+  const doc = ctx.drawing.doc;
+  const cur = styleOf(doc.textStyles, which === "leader" ? doc.settings.leaderTextStyle || doc.settings.textStyle : doc.settings.textStyle).name;
+  const v = yield { want: "value", kind: "text", prompt: `Enter style name (${doc.textStyles.map((x) => x.name).slice(0, 12).join(", ")}${doc.textStyles.length > 12 ? ", …" : ""})`, defaultText: cur, allowNone: true };
+  if (v.none || !String(v.value || "").trim()) return false;
+  const err = setCurrentTextStyle(ctx.drawing, String(v.value).trim(), which);
+  ctx.message(err || `Current text style: ${styleOf(doc.textStyles, String(v.value).trim()).name}.`);
+  return !err;
+}
+
+def("TEXT", "Write a line of text (start point, height, rotation, then type the text). Style option: choose the text style.", function* (ctx) {
+  let s;
+  for (;;) {
+    s = yield { want: "point", prompt: `Specify start point of text (style ${styleOf(ctx.drawing.doc.textStyles, ctx.drawing.doc.settings.textStyle).name})`, options: [opt("S", "Style")] };
+    if (s.option?.key === "S") { yield* chooseTextStyle(ctx); continue; }
+    break;
+  }
+  if (!s.point) return;
+  const tp = newTextProps(ctx.drawing.doc);
+  // a style with a fixed height gives the height (AutoCAD does not ask for it then)
+  const h = tp.h > 0 ? { value: tp.h } : yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
   const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
   if (!(height > 0)) { ctx.message("The text height must be greater than zero."); return; }
   LAST.textH = height;
@@ -621,7 +642,7 @@ def("TEXT", "Write a line of text (start point, height, rotation, then type the 
   for (;;) {
     const t = yield { want: "value", kind: "text", prompt: "Enter text (Enter on an empty line to finish)", allowNone: true };
     if (t.none || !t.value) return;
-    addEntity(ctx, "Text", { type: "text", p: at, h: height, rot: G.normAngle(rot), value: t.value.slice(0, 20000), hAlign: "left", vAlign: "baseline" });
+    addEntity(ctx, "Text", { type: "text", p: at, h: height, rot: G.normAngle(rot), value: t.value.slice(0, 20000), hAlign: "left", vAlign: "baseline", ...(tp.style ? { style: tp.style } : {}) });
     at = G.add(at, G.mul({ x: Math.sin(rot), y: -Math.cos(rot) }, height * E.TEXT_LINE_SPACING));   // next line below
   }
 });
@@ -805,7 +826,8 @@ def("HATCH", "Fill an area with a pattern: click inside a closed area (islands a
 
 def("MTEXT", "Write a paragraph of text inside a box (the box width wraps the lines).", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first corner" }; if (!a.point) return;
-  let height = LAST.textH;
+  const tp = newTextProps(ctx.drawing.doc);
+  let height = tp.h > 0 ? tp.h : LAST.textH;
   for (;;) {
     const r = yield { want: "point", prompt: "Specify opposite corner", options: [opt("H", "Height")], base: a.point, noOrtho: true,
       preview: (p) => [{ type: "polyline", pts: G.bboxCorners(G.rectFromCorners(a.point, p)), closed: true }] };
@@ -825,7 +847,7 @@ def("MTEXT", "Write a paragraph of text inside a box (the box width wraps the li
     }
     if (!lines.length) return;
     addEntity(ctx, "Multiline text", { type: "text", p: { x: Math.min(a.point.x, r.point.x), y: Math.max(a.point.y, r.point.y) }, h: height, rot: 0,
-      value: lines.join("\n").slice(0, 20000), width: w, hAlign: "left", vAlign: "top" });
+      value: lines.join("\n").slice(0, 20000), width: w, hAlign: "left", vAlign: "top", ...(tp.style ? { style: tp.style } : {}) });
     return;
   }
 });
@@ -913,7 +935,8 @@ def("LEADER", "Arrow with a note: pick the arrow point, then the bend points, th
     if (t.none || !t.value) break;
     lines.push(t.value);
   }
-  addEntity(ctx, "Leader", { type: "leader", pts, text: lines.join("\n").slice(0, 2000), h: dimProps(ctx).h });
+  const lp = newTextProps(ctx.drawing.doc, "leader");
+  addEntity(ctx, "Leader", { type: "leader", pts, text: lines.join("\n").slice(0, 2000), h: dimProps(ctx).h, ...(lp.style ? { style: lp.style } : {}) });
 });
 
 def("STRETCH", "Stretch: drag a crossing window over the points to move, then give the base and second points.", function* (ctx) {
@@ -1020,7 +1043,7 @@ def("ATTDEF", "Define an attribute field (tag, prompt, default) to include in a 
   const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
   if (!(height > 0)) { ctx.message("The height must be greater than zero."); return; }
   addEntity(ctx, "Attribute definition", { type: "attdef", p: s.point, h: height, rot: 0, tag, prompt: pr.none || !pr.value ? tag : pr.value.slice(0, 200),
-    value: dv.none ? "" : String(dv.value || "").slice(0, 1000), hAlign: "left", vAlign: "baseline" });
+    value: dv.none ? "" : String(dv.value || "").slice(0, 1000), hAlign: "left", vAlign: "baseline", ...(newTextProps(ctx.drawing.doc).style ? { style: newTextProps(ctx.drawing.doc).style } : {}) });
 });
 
 def("ATTEDIT", "Change the attribute values of a block copy.", function* (ctx) {
@@ -1264,6 +1287,7 @@ for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
   ["LAYER", "Open the layer manager."], ["UNITS", "Drawing units and precision."], ["OSNAP", "Object snap, tracking and cursor settings."],
   ["DIMSTYLE", "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions)."],
+  ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
   ["DXFOUT", "Export the drawing as an AutoCAD DXF file (choose the unit; a report lists what was written)."],

@@ -21,7 +21,7 @@ const MAX_ACQUIRED = 5;
 
 // commands that make sense while a paper layout is shown (everything else draws in model space: switch to Model first)
 const PAPER_COMMANDS = new Set(["LAYOUT", "MVIEW", "PLOT", "PUBLISH", "PAGESETUP", "UNDO", "REDO", "SAVE", "HELP", "REGEN", "LAYER", "UNITS",
-  "DXFOUT", "DXFIN", "DIMSTYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST"]);
+  "DXFOUT", "DXFIN", "DIMSTYLE", "STYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST"]);
 
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
@@ -119,6 +119,7 @@ export class TabController {
       case "UNITS": ui.openUnits(); break;
       case "OSNAP": ui.openOsnap(); break;
       case "DIMSTYLE": ui.openDimStyle?.(); break;
+      case "STYLE": ui.openTextStyle?.(); break;
       case "REGEN": this.redraw(); break;
       case "ORTHO": case "GRID": case "SNAP": { const k = name.toLowerCase(); this.env.setPref(k, !this.env.prefs()[k]); this.engine.log(`${name} ${this.env.prefs()[k] ? "on" : "off"}`); this.redraw(); break; }
       case "SELECTALL": this.setSelection(this.allEditable()); break;
