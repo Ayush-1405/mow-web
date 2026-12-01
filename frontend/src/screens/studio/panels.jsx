@@ -1,0 +1,320 @@
+/* eslint-disable react-refresh/only-export-components -- small shared helpers live next to the dialogs */
+// Mood Design Studio — Properties panel, Layer manager, Units, Object snaps, Help.
+import React, { useEffect, useMemo, useState } from "react";
+import * as G from "../../studio/core/geom.js";
+import * as E from "../../studio/core/entities.js";
+import { newLayer } from "../../studio/core/document.js";
+import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
+import { SNAP_TYPES } from "../../studio/core/snap.js";
+import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
+import { FEATURES, PHASE_NAMES } from "../../studio/features.js";
+import { SHORTCUTS } from "./menus.js";
+
+export const STD_COLORS = [["#ff0000", "Red"], ["#ffff00", "Yellow"], ["#00ff00", "Green"], ["#00ffff", "Cyan"], ["#0000ff", "Blue"], ["#ff00ff", "Magenta"], ["#000000", "Black / White"], ["#808080", "Grey"], ["#b45309", "Brown"]];
+const VARIES = "*VARIES*";
+
+export function Modal({ title, onClose, children, foot, size }) {
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [onClose]);
+  return (
+    <div className="mds-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`mds-modal ${size || ""}`} role="dialog" aria-label={title}>
+        <div className="mds-modal-head"><span>{title}</span><button type="button" className="mds-ico" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="mds-modal-body">{children}</div>
+        {foot && <div className="mds-modal-foot">{foot}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ editable fields
+function EditField({ text, parse, onCommit, readOnly }) {
+  const [v, setV] = useState(text);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setV(text); setBad(false); }, [text]);
+  if (readOnly) return <span className="v ro" title={text}>{text}</span>;
+  const commit = () => {
+    if (v === text) return;
+    const r = parse(v);
+    if (!r.ok) { setBad(true); return; }
+    const err = onCommit(r.value);
+    if (err) { setBad(true); return; }
+    setBad(false);
+  };
+  return (
+    <span className="v">
+      <input value={v} className={bad ? "bad" : ""} title={bad ? "Not a valid value — press Esc to restore" : text}
+        onChange={(e) => { setV(e.target.value); setBad(false); }} onBlur={commit}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { commit(); e.currentTarget.blur(); } if (e.key === "Escape") { setV(text); setBad(false); e.currentTarget.blur(); } }} />
+    </span>
+  );
+}
+const Row = ({ label, children }) => <div className="mds-prow"><label title={label}>{label}</label>{children}</div>;
+const RO = ({ label, text }) => <Row label={label}><span className="v ro" title={text}>{text}</span></Row>;
+
+export function PropertiesPanel({ ctl, collapsed, onToggle }) {
+  const [err, setErr] = useState(null);
+  const [vertex, setVertex] = useState(0);
+  const d = ctl.drawing;
+  const sel = ctl.selection.map((id) => d.get(id)).filter(Boolean);
+  const units = d.doc.settings.units;
+  const inUnit = defaultInputUnit(units.format);
+  const fl = (mm) => formatLength(mm, units);
+  const fa = (rad) => formatAngle(rad, units);
+  const pl = (s) => { const r = parseLength(s, inUnit); return r.ok ? { ok: true, value: r.mm } : r; };
+  const pa = (s) => { const r = parseAngle(s); return r.ok ? { ok: true, value: r.rad } : r; };
+  const ro = ctl.readOnly;
+  useEffect(() => { setErr(null); }, [ctl.selection]);
+  const one = sel.length === 1 ? sel[0] : null;
+  useEffect(() => { setVertex(0); }, [one?.id]);
+
+  const apply = (label, build) => {
+    try { d.transact(label, (tx) => { for (const e of build()) tx.update(e); }); setErr(null); return null; }
+    catch (e) { setErr(e.message); return e.message; }
+  };
+  const upd = (patch) => apply("Properties", () => [{ ...one, ...patch }]);
+
+  if (collapsed) return <aside className="mds-props collapsed"><button type="button" className="mds-ico" title="Show properties" onClick={onToggle} style={{ margin: 3 }}>◀</button></aside>;
+
+  const common = (key) => { const vals = [...new Set(sel.map((e) => e[key] ?? null))]; return vals.length === 1 ? vals[0] : VARIES; };
+  const bulk = (key, value) => apply("Properties", () => sel.map((e) => ({ ...e, [key]: value })));
+
+  const general = sel.length ? (
+    <>
+      <div className="mds-psec">General</div>
+      <RO label="Type" text={one ? E.entityLabel(one) : `${sel.length} objects (${[...new Set(sel.map(E.entityLabel))].join(", ")})`} />
+      {one && <RO label="Object ID" text={one.id} />}
+      <Row label="Layer">
+        <span className="v"><select disabled={ro} value={common("layer")} onChange={(e) => bulk("layer", e.target.value)}>
+          {common("layer") === VARIES && <option value={VARIES}>{VARIES}</option>}
+          {d.doc.layers.map((l) => <option key={l.id} value={l.id}>{l.name}{l.locked ? " (locked)" : ""}</option>)}
+        </select></span>
+      </Row>
+      <Row label="Colour">
+        <span className="v" style={{ display: "flex", gap: 4 }}>
+          <select disabled={ro} value={common("color") === null ? "" : common("color")} onChange={(e) => bulk("color", e.target.value || null)}>
+            {common("color") === VARIES && <option value={VARIES}>{VARIES}</option>}
+            <option value="">ByLayer</option>
+            {STD_COLORS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+            {common("color") && common("color") !== VARIES && !STD_COLORS.some(([c]) => c === common("color")) && <option value={common("color")}>{common("color")}</option>}
+          </select>
+          {!ro && <input type="color" title="Custom colour" style={{ width: 28, padding: 0 }} value={common("color") && common("color") !== VARIES ? common("color") : "#000000"} onChange={(e) => bulk("color", e.target.value)} />}
+        </span>
+      </Row>
+      <Row label="Linetype">
+        <span className="v"><select disabled={ro} value={common("linetype") ?? ""} onChange={(e) => bulk("linetype", e.target.value || null)}>
+          {common("linetype") === VARIES && <option value={VARIES}>{VARIES}</option>}
+          <option value="">ByLayer</option>{E.LINETYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select></span>
+      </Row>
+      <Row label="Lineweight">
+        <span className="v"><select disabled={ro} value={common("lineweight") === null ? "" : String(common("lineweight"))} onChange={(e) => bulk("lineweight", e.target.value === "" ? null : Number(e.target.value))}>
+          {common("lineweight") === VARIES && <option value={VARIES}>{VARIES}</option>}
+          <option value="">ByLayer</option>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)} mm</option>)}
+        </select></span>
+      </Row>
+    </>
+  ) : null;
+
+  let geom = null;
+  if (one) {
+    const e = one;
+    if (e.type === "line") {
+      const L = G.dist(e.a, e.b), ang = G.angleOf(e.a, e.b);
+      geom = (<>
+        <Row label="Start X"><EditField readOnly={ro} text={fl(e.a.x)} parse={pl} onCommit={(v) => upd({ a: { ...e.a, x: v } })} /></Row>
+        <Row label="Start Y"><EditField readOnly={ro} text={fl(e.a.y)} parse={pl} onCommit={(v) => upd({ a: { ...e.a, y: v } })} /></Row>
+        <Row label="End X"><EditField readOnly={ro} text={fl(e.b.x)} parse={pl} onCommit={(v) => upd({ b: { ...e.b, x: v } })} /></Row>
+        <Row label="End Y"><EditField readOnly={ro} text={fl(e.b.y)} parse={pl} onCommit={(v) => upd({ b: { ...e.b, y: v } })} /></Row>
+        <RO label="Delta X" text={fl(e.b.x - e.a.x)} /><RO label="Delta Y" text={fl(e.b.y - e.a.y)} />
+        <Row label="Length"><EditField readOnly={ro} text={fl(L)} parse={pl} onCommit={(v) => (v > 0 ? upd({ b: G.polar(e.a, v, ang) }) : (setErr("The length must be greater than zero."), "x"))} /></Row>
+        <Row label="Angle"><EditField readOnly={ro} text={fa(ang)} parse={pa} onCommit={(v) => upd({ b: G.polar(e.a, L, v) })} /></Row>
+      </>);
+    } else if (e.type === "polyline") {
+      const i = Math.min(vertex, e.pts.length - 1), p = e.pts[i];
+      geom = (<>
+        <Row label="Vertex"><span className="v" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+          <button type="button" className="mds-ico" disabled={i <= 0} onClick={() => setVertex(i - 1)}>◀</button>
+          {i + 1} of {e.pts.length}
+          <button type="button" className="mds-ico" disabled={i >= e.pts.length - 1} onClick={() => setVertex(i + 1)}>▶</button>
+        </span></Row>
+        <Row label="Vertex X"><EditField readOnly={ro} text={fl(p.x)} parse={pl} onCommit={(v) => upd({ pts: e.pts.map((q, k) => (k === i ? { ...q, x: v } : q)) })} /></Row>
+        <Row label="Vertex Y"><EditField readOnly={ro} text={fl(p.y)} parse={pl} onCommit={(v) => upd({ pts: e.pts.map((q, k) => (k === i ? { ...q, y: v } : q)) })} /></Row>
+        <Row label="Closed"><span className="v"><select disabled={ro || e.pts.length < 3} value={e.closed ? "1" : "0"} onChange={(ev) => upd({ closed: ev.target.value === "1" })}><option value="0">No</option><option value="1">Yes</option></select></span></Row>
+        <RO label="Length" text={fl(E.entityLength(e))} />
+        {e.closed && <RO label="Area" text={G.isSelfIntersecting(e.pts) ? "— (crosses itself)" : formatArea(E.entityArea(e), units)} />}
+      </>);
+    } else if (e.type === "circle") {
+      geom = (<>
+        <Row label="Center X"><EditField readOnly={ro} text={fl(e.c.x)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, x: v } })} /></Row>
+        <Row label="Center Y"><EditField readOnly={ro} text={fl(e.c.y)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, y: v } })} /></Row>
+        <Row label="Radius"><EditField readOnly={ro} text={fl(e.r)} parse={pl} onCommit={(v) => upd({ r: v })} /></Row>
+        <Row label="Diameter"><EditField readOnly={ro} text={fl(e.r * 2)} parse={pl} onCommit={(v) => upd({ r: v / 2 })} /></Row>
+        <Row label="Circumference"><EditField readOnly={ro} text={fl(E.entityLength(e))} parse={pl} onCommit={(v) => upd({ r: v / G.TAU })} /></Row>
+        <RO label="Area" text={formatArea(E.entityArea(e), units)} />
+      </>);
+    } else if (e.type === "arc") {
+      geom = (<>
+        <Row label="Center X"><EditField readOnly={ro} text={fl(e.c.x)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, x: v } })} /></Row>
+        <Row label="Center Y"><EditField readOnly={ro} text={fl(e.c.y)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, y: v } })} /></Row>
+        <Row label="Radius"><EditField readOnly={ro} text={fl(e.r)} parse={pl} onCommit={(v) => upd({ r: v })} /></Row>
+        <Row label="Start angle"><EditField readOnly={ro} text={fa(e.a0)} parse={pa} onCommit={(v) => upd({ a0: G.normAngle(v) })} /></Row>
+        <Row label="End angle"><EditField readOnly={ro} text={fa(e.a1)} parse={pa} onCommit={(v) => upd({ a1: G.normAngle(v) })} /></Row>
+        <RO label="Total angle" text={fa(G.ccwSweep(e.a0, e.a1) || G.TAU)} />
+        <RO label="Arc length" text={fl(E.entityLength(e))} />
+      </>);
+    }
+  }
+
+  const ext = sel.length ? null : d.extents();
+  return (
+    <aside className="mds-props">
+      <div className="mds-props-head"><span>Properties</span><button type="button" className="mds-ico" title="Hide properties" onClick={onToggle}>▶</button></div>
+      <div className="mds-props-body">
+        {err && <div className="mds-perr">{err}</div>}
+        {!sel.length && (
+          <>
+            <div className="mds-psec">Drawing</div>
+            <RO label="Objects" text={String(d.count)} />
+            <RO label="Layers" text={String(d.doc.layers.length)} />
+            <RO label="Current layer" text={d.currentLayer?.name || "—"} />
+            <RO label="Units" text={UNIT_FORMATS.find((u) => u.id === units.format)?.label || units.format} />
+            {ext && <RO label="Extents" text={`${fl(ext.maxX - ext.minX)} × ${fl(ext.maxY - ext.minY)}`} />}
+            {d.doc.unreadable?.length > 0 && <RO label="Unreadable" text={`${d.doc.unreadable.length} object(s) kept aside`} />}
+            <div className="mds-pnote">Select an object to see and edit its exact properties. Values accept units (e.g. 2400, 2.4m, 8&apos;6&quot;).</div>
+          </>
+        )}
+        {general}
+        {one && <div className="mds-psec">Geometry</div>}
+        {geom}
+        {sel.length > 1 && <div className="mds-pnote">Select a single object to edit its geometry. Layer, colour, linetype and lineweight change for all {sel.length}.</div>}
+      </div>
+    </aside>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ layers
+export function LayerManager({ ctl, onClose }) {
+  const d = ctl.drawing;
+  const [, force] = useState(0);
+  const [err, setErr] = useState(null);
+  const ro = ctl.readOnly;
+  const counts = useMemo(() => { const m = {}; for (const id of d.doc.order) { const e = d.get(id); m[e.layer] = (m[e.layer] || 0) + 1; } return m; }, [d, d.rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = (label, fn) => { try { d.transact(label, fn); setErr(null); } catch (e) { setErr(e.message); } force((x) => x + 1); };
+  const upd = (l, patch) => run("Layer", (tx) => tx.updateLayer({ ...l, ...patch }));
+  const add = () => {
+    let n = 1; while (d.layerByName(`Layer${n}`)) n++;
+    run("New layer", (tx) => tx.addLayer(newLayer(d.newLayerId(), `Layer${n}`, "#000000")));
+  };
+  return (
+    <Modal title="Layer properties" onClose={onClose} size="wide" foot={<>
+      {!ro && <button type="button" className="mds-btn" onClick={add}>New layer</button>}
+      <span style={{ flex: 1 }} />
+      <button type="button" className="mds-btn primary" onClick={onClose}>Close</button>
+    </>}>
+      {err && <div className="mds-err">{err}</div>}
+      <table className="mds-table">
+        <thead><tr><th>Current</th><th>Name</th><th>On</th><th>Lock</th><th>Plot</th><th>Colour</th><th>Linetype</th><th>Lineweight</th><th>Objects</th><th /></tr></thead>
+        <tbody>{d.doc.layers.map((l) => (
+          <tr key={l.id} className={d.doc.currentLayer === l.id ? "cur" : ""}>
+            <td><input type="radio" disabled={ro} checked={d.doc.currentLayer === l.id} onChange={() => run("Set current layer", (tx) => tx.set("currentLayer", l.id))} aria-label={`Make ${l.name} current`} /></td>
+            <td><input disabled={ro} defaultValue={l.name} key={l.name} maxLength={60} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) upd(l, { name: v }); else e.target.value = l.name; }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} /></td>
+            <td><button type="button" disabled={ro} className="mds-ico" title={l.visible ? "Turn off" : "Turn on"} onClick={() => upd(l, { visible: !l.visible })}>{l.visible ? "💡" : "⚫"}</button></td>
+            <td><button type="button" disabled={ro} className="mds-ico" title={l.locked ? "Unlock" : "Lock"} onClick={() => upd(l, { locked: !l.locked })}>{l.locked ? "🔒" : "🔓"}</button></td>
+            <td><button type="button" disabled={ro} className="mds-ico" title={l.plot ? "Plots" : "Does not plot"} onClick={() => upd(l, { plot: !l.plot })}>{l.plot ? "🖨️" : "🚫"}</button></td>
+            <td><input type="color" disabled={ro} value={l.color} onChange={(e) => upd(l, { color: e.target.value })} /></td>
+            <td><select disabled={ro} value={l.linetype} onChange={(e) => upd(l, { linetype: e.target.value })}>{E.LINETYPES.map((t) => <option key={t}>{t}</option>)}</select></td>
+            <td><select disabled={ro} value={String(l.lineweight)} onChange={(e) => upd(l, { lineweight: Number(e.target.value) })}>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)}</option>)}</select></td>
+            <td>{counts[l.id] || 0}</td>
+            <td>{!ro && <button type="button" className="mds-ico" title="Delete (only empty layers)" disabled={!!counts[l.id] || d.doc.currentLayer === l.id} onClick={() => run("Delete layer", (tx) => tx.removeLayer(l.id))}>🗑️</button>}</td>
+          </tr>))}</tbody>
+      </table>
+      <p className="mds-note">Off = hidden and not selectable. Locked = visible but cannot be selected or changed. Every change here can be undone (Ctrl+Z).</p>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ units
+export function UnitsDialog({ ctl, onClose }) {
+  const d = ctl.drawing;
+  const u = d.doc.settings.units;
+  const [f, setF] = useState({ ...u, grid: d.doc.settings.grid || 100 });
+  const [err, setErr] = useState(null);
+  const sample = 2590.8;
+  const save = () => {
+    const g = parseLength(String(f.grid), defaultInputUnit(f.format));
+    if (!g.ok || !(g.mm > 0)) { setErr("Grid spacing must be a positive length."); return; }
+    try {
+      d.transact("Units", (tx) => { tx.set("settings.units", { format: f.format, precision: Number(f.precision), fraction: Number(f.fraction), anglePrecision: Number(f.anglePrecision) }); tx.set("settings.grid", g.mm); });
+      onClose();
+    } catch (e) { setErr(e.message); }
+  };
+  return (
+    <Modal title="Drawing units" size="narrow" onClose={onClose} foot={<><button type="button" className="mds-btn" onClick={onClose}>Cancel</button>{!ctl.readOnly && <button type="button" className="mds-btn primary" onClick={save}>Apply</button>}</>}>
+      <label className="mds-field"><span>Units (display, and the unit of plain numbers you type)</span>
+        <select value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })}>{UNIT_FORMATS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+      </label>
+      {f.format === "ftin"
+        ? <label className="mds-field"><span>Fraction precision</span><select value={f.fraction} onChange={(e) => setF({ ...f, fraction: Number(e.target.value) })}>{[2, 4, 8, 16, 32, 64].map((x) => <option key={x} value={x}>1/{x}&quot;</option>)}</select></label>
+        : <label className="mds-field"><span>Decimal places shown</span><select value={f.precision} onChange={(e) => setF({ ...f, precision: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5, 6].map((x) => <option key={x}>{x}</option>)}</select></label>}
+      <label className="mds-field"><span>Angle decimal places</span><select value={f.anglePrecision} onChange={(e) => setF({ ...f, anglePrecision: Number(e.target.value) })}>{[0, 1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>
+      <label className="mds-field"><span>Grid spacing (grid snap step)</span><input value={f.grid} onChange={(e) => setF({ ...f, grid: e.target.value })} onKeyDown={(e) => e.stopPropagation()} /></label>
+      <p className="mds-note">Example: 2590.8 mm shows as <strong>{formatLength(sample, f)}</strong>. Geometry is always stored exactly in millimetres; changing units never changes the drawing.</p>
+      {err && <div className="mds-err">{err}</div>}
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ object snaps
+export function OsnapDialog({ prefs, setPref, onClose }) {
+  const o = prefs.osnap;
+  return (
+    <Modal title="Object snap settings" size="narrow" onClose={onClose} foot={<button type="button" className="mds-btn primary" onClick={onClose}>Done</button>}>
+      <label style={{ display: "flex", gap: 8, marginBottom: 10 }}><input type="checkbox" checked={prefs.osnapOn} onChange={(e) => setPref("osnapOn", e.target.checked)} /> Object snap on (F3)</label>
+      {SNAP_TYPES.map((t) => (
+        <label key={t} style={{ display: "flex", gap: 8, padding: "3px 0" }}>
+          <input type="checkbox" checked={!!o[t]} onChange={(e) => setPref("osnap", { ...o, [t]: e.target.checked })} /> {t[0].toUpperCase() + t.slice(1)}
+        </label>))}
+      <p className="mds-note">Perpendicular, tangent, extension and apparent intersection snaps come in Phase 3.</p>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ help
+export function HelpDialog({ tab = "commands", onClose }) {
+  const [t, setT] = useState(tab);
+  const aliases = Object.entries(DEFAULT_ALIASES).reduce((m, [a, c]) => ((m[c] = [...(m[c] || []), a]), m), {});
+  return (
+    <Modal title="Mood Design Studio — help" size="wide" onClose={onClose} foot={<button type="button" className="mds-btn primary" onClick={onClose}>Close</button>}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+        {[["commands", "Commands"], ["keys", "Mouse & keys"], ["guide", "Getting started"], ["features", "Feature status"]].map(([k, l]) => (
+          <button key={k} type="button" className={`mds-btn ${t === k ? "primary" : ""}`} onClick={() => setT(k)}>{l}</button>))}
+      </div>
+      {t === "commands" && (
+        <table className="mds-table"><thead><tr><th>Command</th><th>Aliases</th><th>What it does</th></tr></thead>
+          <tbody>{commandList().map((c) => <tr key={c.name}><td><span className="mds-kbd">{c.name}</span></td><td>{(aliases[c.name] || []).map((a) => <span key={a} className="mds-kbd" style={{ marginRight: 4 }}>{a}</span>)}</td><td>{c.help}</td></tr>)}</tbody></table>)}
+      {t === "keys" && (
+        <table className="mds-table"><tbody>{SHORTCUTS.map(([k, v]) => <tr key={k}><td style={{ whiteSpace: "nowrap" }}><span className="mds-kbd">{k}</span></td><td>{v}</td></tr>)}</tbody></table>)}
+      {t === "guide" && (
+        <div style={{ lineHeight: 1.6, maxWidth: 760 }}>
+          <p><strong>If you know AutoCAD, you already know most of this.</strong></p>
+          <ol>
+            <li>Just start typing: <span className="mds-kbd">L</span> Enter starts LINE. The prompt at the bottom tells you what to give next, with options in [brackets] — type the capital letter or click the option button.</li>
+            <li>Give points by clicking (snaps show as a yellow marker) or by typing: <span className="mds-kbd">0,0</span>, <span className="mds-kbd">@4200,0</span>, <span className="mds-kbd">@1200&lt;45</span>, or just a distance like <span className="mds-kbd">600</span> along the cursor direction.</li>
+            <li>Numbers are in the drawing&apos;s units (Format &gt; Units). You can always type a unit: <span className="mds-kbd">2.4m</span>, <span className="mds-kbd">96&quot;</span>, <span className="mds-kbd">8&apos;6&quot;</span>, <span className="mds-kbd">7&apos; 4 1/2&quot;</span>.</li>
+            <li>Enter or Space on an empty line finishes the step or repeats the last command. Esc cancels.</li>
+            <li>Select first, then the command (or the other way round). Drag left→right for a window, right→left for crossing. Shift removes.</li>
+            <li>Change exact sizes in the Properties panel on the right — type a value and press Enter.</li>
+            <li>The drawing saves to the server automatically; the header shows whether it is saved. Use File &gt; Save revision to freeze a version for approval or the client.</li>
+          </ol>
+          <p className="mds-note">This is the Phase 1–2 foundation: lines, polylines, rectangles, circles, arcs, editing, layers, snaps and units. Text, dimensions, trim/offset/fillet, DXF and printing are the next phases (see Feature status).</p>
+        </div>)}
+      {t === "features" && (
+        <table className="mds-table"><thead><tr><th>Phase</th><th>Area</th><th>Feature</th><th>Status</th></tr></thead>
+          <tbody>{FEATURES.map(([area, f, ph, st]) => <tr key={f}><td>{ph} · {PHASE_NAMES[ph]}</td><td>{area}</td><td>{f}</td><td><span className={`mds-tag ${st.replace(" ", "")}`}>{st}</span></td></tr>)}</tbody></table>)}
+    </Modal>
+  );
+}

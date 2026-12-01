@@ -173,6 +173,7 @@ export const DEPARTMENT_FUNCTION_CARDS = {
     ["Factory Job Cards", "ફેક્ટરી જોબ કાર્ડ"],
   ),
   INTERIOR: cards(
+    ["Mood Design Studio", "મૂડ ડિઝાઇન સ્ટુડિયો"],
     ["Quotation", "ભાવપત્રક"],
     ["Project Timeline & Deal Closure", "પ્રોજેક્ટ ટાઇમલાઇન અને ડીલ ક્લોઝર"],
     ["Working Drawings", "વર્કિંગ ડ્રોઇંગ્સ"],
@@ -304,6 +305,7 @@ export const DEPARTMENT_FUNCTION_CARDS = {
     ["Factory Inventory Costing", "ફેક્ટરી ઇન્વેન્ટરી કોસ્ટિંગ"],
   ),
   RND: cards(
+    ["Mood Design Studio", "મૂડ ડિઝાઇન સ્ટુડિયો"],
     ["Create Factory Job Card", "ફેક્ટરી જોબ કાર્ડ બનાવો"],
     ["Factory Job Cards", "ફેક્ટરી જોબ કાર્ડ"],
     ["Trend Research", "ટ્રેન્ડ સંશોધન"],

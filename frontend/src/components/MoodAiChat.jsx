@@ -12,7 +12,7 @@ const L = (lang, en, gu) => (lang === "gu" ? gu : en);
 const THREAD_KEY = "mai_chat_thread";
 const readThread = () => { try { return sessionStorage.getItem(THREAD_KEY) || null; } catch { return null; } };
 const saveThread = (id) => { try { if (id) sessionStorage.setItem(THREAD_KEY, id); else sessionStorage.removeItem(THREAD_KEY); } catch { /* private mode */ } };
-const HIDE_ON = [/^\/chat(\/|$)/]; // the team chat screen has its own send box at the bottom
+const HIDE_ON = [/^\/chat(\/|$)/, /^\/design-studio\/w/]; // the CAD workspace uses the whole screen // the team chat screen has its own send box at the bottom
 const SUGGESTIONS = [
   "How do I send a job card to the factory?",
   "Mera aaj ka kaam kahan dikhega?",

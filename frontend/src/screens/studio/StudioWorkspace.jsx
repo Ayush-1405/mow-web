@@ -1,0 +1,555 @@
+// Mood Design Studio — the full-screen professional CAD workspace (Phase 1/2).
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import "./studio.css";
+import { TabController } from "../../studio/controller.js";
+import { createDocument, validateDocument } from "../../studio/core/document.js";
+import { DEFAULT_OSNAPS } from "../../studio/core/snap.js";
+import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
+import { formatLength } from "../../studio/core/units.js";
+import * as api from "../../studio/api.js";
+import { MENUS, RIBBON } from "./menus.js";
+import { Icon } from "./icons.jsx";
+import { HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
+
+const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
+const AUTOSAVE_MS = 15000;
+const STATUS = {
+  saved: ["Saved", "ok"], dirty: ["Unsaved changes", "warn"], saving: ["Saving…", "warn"], offline: ["Offline — kept on this device", "err"],
+  conflict: ["Not saved — newer version exists", "err"], error: ["Not saved", "err"], readonly: ["Read-only revision", ""],
+};
+let keySeq = 0;
+
+export default function StudioWorkspace() {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tabsRef = useRef([]);
+  const [activeKey, setActiveKey] = useState(null);
+  const [, setTick] = useState(0);
+  const bump = useCallback(() => setTick((t) => (t + 1) % 1e9), []);
+  const [prefs, setPrefs] = useState(() => ({ ...DEFAULT_PREFS, ...api.readPrefs(), osnap: { ...DEFAULT_OSNAPS, ...(api.readPrefs().osnap || {}) } }));
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const [loading, setLoading] = useState(0);
+  const tabs = tabsRef.current;
+  const ctl = tabs.find((t) => t.meta.key === activeKey) || null;
+
+  const setPref = useCallback((k, v) => {
+    setPrefs((p) => { const n = { ...p, [k]: v }; api.writePrefs(n); prefsRef.current = n; return n; });
+    for (const t of tabsRef.current) t.redraw();
+  }, []);
+  const togglePref = (k) => { if (k === "dark") setPref("theme", prefsRef.current.theme === "dark" ? "light" : "dark"); else setPref(k, !prefsRef.current[k]); };
+
+  // ------------------------------------------------------------------ tabs & URL
+  const syncUrl = useCallback((active) => {
+    const ids = tabsRef.current.filter((t) => t.meta.drawingId && !t.readOnly).map((t) => t.meta.drawingId);
+    const a = tabsRef.current.find((t) => t.meta.key === active)?.meta.drawingId;
+    const n = new URLSearchParams();
+    if (ids.length) n.set("d", ids.join(","));
+    if (a) n.set("a", a);
+    setParams(n, { replace: true });
+  }, [setParams]);
+
+  const env = useMemo(() => ({
+    prefs: () => prefsRef.current,
+    setPref: (k, v) => setPref(k, v),
+    ui: {
+      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }),
+      openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
+    },
+  }), [setPref]);
+
+  const addTab = useCallback((meta, doc, { activate = true, dirty = false } = {}) => {
+    const t = new TabController({ ...meta, key: meta.key || `t${++keySeq}` }, doc, env);
+    if (dirty) { t.savedRev = -1; t.status = "dirty"; }
+    t.subscribe(bump);
+    tabsRef.current = [...tabsRef.current, t];
+    if (activate) setActiveKey(t.meta.key);
+    return t;
+  }, [env, bump]);
+
+  const openDrawing = useCallback(async (id, { activate = true } = {}) => {
+    const existing = tabsRef.current.find((t) => t.meta.drawingId === id && !t.readOnly);
+    if (existing) { if (activate) setActiveKey(existing.meta.key); return existing; }
+    setLoading((n) => n + 1);
+    try {
+      const row = await api.loadDrawing(id);
+      const v = validateDocument(row.data);
+      if (!v.ok) throw new Error(v.error);
+      const meta = { drawingId: row.id, name: row.name, projectId: row.project_id, projectLabel: row.projects ? `${row.projects.project_code} — ${row.projects.customer}` : null, version: row.version, readOnly: !!row.archived_at };
+      const t = addTab(meta, v.doc, { activate });
+      if (v.unreadableCount) setNotice({ kind: "err", text: `${v.unreadableCount} object(s) in "${row.name}" could not be read. They are kept aside (not deleted) and reported here.` });
+      const rec = api.readRecovery(row.id);
+      if (rec?.doc && !row.archived_at) setDialog({ type: "recovery", tab: t, rec, serverVersion: row.version });
+      return t;
+    } catch (e) {
+      setNotice({ kind: "err", text: `Could not open the drawing: ${api.cleanError(e)}` });
+      return null;
+    } finally { setLoading((n) => n - 1); }
+  }, [addTab]);
+
+  // open the drawings named in the URL once
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    const ids = (params.get("d") || "").split(",").filter(Boolean).slice(0, 12);
+    const a = params.get("a");
+    (async () => {
+      for (const id of ids) await openDrawing(id, { activate: id === a || ids.length === 1 });
+      if (!ids.length) setDialog({ type: "open" });
+    })();
+  }, [params, openDrawing]);
+
+  useEffect(() => { if (booted.current) syncUrl(activeKey); }, [activeKey, syncUrl, tabs.length]);
+
+  // ------------------------------------------------------------------ saving
+  const saveTab = useCallback(async (t, silent = false) => { if (!t) return false; const ok = await t.save({ silent }); bump(); return ok; }, [bump]);
+  const saveActiveRef = useRef(null);
+  saveActiveRef.current = () => saveTab(ctl);
+
+  useEffect(() => {
+    const iv = setInterval(() => {
+      for (const t of tabsRef.current) if (t.dirty && ["dirty", "offline", "error"].includes(t.status)) t.save({ silent: true }).then(bump);
+    }, AUTOSAVE_MS);
+    const on = () => { setOnline(true); for (const t of tabsRef.current) if (t.dirty && t.status === "offline") t.save({ silent: true }).then(bump); };
+    const off = () => setOnline(false);
+    const before = (e) => { if (tabsRef.current.some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("online", on); window.addEventListener("offline", off); window.addEventListener("beforeunload", before);
+    return () => { clearInterval(iv); window.removeEventListener("online", on); window.removeEventListener("offline", off); window.removeEventListener("beforeunload", before); };
+  }, [bump]);
+
+  const closeTab = useCallback((t, force = false) => {
+    if (!force && t.dirty) {
+      setDialog({ type: "confirm", title: "Unsaved changes", message: `"${t.meta.name}" has changes that are not saved to the server yet.`, buttons: [
+        { label: "Cancel", onClick: () => setDialog(null) },
+        { label: "Close without saving", kind: "danger", onClick: () => { api.clearRecovery(t.meta.drawingId); setDialog(null); closeTab(t, true); } },
+        ...(t.status !== "conflict" ? [{ label: "Save and close", kind: "primary", onClick: async () => { setDialog(null); if (await t.save()) closeTab(t, true); else bump(); } }] : []),
+      ] });
+      return;
+    }
+    t.dispose();
+    const rest = tabsRef.current.filter((x) => x !== t);
+    tabsRef.current = rest;
+    if (activeKey === t.meta.key) setActiveKey(rest.length ? rest[rest.length - 1].meta.key : null);
+    bump();
+  }, [activeKey, bump]);
+
+  const createAndOpen = useCallback(async (name, projectId, doc = createDocument()) => {
+    const r = await api.createDrawing(name, projectId, doc);
+    setDialog(null);
+    const t = await openDrawing(r.id);
+    return t;
+  }, [openDrawing]);
+
+  const openRevision = useCallback(async (revId) => {
+    try {
+      const r = await api.loadRevision(revId);
+      const v = validateDocument(r.data);
+      if (!v.ok) throw new Error(v.error);
+      const src = ctl;
+      addTab({ drawingId: null, sourceDrawingId: r.drawing_id, name: `${src?.meta.name || "Drawing"} — R${r.revision_no} ${r.label}`, projectId: src?.meta.projectId, projectLabel: src?.meta.projectLabel, version: r.drawing_version, readOnly: true, revisionLabel: `R${r.revision_no}` }, v.doc);
+      setDialog(null);
+    } catch (e) { setNotice({ kind: "err", text: api.cleanError(e) }); }
+  }, [ctl, addTab]);
+
+  const reloadLatest = useCallback(async (t) => {
+    const id = t.meta.drawingId;
+    api.clearRecovery(id);
+    closeTab(t, true);
+    await openDrawing(id);
+  }, [closeTab, openDrawing]);
+
+  // ------------------------------------------------------------------ actions
+  const exit = useCallback(async () => {
+    const dirty = tabsRef.current.filter((t) => t.dirty);
+    for (const t of dirty) if (t.status !== "conflict") await t.save({ silent: true });
+    if (tabsRef.current.some((t) => t.dirty)) {
+      setDialog({ type: "confirm", title: "Some changes are not saved", message: "At least one drawing could not be saved to the server (see its tab). Leave anyway? A recovery copy stays on this device.", buttons: [
+        { label: "Stay", kind: "primary", onClick: () => setDialog(null) }, { label: "Leave", kind: "danger", onClick: () => { tabsRef.current = []; navigate("/design-studio"); } },
+      ] });
+      return;
+    }
+    navigate("/design-studio");
+  }, [navigate]);
+
+  const ui = {
+    new: () => setDialog({ type: "new" }), open: () => setDialog({ type: "open" }), save: () => saveTab(ctl),
+    revision: () => { if (!ctl || ctl.readOnly) return; setDialog({ type: "prompt", title: "Save revision", label: "Revision name (e.g. R1 for client approval)", okLabel: "Save revision", note: "The drawing is saved first, then this exact version is frozen as a revision.", onSubmit: async (label) => {
+      if (ctl.dirty && !(await ctl.save())) throw new Error(ctl.statusText || "The drawing could not be saved, so no revision was recorded.");
+      const r = await api.createRevision(ctl.meta.drawingId, label, ctl.meta.version);
+      ctl.engine.log(`Revision R${r.revision_no} "${r.label}" recorded from version ${r.drawing_version}.`); setDialog(null); bump();
+    } }); },
+    revisions: () => { const id = ctl?.meta.drawingId || ctl?.meta.sourceDrawingId; if (id) setDialog({ type: "revisions", drawingId: id }); },
+    saveCopy: () => { if (!ctl) return; setDialog({ type: "prompt", title: "Save as copy", label: "Name of the new drawing", initial: `${ctl.meta.name.replace(/ — R\d+.*$/, "")} (copy)`, okLabel: "Create copy", onSubmit: async (name) => {
+      await createAndOpen(name, ctl.meta.projectId, JSON.parse(JSON.stringify(ctl.drawing.toJSON())));
+    } }); },
+    rename: () => { if (!ctl || ctl.readOnly) return; setDialog({ type: "prompt", title: "Rename drawing", label: "Drawing name", initial: ctl.meta.name, okLabel: "Rename", onSubmit: async (name) => { await api.renameDrawing(ctl.meta.drawingId, name); ctl.meta.name = name; setDialog(null); bump(); } }); },
+    closeTab: () => ctl && closeTab(ctl), exit,
+    undo: () => ctl?.undo(), redo: () => ctl?.redo(),
+    fullscreen: () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); } catch { /* not allowed */ } },
+    guide: () => setDialog({ type: "help", tab: "guide" }), features: () => setDialog({ type: "help", tab: "features" }),
+    tabsInfo: () => ctl?.engine.log(`${tabs.length} drawing(s) open. Click a tab above the canvas to switch; each keeps its own undo history.`),
+  };
+  const act = (a) => {
+    if (!a) return;
+    const [kind, rest] = [a.slice(0, a.indexOf(":")), a.slice(a.indexOf(":") + 1)];
+    if (kind === "ui") return ui[rest]?.();
+    if (kind === "pref") return togglePref(rest);
+    if (kind === "cmd") {
+      if (!ctl) { setNotice({ kind: "info", text: "Open or create a drawing first (File > New / Open)." }); return; }
+      const [name, arg] = rest.split(" ");
+      ctl.run(name);
+      if (arg && ctl.engine.active) ctl.engine.submitText(arg);
+      bump();
+    }
+  };
+  const actRef = useRef(act);
+  actRef.current = act;
+
+  // ------------------------------------------------------------------ keyboard
+  const cmdInputRef = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (dialog) return;
+      const t = tabsRef.current.find((x) => x.meta.key === activeKey);
+      const tag = e.target?.tagName;
+      const inCmd = e.target === cmdInputRef.current;
+      const inField = !inCmd && (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA");
+      const ctrl = e.ctrlKey || e.metaKey;
+      const fkeys = { F3: "osnapOn", F7: "grid", F8: "ortho", F9: "snap" };
+      if (fkeys[e.key]) { e.preventDefault(); togglePref(fkeys[e.key]); t?.engine.log(`${e.key}: ${fkeys[e.key] === "osnapOn" ? "Object snap" : fkeys[e.key][0].toUpperCase() + fkeys[e.key].slice(1)} ${!prefsRef.current[fkeys[e.key]] ? "on" : "off"}`); bump(); return; }
+      if (inField) return;
+      if (ctrl) {
+        const k = e.key.toLowerCase();
+        const map = { z: "ui:undo", y: "ui:redo", s: "ui:save", c: "cmd:COPYCLIP", v: "cmd:PASTECLIP", a: "cmd:SELECTALL", n: "ui:new", o: "ui:open" };
+        if (map[k]) { e.preventDefault(); actRef.current(map[k]); }
+        return;
+      }
+      if (!t || inCmd) return; // the command input handles Esc / Enter / Space / typing itself
+      if (e.key === "Escape") { e.preventDefault(); t.escape(); bump(); return; }
+      if (e.key === "Delete" && t.selection.length && !t.engine.active) { e.preventDefault(); actRef.current("cmd:ERASE"); return; }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.engine.submitEnter(); bump(); return; }
+      if (e.key.length === 1 && !e.altKey && cmdInputRef.current) {
+        // AutoCAD-style: typing anywhere goes to the command line
+        e.preventDefault();
+        const el = cmdInputRef.current;
+        el.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, el.value + e.key);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }); // re-bound each render: reads the latest state through refs / closures
+
+  // ------------------------------------------------------------------ render
+  const status = ctl ? STATUS[ctl.status] || ["", ""] : null;
+  return (
+    <div className="mds-root" onContextMenu={(e) => e.preventDefault()}>
+      <Header ctl={ctl} status={status} online={online} ui={ui} />
+      <MenuBar prefs={prefs} act={act} />
+      <Ribbon ctl={ctl} prefs={prefs} act={act} setPref={setPref} />
+      <div className="mds-dtabs">
+        {tabs.map((t) => (
+          <div key={t.meta.key} role="tab" aria-selected={t === ctl} className={`mds-dtab ${t === ctl ? "active" : ""}`} onClick={() => setActiveKey(t.meta.key)} title={`${t.meta.projectLabel ? `${t.meta.projectLabel} · ` : ""}${t.meta.name}`}>
+            <span className="nm">{t.readOnly ? "🔒 " : ""}{t.meta.name}</span>{t.dirty && <span className="dot" title="Unsaved changes">●</span>}
+            <button type="button" className="x" aria-label={`Close ${t.meta.name}`} onClick={(e) => { e.stopPropagation(); closeTab(t); }}>✕</button>
+          </div>))}
+        <button type="button" className="mds-dtab-add" title="New drawing (Ctrl+N)" onClick={ui.new}>+</button>
+        <button type="button" className="mds-dtab-add" title="Open drawing (Ctrl+O)" onClick={ui.open} style={{ fontSize: 12 }}>Open…</button>
+      </div>
+      <div className="mds-main">
+        <div style={{ position: "relative", minWidth: 0, minHeight: 0, display: "flex" }}>
+          {ctl ? <CadCanvas key={ctl.meta.key} ctl={ctl} prefs={prefs} act={act} bump={bump} /> : (
+            <div className="mds-empty"><div style={{ textAlign: "center" }}>
+              <p>{loading ? "Opening…" : "No drawing open."}</p>
+              {!loading && <><button type="button" className="mds-btn primary" onClick={ui.new}>New drawing</button>{" "}<button type="button" className="mds-btn" onClick={ui.open}>Open drawing</button></>}
+            </div></div>)}
+          {ctl && (ctl.status === "conflict" || ctl.status === "error" || ctl.status === "offline") && (
+            <div className={`mds-banner ${ctl.status === "offline" ? "" : "err"}`}>
+              <span>{ctl.statusText}</span>
+              {ctl.status === "conflict" && <><button type="button" onClick={ui.saveCopy}>Save my version as a copy</button><button type="button" onClick={() => reloadLatest(ctl)}>Load the latest version (discard mine)</button></>}
+              {ctl.status === "error" && <button type="button" onClick={() => saveTab(ctl)}>Try again</button>}
+            </div>)}
+          {notice && <div className={`mds-banner ${notice.kind || "info"}`} style={{ top: ctl && ["conflict", "error", "offline"].includes(ctl.status) ? 52 : 8 }}><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>OK</button></div>}
+        </div>
+        {ctl && <PropertiesPanel ctl={ctl} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />}
+      </div>
+      <CommandLine ctl={ctl} inputRef={cmdInputRef} bump={bump} />
+      <div className="mds-ltabs">
+        <button type="button" className="mds-ltab active">Model</button>
+        <button type="button" className="mds-ltab" disabled title="Paper layouts with scaled viewports and title blocks arrive in Phase 4">Layout1</button>
+        <button type="button" className="mds-ltab" disabled title="Paper layouts arrive in Phase 4">Layout2</button>
+      </div>
+      <StatusBar ctl={ctl} prefs={prefs} togglePref={togglePref} />
+
+      {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
+      {dialog?.type === "help" && <HelpDialog tab={dialog.tab} onClose={() => setDialog(null)} />}
+      {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}
+      {dialog?.type === "open" && <OpenDrawingDialog openIds={tabs.map((t) => t.meta.drawingId).filter(Boolean)} onClose={() => setDialog(null)} onOpen={(id) => { setDialog(null); openDrawing(id); }} />}
+      {dialog?.type === "revisions" && <RevisionsDialog drawingId={dialog.drawingId} onClose={() => setDialog(null)} onOpenRevision={openRevision} />}
+      {dialog?.type === "prompt" && <PromptDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog?.type === "confirm" && <ConfirmDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog?.type === "recovery" && (
+        <ConfirmDialog title="Unsaved changes found on this device" onClose={() => setDialog(null)}
+          message={dialog.rec.baseVersion === dialog.serverVersion
+            ? `"${dialog.tab.meta.name}" has changes from ${when(dialog.rec.at)} that never reached the server (the browser closed or went offline). Restore them?`
+            : `"${dialog.tab.meta.name}" has unsaved changes from ${when(dialog.rec.at)} based on version ${dialog.rec.baseVersion}, but the server copy is now version ${dialog.serverVersion}. You can open your changes in a separate tab and save them as a copy; the server copy is not touched.`}
+          buttons={[
+            { label: "Discard them", kind: "danger", onClick: () => { api.clearRecovery(dialog.tab.meta.drawingId); setDialog(null); } },
+            { label: dialog.rec.baseVersion === dialog.serverVersion ? "Restore my changes" : "Open my changes in a new tab", kind: "primary", onClick: () => {
+              const v = validateDocument(dialog.rec.doc);
+              if (!v.ok) { setNotice({ kind: "err", text: `The recovery copy is damaged: ${v.error}` }); setDialog(null); return; }
+              const src = dialog.tab;
+              if (dialog.rec.baseVersion === dialog.serverVersion) {
+                tabsRef.current = tabsRef.current.filter((x) => x !== src); src.dispose();
+                addTab({ ...src.meta, key: undefined }, v.doc, { dirty: true });
+              } else {
+                const t = addTab({ ...src.meta, key: undefined, name: `${src.meta.name} (my unsaved changes)`, version: dialog.rec.baseVersion }, v.doc, { dirty: true });
+                t.status = "conflict"; t.statusText = `These changes were based on version ${dialog.rec.baseVersion}; the server has version ${dialog.serverVersion}. Save them as a copy, or discard them.`;
+              }
+              setDialog(null);
+            } },
+          ]} />)}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ header / menus / ribbon
+function Header({ ctl, status, online, ui }) {
+  return (
+    <div className="mds-header">
+      <span className="mds-brand">Mood <span>Design Studio</span></span>
+      {ctl && <span className="mds-hinfo">{ctl.meta.projectLabel ? <>{ctl.meta.projectLabel} · </> : null}<strong>{ctl.meta.name}</strong>{ctl.meta.drawingId ? ` · v${ctl.meta.version}` : ""}{ctl.meta.revisionLabel ? ` · ${ctl.meta.revisionLabel}` : ""}</span>}
+      <span className="mds-spacer" />
+      {status && <span className={`mds-pill ${status[1]}`}>{status[0]}</span>}
+      <span className={`mds-pill ${online ? "ok" : "err"}`}>{online ? "Online" : "Offline"}</span>
+      <button type="button" className="mds-hbtn" onClick={ui.save} disabled={!ctl || ctl.readOnly} title="Save (Ctrl+S)">Save</button>
+      <button type="button" className="mds-hbtn" onClick={ui.fullscreen} title="Full screen">⛶</button>
+      <button type="button" className="mds-hbtn" onClick={ui.exit} title="Back to Staff Pilot">↩ Staff Pilot</button>
+    </div>
+  );
+}
+
+function MenuBar({ prefs, act }) {
+  const [open, setOpen] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(null);
+    const t = setTimeout(() => window.addEventListener("mousedown", close), 0);
+    return () => { clearTimeout(t); window.removeEventListener("mousedown", close); };
+  }, [open]);
+  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark", ribbonCollapsed: prefs.ribbonCollapsed };
+  return (
+    <div className="mds-menubar">
+      {MENUS.map((m) => (
+        <div key={m.label} className={`mds-menu ${open?.label === m.label ? "open" : ""}`}>
+          <button type="button" onMouseDown={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setOpen(open?.label === m.label ? null : { label: m.label, x: r.left, y: r.bottom }); }}
+            onMouseEnter={(e) => { if (open && open.label !== m.label) { const r = e.currentTarget.getBoundingClientRect(); setOpen({ label: m.label, x: r.left, y: r.bottom }); } }}>{m.label}</button>
+          {open?.label === m.label && (
+            <div className="mds-dropdown" style={{ left: Math.min(open.x, window.innerWidth - 240), top: open.y }} onMouseDown={(e) => e.stopPropagation()}>
+              {m.items.map((it, i) => it === "-" ? <div key={i} className="mds-sep" /> : (
+                <button key={it.label} type="button" className="mds-mi" disabled={!it.a} title={it.phase ? `Planned — Phase ${it.phase}` : undefined}
+                  onClick={() => { setOpen(null); act(it.a); }}>
+                  {it.toggle && toggled[it.toggle] && <span className="chk">✓</span>}
+                  <span>{it.label}</span><span className="k">{it.phase ? `Phase ${it.phase}` : it.key || ""}</span>
+                </button>))}
+            </div>)}
+        </div>))}
+    </div>
+  );
+}
+
+function Ribbon({ ctl, prefs, act, setPref }) {
+  const [tab, setTab] = useState("Home");
+  const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
+  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
+  const d = ctl?.drawing;
+  return (
+    <div className="mds-ribbon">
+      <div className="mds-rtabs">
+        {RIBBON.map((r) => <button key={r.tab} type="button" className={`mds-rtab ${r.tab === tab ? "active" : ""}`} onClick={() => { setTab(r.tab); if (prefs.ribbonCollapsed) setPref("ribbonCollapsed", false); }}>{r.tab}</button>)}
+        <button type="button" className="mds-rtab mds-rcollapse" title={prefs.ribbonCollapsed ? "Show the ribbon" : "Collapse the ribbon (more drawing space)"} onClick={() => setPref("ribbonCollapsed", !prefs.ribbonCollapsed)}>{prefs.ribbonCollapsed ? "▾" : "▴"}</button>
+      </div>
+      {!prefs.ribbonCollapsed && (
+        <div className="mds-rbody">
+          {def.groups.map((g) => (
+            <div key={g.name} className="mds-rgroup">
+              {g.special === "layers" ? (
+                <div className="mds-layerbox">
+                  <select disabled={!d || ctl.readOnly} value={d?.doc.currentLayer || ""} title="Current layer (new objects go here)" onChange={(e) => { try { d.transact("Set current layer", (tx) => tx.set("currentLayer", e.target.value)); } catch { /* shown in history */ } }}>
+                    {(d?.doc.layers || []).map((l) => <option key={l.id} value={l.id}>{l.visible ? "" : "(off) "}{l.locked ? "🔒 " : ""}{l.name}</option>)}
+                  </select>
+                  <button type="button" className="mds-tool" disabled={!d} onClick={() => act("cmd:LAYER")}><Icon name="layers" size={16} /> Layer properties</button>
+                </div>
+              ) : (
+                <div className="mds-rgroup-tools">
+                  {g.tools.map((t) => {
+                    const planned = !!t.phase;
+                    const active = ctl?.engine.name && t.a === `cmd:${ctl.engine.name}`;
+                    return (
+                      <button key={t.label} type="button" disabled={planned} className={`mds-tool ${t.big ? "big" : ""} ${t.toggle && toggled[t.toggle] ? "on" : ""} ${active ? "active-cmd" : ""}`}
+                        title={planned ? `${t.label} — planned for Phase ${t.phase}` : `${t.label}${t.key ? ` (${t.key})` : ""}`} onClick={() => act(t.a)}>
+                        <Icon name={planned ? "planned" : t.icon} size={t.big ? 24 : 16} /><span>{t.label}</span>
+                      </button>);
+                  })}
+                </div>)}
+              <div className="mds-rgroup-name">{g.name}</div>
+            </div>))}
+        </div>)}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ canvas
+function CadCanvas({ ctl, prefs, act, bump }) {
+  const wrapRef = useRef(null), baseRef = useRef(null), overRef = useRef(null);
+  const [ctx, setCtx] = useState(null);
+  const lastMiddle = useRef(0);
+  useEffect(() => {
+    ctl.attach(baseRef.current, overRef.current);
+    const ro = new ResizeObserver(([en]) => { const r = en.contentRect; ctl.resize(r.width, r.height); });
+    ro.observe(wrapRef.current);
+    const wheel = (e) => { e.preventDefault(); const r = wrapRef.current.getBoundingClientRect(); ctl.wheel({ x: e.clientX - r.left, y: e.clientY - r.top }, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY); };
+    const el = wrapRef.current;
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => { ro.disconnect(); el.removeEventListener("wheel", wheel); ctl.detach(); };
+  }, [ctl]);
+  useEffect(() => { ctl.redraw(); }, [ctl, prefs]);
+  const pt = (e) => { const r = wrapRef.current.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const req = ctl.engine.request;
+  const ctxItems = req ? [
+    { label: "Enter", run: () => ctl.engine.submitEnter() }, { label: "Cancel", run: () => ctl.escape() },
+    ...(req.options || []).map((o) => ({ label: o.label, run: () => ctl.engine.submitText(o.key) })),
+  ] : [
+    ...(ctl.engine.lastCommand ? [{ label: `Repeat ${ctl.engine.lastCommand}`, run: () => ctl.engine.submitEnter() }] : []),
+    ...(ctl.selection.length ? ["MOVE", "COPY", "ROTATE", "SCALE", "MIRROR", "ERASE"].map((c) => ({ label: c[0] + c.slice(1).toLowerCase(), run: () => act(`cmd:${c}`) })) : []),
+    { label: "Select all", run: () => act("cmd:SELECTALL") }, { label: "Zoom extents", run: () => act("cmd:ZOOM E") },
+    { label: "Undo", run: () => ctl.undo(), disabled: !ctl.drawing.canUndo() }, { label: "Redo", run: () => ctl.redo(), disabled: !ctl.drawing.canRedo() },
+  ];
+  return (
+    <div ref={wrapRef} className="mds-canvaswrap" style={{ flex: 1 }}
+      onPointerDown={(e) => {
+        if (e.button === 2) return;
+        setCtx(null);
+        if (document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== "BUTTON") document.activeElement.blur();
+        if (e.button === 1) {
+          e.preventDefault();
+          const now = Date.now();
+          if (now - lastMiddle.current < 350) { ctl.zoomExtents(); lastMiddle.current = 0; return; }
+          lastMiddle.current = now;
+        }
+        ctl.pointerDown(e.button, pt(e), { shift: e.shiftKey });
+        // follow the press on the whole window, so a selection window or grip drag that ends over the toolbars still completes
+        const btn = e.button;
+        const move = (ev) => ctl.pointerMove(pt(ev));
+        const up = (ev) => {
+          if (ev.button !== btn) return;
+          window.removeEventListener("pointermove", move, true);
+          window.removeEventListener("pointerup", up, true);
+          ctl.pointerUp(btn, pt(ev));
+          bump();
+        };
+        window.addEventListener("pointermove", move, true);
+        window.addEventListener("pointerup", up, true);
+      }}
+      onPointerMove={(e) => { if (!ctl.press) ctl.pointerMove(pt(e)); }}
+      onPointerLeave={() => { if (!ctl.press) ctl.pointerLeave(); }}
+      onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}>
+      <canvas ref={baseRef} />
+      <canvas ref={overRef} />
+      <div className="mds-viewcube" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" title="Zoom extents" onClick={() => ctl.zoomExtents()}><Icon name="zext" size={15} /></button>
+        <button type="button" title="Zoom in" onClick={() => { ctl.view.zoomAt({ x: ctl.view.w / 2, y: ctl.view.h / 2 }, 1.5); ctl.redraw(); }}><Icon name="zin" size={15} /></button>
+        <button type="button" title="Zoom out" onClick={() => { ctl.view.zoomAt({ x: ctl.view.w / 2, y: ctl.view.h / 2 }, 1 / 1.5); ctl.redraw(); }}><Icon name="zout" size={15} /></button>
+      </div>
+      {ctx && (
+        <div className="mds-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 210), top: Math.min(ctx.y, window.innerHeight - 260) }} onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setCtx(null)}>
+          {ctxItems.map((it) => <button key={it.label} type="button" className="mds-mi" disabled={it.disabled} onClick={() => { setCtx(null); it.run(); bump(); }}>{it.label}</button>)}
+        </div>)}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ command line
+function CommandLine({ ctl, inputRef, bump }) {
+  const [value, setValue] = useState("");
+  const [tall, setTall] = useState(false);
+  const [sug, setSug] = useState(0);
+  const histRef = useRef(null);
+  const typed = useRef([]);
+  const typedIdx = useRef(-1);
+  const lines = ctl?.engine.history || [];
+  useEffect(() => { if (histRef.current) histRef.current.scrollTop = histRef.current.scrollHeight; }, [lines.length, ctl]);
+  const req = ctl?.engine.request;
+  const all = useMemo(() => [...commandList().map((c) => ({ k: c.name, help: c.help })), ...Object.entries(DEFAULT_ALIASES).map(([a, c]) => ({ k: a, help: `→ ${c}` }))], []);
+  const suggestions = !req && value.trim() && !/\s/.test(value) ? all.filter((c) => c.k.startsWith(value.trim().toUpperCase())).slice(0, 10) : [];
+  const submit = (text) => {
+    if (!ctl) return;
+    if (text.trim()) { typed.current.push(text.trim()); if (typed.current.length > 100) typed.current.shift(); }
+    typedIdx.current = -1;
+    ctl.engine.submitText(text, { direction: ctl.cursorDirection() });
+    setValue(""); setSug(0);
+    ctl.redraw(); bump();
+  };
+  return (
+    <div className="mds-cmd">
+      <div ref={histRef} className={`mds-cmd-hist ${tall ? "tall" : ""}`} onDoubleClick={() => setTall(!tall)} title="Double-click to make the history taller">
+        {lines.slice(-200).join("\n") || "Type a command (for example LINE or L) and press Enter. Type HELP for the list."}
+      </div>
+      <div className="mds-cmd-row">
+        {suggestions.length > 0 && (
+          <div className="mds-suggest">{suggestions.map((s, i) => <div key={s.k} className={i === sug ? "sel" : ""} onMouseDown={(e) => { e.preventDefault(); submit(s.k); }}><strong>{s.k}</strong><small>{s.help}</small></div>)}</div>)}
+        <span className="mds-cmd-prompt">{ctl ? ctl.engine.prompt : "Command:"}</span>
+        <input ref={inputRef} value={value} disabled={!ctl} spellCheck={false} autoComplete="off" aria-label="Command line"
+          onChange={(e) => { setValue(e.target.value); setSug(0); }}
+          onKeyDown={(e) => {
+            // Space works like Enter (CAD habit), except inside a feet-inches value such as 7' 4 1/2"
+            if (e.key === "Enter" || (e.key === " " && !/['"]/.test(value))) {
+              e.preventDefault();
+              if (suggestions.length && sug > 0) submit(suggestions[sug].k); else submit(value);
+            } else if (e.key === "Tab" && suggestions.length) { e.preventDefault(); setValue(suggestions[sug].k); }
+            else if (e.key === "ArrowDown" && suggestions.length) { e.preventDefault(); setSug((sug + 1) % suggestions.length); }
+            else if (e.key === "ArrowUp" && suggestions.length) { e.preventDefault(); setSug((sug - 1 + suggestions.length) % suggestions.length); }
+            else if (e.key === "ArrowUp" && typed.current.length) { e.preventDefault(); typedIdx.current = typedIdx.current < 0 ? typed.current.length - 1 : Math.max(0, typedIdx.current - 1); setValue(typed.current[typedIdx.current]); }
+            else if (e.key === "ArrowDown" && typedIdx.current >= 0) { e.preventDefault(); typedIdx.current = Math.min(typed.current.length - 1, typedIdx.current + 1); setValue(typed.current[typedIdx.current]); }
+            else if (e.key === "Escape") { setValue(""); ctl?.escape(); bump(); e.currentTarget.blur(); }
+          }} />
+        {req?.options?.length > 0 && (
+          <div className="mds-cmd-opts">{req.options.map((o) => <button key={o.key} type="button" onClick={() => submit(o.key)} title={`Type ${o.key}`}>{o.label}</button>)}</div>)}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ status bar
+function StatusBar({ ctl, prefs, togglePref }) {
+  const u = ctl?.drawing.doc.settings.units;
+  const p = ctl?.cursorWorld;
+  const T = ({ k, label, title, disabled }) => (
+    <button type="button" className={`mds-stoggle ${!disabled && prefs[k] ? "on" : ""}`} disabled={disabled} title={title} onClick={() => togglePref(k)}>{label}</button>);
+  return (
+    <div className="mds-status">
+      <span className="mds-scoords">{p && u ? `${formatLength(p.x, u)}, ${formatLength(p.y, u)}, ${formatLength(0, u)}` : "—"}</span>
+      <span className="mds-sitem">MODEL</span>
+      <T k="grid" label="GRID" title="Grid (F7)" />
+      <T k="snap" label="SNAP" title="Grid snap (F9)" />
+      <T k="ortho" label="ORTHO" title="Ortho (F8)" />
+      <T k="osnapOn" label="OSNAP" title="Object snap (F3) — right-click the canvas or type OS for settings" />
+      <T k="polar" label="POLAR" title="Polar tracking — Phase 3" disabled />
+      <T k="otrack" label="OTRACK" title="Object snap tracking — Phase 3" disabled />
+      <T k="lwt" label="LWT" title="Show lineweights" />
+      <span className="mds-sitem">{u ? `Units: ${u.format === "ftin" ? "ft-in" : u.format}` : ""}</span>
+      <span className="mds-sitem">{ctl ? `Layer: ${ctl.drawing.currentLayer?.name}` : ""}</span>
+      <span className="mds-sitem">{ctl ? `${ctl.drawing.count} objects${ctl.selection.length ? ` · ${ctl.selection.length} selected` : ""}` : ""}</span>
+      {ctl?.readOnly && <span className="mds-sitem">Read-only</span>}
+    </div>
+  );
+}

@@ -1,0 +1,92 @@
+// Mood Design Studio — menu bar and ribbon definitions.
+// Every entry either runs something real (`a`: "cmd:NAME" | "ui:name" | "pref:name") or is shown unavailable with its phase.
+const P = (label, phase) => ({ label, phase });
+
+export const MENUS = [
+  { label: "File", items: [
+    { label: "New drawing…", a: "ui:new", key: "Ctrl+N" }, { label: "Open…", a: "ui:open", key: "Ctrl+O" },
+    { label: "Save", a: "ui:save", key: "Ctrl+S" }, { label: "Save revision…", a: "ui:revision" }, { label: "Revisions…", a: "ui:revisions" },
+    { label: "Save as copy…", a: "ui:saveCopy" }, { label: "Rename…", a: "ui:rename" }, "-",
+    { label: "Close drawing", a: "ui:closeTab" }, { label: "Return to Staff Pilot", a: "ui:exit" }, "-",
+    P("Import DXF…", 4), P("Export DXF…", 4), P("Plot / PDF…", 4),
+  ] },
+  { label: "Edit", items: [
+    { label: "Undo", a: "ui:undo", key: "Ctrl+Z" }, { label: "Redo", a: "ui:redo", key: "Ctrl+Y" }, "-",
+    { label: "Copy", a: "cmd:COPYCLIP", key: "Ctrl+C" }, { label: "Paste", a: "cmd:PASTECLIP", key: "Ctrl+V" }, "-",
+    { label: "Select all", a: "cmd:SELECTALL", key: "Ctrl+A" }, { label: "Erase", a: "cmd:ERASE", key: "Del" },
+  ] },
+  { label: "View", items: [
+    { label: "Zoom extents", a: "cmd:ZOOM E", key: "Z E" }, { label: "Zoom window", a: "cmd:ZOOM" }, { label: "Zoom in", a: "cmd:ZOOM I" }, { label: "Zoom out", a: "cmd:ZOOM O" },
+    { label: "Pan", a: "cmd:PAN", key: "wheel-drag" }, "-",
+    { label: "Grid", a: "pref:grid", key: "F7", toggle: "grid" }, { label: "Lineweight display", a: "pref:lwt", toggle: "lwt" },
+    { label: "Dark drafting canvas", a: "pref:dark", toggle: "dark" }, { label: "Collapse ribbon", a: "pref:ribbonCollapsed", toggle: "ribbonCollapsed" },
+    { label: "Full screen", a: "ui:fullscreen", key: "F11" }, "-", P("Named views", 4), P("3D views / orbit", 6),
+  ] },
+  { label: "Insert", items: [P("Block…", 3), P("Reference image…", 4), P("DXF underlay…", 4)] },
+  { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, P("Text style…", 3), P("Dimension style…", 3)] },
+  { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, P("Customize aliases", 3)] },
+  { label: "Draw", items: [
+    { label: "Line", a: "cmd:LINE", key: "L" }, { label: "Polyline", a: "cmd:PLINE", key: "PL" }, { label: "Rectangle", a: "cmd:RECTANG", key: "REC" },
+    { label: "Circle", a: "cmd:CIRCLE", key: "C" }, { label: "Arc", a: "cmd:ARC", key: "A" }, "-",
+    P("Ellipse", 3), P("Polygon", 3), P("Spline", 3), P("Construction line", 3), P("Hatch", 3), P("Text", 3),
+  ] },
+  { label: "Dimension", items: [P("Linear", 3), P("Aligned", 3), P("Angular", 3), P("Radius", 3), P("Diameter", 3), P("Leader", 3)] },
+  { label: "Modify", items: [
+    { label: "Move", a: "cmd:MOVE", key: "M" }, { label: "Copy", a: "cmd:COPY", key: "CO" }, { label: "Rotate", a: "cmd:ROTATE", key: "RO" },
+    { label: "Scale", a: "cmd:SCALE", key: "SC" }, { label: "Mirror", a: "cmd:MIRROR", key: "MI" }, { label: "Erase", a: "cmd:ERASE", key: "E" }, "-",
+    P("Trim", 3), P("Extend", 3), P("Offset", 3), P("Fillet", 3), P("Chamfer", 3), P("Array", 3), P("Stretch", 3), P("Join", 3), P("Explode", 3),
+  ] },
+  { label: "Parametric", items: [P("Geometric constraints", 3), P("Dimensional constraints", 3)] },
+  { label: "Model", items: [P("Walls / rooms / doors / windows", 5), P("3D model from plan", 6), P("Solids & meshes", 6)] },
+  { label: "Materials", items: [P("Material library", 7)] },
+  { label: "Render", items: [P("Render preview", 10), P("Render gallery", 10)] },
+  { label: "Manufacturing", items: [P("Furniture engineering", 7), P("Cutting list", 8), P("Bill of materials", 8)] },
+  { label: "Output", items: [P("Paper layouts", 4), P("Plot to PDF", 4), P("Batch plot", 4)] },
+  { label: "Window", items: [{ label: "Drawing tabs", a: "ui:tabsInfo" }] },
+  { label: "Help", items: [{ label: "Command reference", a: "cmd:HELP", key: "?" }, { label: "Getting started (for AutoCAD users)", a: "ui:guide" }, { label: "Feature status", a: "ui:features" }] },
+];
+
+// Ribbon: tab -> groups -> tools. Tool: { id, label, a, icon, key } or planned P(label, phase)
+export const RIBBON = [
+  { tab: "Home", groups: [
+    { name: "Draw", tools: [
+      { label: "Line", a: "cmd:LINE", icon: "line", key: "L", big: true }, { label: "Polyline", a: "cmd:PLINE", icon: "pline", key: "PL", big: true },
+      { label: "Circle", a: "cmd:CIRCLE", icon: "circle", key: "C" }, { label: "Arc", a: "cmd:ARC", icon: "arc", key: "A" },
+      { label: "Rectangle", a: "cmd:RECTANG", icon: "rect", key: "REC" }, P("Hatch", 3), P("Ellipse", 3),
+    ] },
+    { name: "Modify", tools: [
+      { label: "Move", a: "cmd:MOVE", icon: "move", key: "M" }, { label: "Copy", a: "cmd:COPY", icon: "copy", key: "CO" },
+      { label: "Rotate", a: "cmd:ROTATE", icon: "rotate", key: "RO" }, { label: "Scale", a: "cmd:SCALE", icon: "scale", key: "SC" },
+      { label: "Mirror", a: "cmd:MIRROR", icon: "mirror", key: "MI" }, { label: "Erase", a: "cmd:ERASE", icon: "erase", key: "E" },
+      P("Trim", 3), P("Offset", 3), P("Fillet", 3),
+    ] },
+    { name: "Annotation", tools: [P("Text", 3), P("Dimension", 3), P("Leader", 3)] },
+    { name: "Layers", special: "layers" },
+    { name: "Clipboard", tools: [{ label: "Copy", a: "cmd:COPYCLIP", icon: "clip", key: "Ctrl+C" }, { label: "Paste", a: "cmd:PASTECLIP", icon: "paste", key: "Ctrl+V" }] },
+    { name: "Utilities", tools: [{ label: "Distance", a: "cmd:DIST", icon: "dist", key: "DI" }, { label: "Area", a: "cmd:AREA", icon: "area", key: "AA" }, { label: "Select all", a: "cmd:SELECTALL", icon: "selall", key: "Ctrl+A" }] },
+    { name: "View", tools: [{ label: "Extents", a: "cmd:ZOOM E", icon: "zext", key: "Z E" }, { label: "Window", a: "cmd:ZOOM", icon: "zwin", key: "Z" }, { label: "Pan", a: "cmd:PAN", icon: "pan", key: "P" }] },
+  ] },
+  { tab: "Insert", groups: [{ name: "Block", tools: [P("Insert block", 3), P("Create block", 3)] }, { name: "Import", tools: [P("DXF", 4), P("PDF / image reference", 4)] }] },
+  { tab: "Annotate", groups: [{ name: "Text", tools: [P("Single line", 3), P("Multiline", 3)] }, { name: "Dimensions", tools: [P("Linear", 3), P("Aligned", 3), P("Angular", 3), P("Radius", 3)] }, { name: "Leaders", tools: [P("Multileader", 3)] }, { name: "Tables", tools: [P("Table", 3)] }] },
+  { tab: "Parametric", groups: [{ name: "Geometric", tools: [P("Horizontal", 3), P("Vertical", 3), P("Parallel", 3), P("Perpendicular", 3)] }, { name: "Dimensional", tools: [P("Distance", 3), P("Angle", 3)] }] },
+  { tab: "View", groups: [{ name: "Navigate", tools: [{ label: "Extents", a: "cmd:ZOOM E", icon: "zext" }, { label: "Zoom in", a: "cmd:ZOOM I", icon: "zin" }, { label: "Zoom out", a: "cmd:ZOOM O", icon: "zout" }] }, { name: "Display", tools: [{ label: "Grid", a: "pref:grid", icon: "grid", toggle: "grid" }, { label: "Lineweight", a: "pref:lwt", icon: "lwt", toggle: "lwt" }, { label: "Dark canvas", a: "pref:dark", icon: "dark", toggle: "dark" }] }, { name: "Views", tools: [P("Named views", 4), P("Viewports", 4)] }] },
+  { tab: "Manage", groups: [{ name: "Drawing", tools: [{ label: "Units", a: "cmd:UNITS", icon: "units" }, { label: "Layers", a: "cmd:LAYER", icon: "layers" }, { label: "Revisions", a: "ui:revisions", icon: "rev" }] }, { name: "Customise", tools: [P("Aliases", 3), P("Layer templates", 3)] }] },
+  { tab: "Output", groups: [{ name: "Plot", tools: [P("Plot", 4), P("Batch plot", 4), P("PDF", 4)] }, { name: "Export", tools: [P("DXF", 4)] }] },
+  { tab: "Architecture", groups: [{ name: "Build", tools: [P("Wall", 5), P("Door", 5), P("Window", 5), P("Room", 5), P("Column", 5)] }] },
+  { tab: "3D Modeling", groups: [{ name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Edit", tools: [P("Union", 6), P("Subtract", 6)] }] },
+  { tab: "Interior", groups: [{ name: "Place", tools: [P("Furniture", 7), P("Lighting", 7)] }] },
+  { tab: "Furniture", groups: [{ name: "Engineer", tools: [P("Panel", 7), P("Parametric template", 7), P("Hardware", 7)] }] },
+  { tab: "Materials", groups: [{ name: "Library", tools: [P("Boards", 7), P("Laminates", 7), P("Hardware", 7)] }] },
+  { tab: "Render", groups: [{ name: "Render", tools: [P("Preview", 10), P("Render job", 10), P("Gallery", 10)] }] },
+  { tab: "Manufacturing", groups: [{ name: "Outputs", tools: [P("Cutting list", 8), P("BOM", 8), P("Board optimisation", 8)] }] },
+];
+
+export const SHORTCUTS = [
+  ["Esc", "Cancel the command / clear the selection"], ["Enter or Space (empty input)", "Finish the step, or repeat the last command"],
+  ["Type a command or alias", "Starts typing in the command line (e.g. L, PL, C, M, CO, RO)"], ["Del", "Erase the selection"],
+  ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Ctrl+S", "Save"], ["Ctrl+C / Ctrl+V", "Copy / Paste"], ["Ctrl+A", "Select all"],
+  ["F3", "Object snap on/off"], ["F7", "Grid on/off"], ["F8", "Ortho on/off"], ["F9", "Grid snap on/off"],
+  ["Mouse wheel", "Zoom at the cursor"], ["Wheel-drag (middle button)", "Pan"], ["Double-click the wheel", "Zoom extents"],
+  ["Drag left → right", "Window selection (objects fully inside)"], ["Drag right → left", "Crossing selection (objects touched)"],
+  ["Shift + click / drag", "Remove from the selection"], ["Drag a blue grip", "Stretch / move that point (snaps apply)"],
+];

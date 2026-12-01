@@ -1,0 +1,84 @@
+# Mood Design Studio — Test report (Phase 1–2), 2026-12-01
+
+Hardware: Intel Core i7-11850H (16 threads), 15.7 GB RAM, Windows 11. Browser: Microsoft Edge 158 (headless). Node 26.13.
+Every result below was produced by actually running the tests; nothing is copied from expectations.
+
+## 1. Geometry and units — `frontend/tests/studio_geometry.test.mjs` (13 tests, all pass)
+Spec §33 reference tests, expected values computed by hand:
+
+| # | Test | Expected | Result |
+|---|---|---|---|
+| 1 | line (0,0)–(3000,4000) | 5000 mm | pass |
+| 2 | rectangle 4200 × 3600 | 15.12 m², 15.6 m, centroid (2100,1800), CCW area positive | pass |
+| 3 | 8' 6" (and 17 other unit forms; 7 invalid inputs refused) | 2590.8 mm | pass |
+| 4 | circle r = 500 | 3141.5926536 mm, 785398.1634 mm² | pass |
+| 5 | rotate line 90° about its start; mirror determinant; mirror of a point | exact matrix results | pass |
+| 6 | segment ∩ segment, segment ∩ circle, circle ∩ circle (2 points / tangent) | (2000,2000) etc. | pass |
+| 7 | parallel, collinear overlap, touching end, zero-length | no NaN, correct kinds | pass |
+| 8 | 3-point arc, arc length, arc bounding box, arc mirrored | exact | pass |
+| 9 | room 5000×4000 with a 1000×500 hole; bow-tie refused; hole outside refused | 19.5 m² | pass |
+| 10 | 5000 mm at 1:50 (and two more scales) | 100 mm | pass |
+| + | display formatting never changes stored values; coordinate entry; window vs crossing on real geometry | — | pass |
+
+## 2. Command engine, document, snaps — `frontend/tests/studio_commands.test.mjs` (15 tests, all pass)
+LINE with the spec example; relative/polar input, U option, repeat; invalid input; PLINE/RECTANG with feet-inches;
+CIRCLE (radius, diameter, 2P, 3P, collinear refused); ARC (3-point, centre); MOVE/ROTATE/SCALE (factor, reference, negative refused)/COPY/MIRROR/ERASE;
+selection prompt; undo/redo of entities, layers and settings; failed transaction rolls back; locked/hidden layers;
+window vs crossing; endpoint/intersection/centre/quadrant/midpoint/nearest snaps; ortho; grid; save → reopen round trip
+(damaged objects reported, not dropped); clipboard; zoom/pan; exact draw order after undoing an erase from the middle.
+
+Whole frontend suite: **111 / 111 pass** (83 existing + 28 new). Lint: 0 errors. Production build: OK (studio is a separate lazy chunk, 104 kB, 33 kB gzip).
+
+## 3. Database — `backend/supabase/tests/design_studio.sql` (30 checks, all pass)
+Run against the live database inside a transaction that is always rolled back (the live database was not changed):
+Interior and R&D can use the studio, Retail cannot; project designer creates a project drawing; a non-member designer
+cannot read, save or attach; adding them to `project_members` grants access; correct-version save → v2; stale save →
+`DS_CONFLICT` naming who saved, newer data untouched; invalid documents refused; revisions snapshot the saved version,
+are immutable and refuse stale versions; department drawings stay in their department; Management sees all; direct
+table writes blocked; archive rules; audit trail; list view; project picker.
+
+Regression: all 57 existing database test files were run with and without v3_36 (each in its own rolled-back
+transaction) and their result lines compared. 55 identical; `order_tasks` differs between two runs *without* v3_36 too
+(its messages contain sequence-generated task numbers); `retail_godown_worker_simplify` was identical on re-check.
+**No behaviour change from v3_36.**
+
+## 4. Browser interaction — `frontend/dev/e2e_studio.mjs` (26 checks, all pass)
+Real Edge, real mouse and keyboard events (DevTools protocol), the real workspace UI, an in-memory server stand-in:
+typed LINE/CIRCLE with exact saved coordinates; Ctrl+S; click-select + Properties shows exact length; editing Length = 5000
+moves the end point exactly; window selection = 1 object; crossing selection = exactly the 2 touched lines; a selection
+drag ending outside the canvas still selects (**bug found and fixed**); MOVE with @1000,0; Ctrl+Z; endpoint snap 6 px
+from a corner lands exactly on (4200,3600); intersection snap exactly (3780,0); grip drag; new layer → current → draw on it;
+`@8'6",0` = 2590.8 mm; Space works like Enter but stays inside `7' 4 1/2"` (**bug found and fixed**); stale save refused
+with a "save my version as a copy" banner; the copy contains my work and opens in a new tab; File › Save revision;
+a recovery copy is written within 2 s; leaving with unsaved changes shows the browser warning; after a reload the
+recovery offer appears and opens the changes.
+Screenshots of the workspace, snaps, layer manager, conflict banner, File menu and recovery offer are produced in the run folder.
+
+## 5. Performance (measured)
+Engine, Node (`frontend/bench/studio_bench.mjs`):
+
+| Objects | snap at cursor | pick | window select | crossing | open + validate | save JSON (size) | undo whole batch |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 0.2–0.4 ms | 0.1–0.2 ms | 0.3–0.6 ms | 0.2–0.5 ms | 3–4 ms | 1 ms (0.2 MB) | 1–2 ms |
+| 10,000 | 1.6–2.3 ms | 0.7–1.1 ms | 1.9–3.4 ms | 1.2–2.6 ms | 37–57 ms | 9–16 ms (1.6 MB) | 6–9 ms |
+| 50,000 | 8.7–14 ms | 3.4–9 ms | 8–18 ms | 6–20 ms | 190–350 ms | 33–79 ms (8.3 MB) | 41–174 ms |
+
+Undo of a 50,000-object step originally took **5.8 s** (O(n²) order updates) — found by the benchmark and fixed (one-pass merge).
+
+Canvas 2D full redraw in Edge, 1600 × 900, three runs:
+
+| Objects | whole drawing in view | zoomed in (culling) |
+|---|---|---|
+| 1,000 | 2.6–3.2 ms | 0.6–0.7 ms |
+| 10,000 | 21–29 ms | 2.3–2.9 ms |
+| 50,000 | 91–127 ms | 5.7–8.8 ms |
+
+Mouse movement only redraws the overlay (crosshair, snap, preview), so drafting stays responsive; zoom/pan of a fully
+visible 50,000-object drawing is about 8–11 frames per second — below the 60 fps target. Spatial indexing / cached paths
+are planned before large DXF imports (Phase 4).
+
+## 6. Not tested yet
+- Real designers on real work (usability) — required.
+- The live database after release (only rolled-back runs so far).
+- Autosave timer (15 s), wheel zoom/pan, dark canvas, every grip type, read-only revision tabs in a browser.
+- Firefox / Safari; touch screens (out of scope for a desktop CAD workspace).
