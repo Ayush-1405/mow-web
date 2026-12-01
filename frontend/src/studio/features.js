@@ -29,7 +29,7 @@ export const FEATURES = [
   ["Manual CAD", "DIST and AREA measurement", 2, "Verified"],
   ["Manual CAD", "Multiple drawing tabs, each with its own undo history", 2, "Verified"],
   ["Manual CAD", "Light / dark drafting canvas", 2, "Implemented"],
-  ["Manual CAD", "Polar tracking, object snap tracking, dynamic input tooltips", 3, "Not Started"],
+  ["Manual CAD", "Polar tracking (F10, 5°-90° steps), object snap tracking (pause on a snap point, follow the dotted lines), perpendicular / tangent / insertion snaps — numeric tests + browser test by mouse", 3, "Verified"],
   // Later phases
   ["Advanced CAD", "TRIM (quick: every object cuts), EXTEND, OFFSET, FILLET (lines, radius or 0), CHAMFER, BREAK, JOIN, EXPLODE, ARRAY (rectangular / polar copies), POLYGON — numeric tests + browser test by mouse", 3, "Verified"],
   ["Advanced CAD", "Single-line TEXT command; linear and aligned dimensions (the value updates when their points move)", 3, "Verified"],
@@ -38,7 +38,8 @@ export const FEATURES = [
   ["Advanced CAD", "Text objects (from DWG import): display, select, move/rotate/scale/mirror, edit contents and height in Properties — unit-tested; Properties editing not yet browser-tested", 3, "Implemented"],
   ["Advanced CAD", "HATCH: click inside a closed area (walls that overshoot are ignored, columns / islands left out) or select closed objects; 11 patterns incl. tiles and planks; area in Properties — numeric tests + browser test by mouse", 3, "Verified"],
   ["Advanced CAD", "ELLIPSE (axes, centre, elliptical arc), SPLINE through fit points, MTEXT (wraps to its box), LEADER with a note, angular / radius / diameter dimensions — numeric tests + browser test", 3, "Verified"],
-  ["Advanced CAD", "Blocks with attributes (create, insert, redefine), polylines with arc segments", 3, "Not Started"],
+  ["Advanced CAD", "Blocks: BLOCK, INSERT (scale, rotation), redefine = every copy changes, nested blocks with a cycle check, attributes (ATTDEF / values on INSERT / ATTEDIT / Properties), explode, copy between drawings, hatch islands — numeric tests + browser test", 3, "Verified"],
+  ["Advanced CAD", "Block editor window (BEDIT); polylines with arc segments", 3, "Not Started"],
   ["Advanced CAD", "Geometric constraints", 3, "Not Started"],
   ["Output", "DXF import / export, import report", 4, "Not Started"],
   ["Output", "Paper layouts, viewports, scales, title blocks, vector PDF, batch plotting", 4, "Not Started"],

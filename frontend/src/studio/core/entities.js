@@ -15,12 +15,62 @@
 //   spline    { deg, ctrl, knots, fit? }           (see curves.js)
 //   hatch     { loops, pattern, scale, angle }     (see hatch.js)
 //   leader    { pts: [arrow tip, ..., last], text, h }
+//   insert    { block: block id, p, s (scale > 0), rot, flip (mirrored), attrs: { TAG: value } } — a copy of a block definition
+//   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
+// Block definitions live in doc.blocks[id] = { id, name, base, ents: [entities], rev }. Entity functions find them through the
+// registry below (block ids are unique across drawings, so every open drawing can share it).
 import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef"];
+
+// ------------------------------------------------------------------ block registry
+const BLOCKS = new Map();
+export function registerBlock(def) { if (def && typeof def.id === "string") BLOCKS.set(def.id, def); }
+export function registerBlocks(blocks) { for (const def of Object.values(blocks || {})) registerBlock(def); }
+export const getBlock = (id) => BLOCKS.get(id);
+export const newBlockId = () => `B${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** Local block coordinates -> world: move the base point to p, scale, mirror (flip), rotate. */
+export function insertMatrix(e, def = getBlock(e.block)) {
+  const b = def?.base || { x: 0, y: 0 };
+  const k = e.s ?? 1;
+  const scale = [k, 0, 0, e.flip ? -k : k, 0, 0];
+  return G.mMultiply(G.mTranslate(e.p.x, e.p.y), G.mMultiply(G.mRotate(e.rot || 0), G.mMultiply(scale, G.mTranslate(-b.x, -b.y))));
+}
+const KIDS = new WeakMap();
+/** What an insert draws: the definition's objects placed in the drawing (attribute fields become text with their values). */
+export function insertChildren(e) {
+  const def = getBlock(e.block);
+  if (!def) return [];
+  const c = KIDS.get(e);
+  if (c && c.def === def) return c.list;
+  const m = insertMatrix(e, def);
+  const list = [];
+  for (const k of def.ents) {
+    if (!T[k.type]) continue;
+    let child = { ...T[k.type].transform(k, m), id: `${e.id}/${k.id}` };
+    if (child.color == null && e.color) child.color = e.color;      // uncoloured parts take the insert's colour
+    if (child.type === "attdef") {
+      if (child.hidden) continue;
+      const v = e.attrs?.[k.tag] ?? k.value ?? "";
+      if (!String(v).trim()) continue;
+      const { tag: _t, prompt: _p, hidden: _h, ...rest } = child;
+      child = { ...rest, type: "text", value: String(v) };
+    }
+    list.push(child);
+  }
+  KIDS.set(e, { def, list });
+  return list;
+}
+/** Every block id that a definition uses, directly or inside nested blocks. */
+export function blocksUsedBy(defId, seen = new Set()) {
+  const def = getBlock(defId);
+  if (!def) return seen;
+  for (const k of def.ents) if (k.type === "insert" && !seen.has(k.block)) { seen.add(k.block); blocksUsedBy(k.block, seen); }
+  return seen;
+}
 export const TEXT_LINE_SPACING = 1.6667;     // AutoCAD's default multi-line spacing (x text height)
 const TEXT_CHAR_WIDTH = 0.62;                 // approximate advance per character (x height) for extents
 export const LINETYPES = ["continuous", "dashed", "hidden", "center", "dot"];
@@ -49,6 +99,7 @@ export function pieces(e) {
     }
     case "circle": return [{ k: "circle", c: e.c, r: e.r }];
     case "arc": return [{ k: "arc", c: e.c, r: e.r, a0: e.a0, a1: e.a1 }];
+    case "insert": return insertChildren(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     default: return [];
   }
@@ -365,7 +416,7 @@ const T = {
     bbox: (e) => G.bboxOf(textBox(e)),
     insideRect: (e, r) => textBox(e).every((p) => G.bboxContainsPoint(r, p)),
     touchesRect: (e, r) => textBox(e).some((p) => G.bboxContainsPoint(r, p)) || textPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
-    snaps: (e) => [{ type: "endpoint", point: e.p }],
+    snaps: (e) => [{ type: "insertion", point: e.p }],
     grips: (e) => [e.p],
     moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
     transform: (e, m) => {
@@ -480,7 +531,40 @@ const T = {
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100 && e.pts.every(finPt) && G.dist(e.pts[0], e.pts[1]) >= G.TOL.zeroLength
       && fin(e.h) && e.h > 0 && typeof e.text === "string" && e.text.length <= 2000,
   },
+  insert: {
+    label: "Block",
+    bbox: (e) => { let b = null; for (const c of insertChildren(e)) b = G.bboxUnion(b, T[c.type].bbox(c)); return b || { minX: e.p.x, minY: e.p.y, maxX: e.p.x, maxY: e.p.y }; },
+    insideRect: (e, r) => G.bboxContainsPoint(r, e.p) && insertChildren(e).every((c) => T[c.type].insideRect(c, r)),
+    touchesRect: (e, r) => G.bboxContainsPoint(r, e.p) || insertChildren(e).some((c) => T[c.type].touchesRect(c, r)),
+    snaps: (e) => [{ type: "insertion", point: e.p }, ...insertChildren(e).slice(0, 2000).flatMap((c) => T[c.type].snaps(c))],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => {
+      const dir = G.mApply(m, G.add(e.p, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) }));
+      const p = G.mApply(m, e.p);
+      return { ...e, p, rot: G.normAngle(G.angleOf(p, dir)), s: (e.s ?? 1) * G.mUniformScale(m), flip: G.mDet(m) < 0 ? !e.flip : !!e.flip };
+    },
+    length: () => 0,
+    valid: (e) => typeof e.block === "string" && !!getBlock(e.block) && finPt(e.p) && fin(e.s ?? 1) && (e.s ?? 1) > 0 && fin(e.rot ?? 0)
+      && (e.flip === undefined || typeof e.flip === "boolean")
+      && (e.attrs === undefined || (e.attrs && typeof e.attrs === "object" && Object.values(e.attrs).every((v) => typeof v === "string" && v.length <= 1000))),
+  },
+  attdef: {
+    label: "Attribute definition",
+    bbox: (e) => T.text.bbox(asTag(e)),
+    insideRect: (e, r) => T.text.insideRect(asTag(e), r),
+    touchesRect: (e, r) => T.text.touchesRect(asTag(e), r),
+    snaps: (e) => [{ type: "insertion", point: e.p }],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => ({ ...T.text.transform(e, m) }),
+    length: () => 0,
+    valid: (e) => typeof e.tag === "string" && /^[^\s]{1,100}$/.test(e.tag) && typeof (e.prompt ?? "") === "string" && (e.prompt ?? "").length <= 200
+      && typeof (e.value ?? "") === "string" && (e.value ?? "").length <= 1000 && T.text.valid({ ...e, value: e.tag }),
+  },
 };
+/** An attribute definition is shown (outside a block) as its tag, like AutoCAD. */
+export const asTag = (e) => ({ ...e, value: e.tag });
 const DIM_KINDS = ["linear", "aligned", "radius", "diameter", "angular"];
 
 export const typeOf = (e) => T[e?.type];
@@ -516,6 +600,8 @@ export function hitDistance(e, p, tol = 0) {
     return nearSegs(g.segments);
   }
   if (e.type === "hatch") return H.insideHatch(e, p) ? tol * 0.9 : Infinity;
+  if (e.type === "attdef") return hitDistance(asTag(e), p, tol);
+  if (e.type === "insert") { let d = Infinity; for (const c of insertChildren(e)) d = Math.min(d, hitDistance(c, p, tol)); return d; }
   if (e.type === "text") {
     // inside the text box counts as a direct hit; otherwise the distance to its outline
     const box = textBox(e);

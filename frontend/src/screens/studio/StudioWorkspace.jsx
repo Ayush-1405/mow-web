@@ -13,7 +13,7 @@ import { Icon } from "./icons.jsx";
 import { HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 
-const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
+const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
 const AUTOSAVE_MS = 15000;
 const STATUS = {
   saved: ["Saved", "ok"], dirty: ["Unsaved changes", "warn"], saving: ["Saving…", "warn"], offline: ["Offline — kept on this device", "err"],
@@ -221,7 +221,7 @@ export default function StudioWorkspace() {
       const inCmd = e.target === cmdInputRef.current;
       const inField = !inCmd && (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA");
       const ctrl = e.ctrlKey || e.metaKey;
-      const fkeys = { F3: "osnapOn", F7: "grid", F8: "ortho", F9: "snap" };
+      const fkeys = { F3: "osnapOn", F7: "grid", F8: "ortho", F9: "snap", F10: "polar" };
       if (fkeys[e.key]) { e.preventDefault(); togglePref(fkeys[e.key]); t?.engine.log(`${e.key}: ${fkeys[e.key] === "osnapOn" ? "Object snap" : fkeys[e.key][0].toUpperCase() + fkeys[e.key].slice(1)} ${!prefsRef.current[fkeys[e.key]] ? "on" : "off"}`); bump(); return; }
       if (inField) return;
       if (ctrl) {
@@ -545,8 +545,8 @@ function StatusBar({ ctl, prefs, togglePref }) {
       <T k="snap" label="SNAP" title="Grid snap (F9)" />
       <T k="ortho" label="ORTHO" title="Ortho (F8)" />
       <T k="osnapOn" label="OSNAP" title="Object snap (F3) — right-click the canvas or type OS for settings" />
-      <T k="polar" label="POLAR" title="Polar tracking — Phase 3" disabled />
-      <T k="otrack" label="OTRACK" title="Object snap tracking — Phase 3" disabled />
+      <T k="polar" label="POLAR" title={`Polar tracking (F10): every ${prefs.polarInc || 45}° from the last point — change the angle in Object snap settings (OS)`} />
+      <T k="otrack" label="OTRACK" title="Object snap tracking: pause on a snap point to acquire it, then follow the dotted lines (needs OSNAP on)" />
       <T k="lwt" label="LWT" title="Show lineweights" />
       <span className="mds-sitem">{u ? `Units: ${u.format === "ftin" ? "ft-in" : u.format}` : ""}</span>
       <span className="mds-sitem">{ctl ? `Layer: ${ctl.drawing.currentLayer?.name}` : ""}</span>

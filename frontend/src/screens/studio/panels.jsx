@@ -225,6 +225,30 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <RO label="Area" text={formatArea(E.entityArea(e), units)} />
         <RO label="Perimeter" text={fl(E.entityLength(e))} />
       </>);
+    } else if (e.type === "insert") {
+      const def = E.getBlock(e.block);
+      const tags = def ? def.ents.filter((k) => k.type === "attdef") : [];
+      geom = (<>
+        <RO label="Block name" text={def?.name || "(missing definition)"} />
+        <Row label="Position X"><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
+        <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
+        <Row label="Scale"><EditField readOnly={ro} text={String(+(e.s ?? 1).toFixed(6))} parse={(t) => { const v = Number(t); return v > 0 ? { ok: true, value: v } : { ok: false }; }} onCommit={(v) => upd({ s: v })} /></Row>
+        <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
+        <RO label="Mirrored" text={e.flip ? "Yes" : "No"} />
+        <RO label="Objects inside" text={String(def?.ents.length ?? 0)} />
+        {tags.length > 0 && <div className="mds-psec">Attributes</div>}
+        {tags.map((a) => (
+          <Row key={a.tag} label={a.tag}><EditField readOnly={ro} text={e.attrs?.[a.tag] ?? a.value ?? ""}
+            parse={(t) => (String(t).length <= 1000 ? { ok: true, value: String(t) } : { ok: false })}
+            onCommit={(v) => upd({ attrs: { ...(e.attrs || {}), [a.tag]: v } })} /></Row>))}
+      </>);
+    } else if (e.type === "attdef") {
+      geom = (<>
+        <Row label="Tag"><EditField readOnly={ro} text={e.tag} parse={(t) => { const v = String(t).trim().toUpperCase(); return /^[^\s]{1,100}$/.test(v) ? { ok: true, value: v } : { ok: false }; }} onCommit={(v) => upd({ tag: v })} /></Row>
+        <Row label="Prompt"><EditField readOnly={ro} text={e.prompt || ""} parse={(t) => ({ ok: String(t).length <= 200, value: String(t) })} onCommit={(v) => upd({ prompt: v })} /></Row>
+        <Row label="Default"><EditField readOnly={ro} text={e.value || ""} parse={(t) => ({ ok: String(t).length <= 1000, value: String(t) })} onCommit={(v) => upd({ value: v })} /></Row>
+        <Row label="Height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+      </>);
     } else if (e.type === "leader") {
       geom = (<>
         <Row label="Note"><EditField readOnly={ro} text={e.text.replace(/\n/g, " ⏎ ")}
@@ -345,7 +369,14 @@ export function OsnapDialog({ prefs, setPref, onClose }) {
         <label key={t} style={{ display: "flex", gap: 8, padding: "3px 0" }}>
           <input type="checkbox" checked={!!o[t]} onChange={(e) => setPref("osnap", { ...o, [t]: e.target.checked })} /> {t[0].toUpperCase() + t.slice(1)}
         </label>))}
-      <p className="mds-note">Perpendicular, tangent, extension and apparent intersection snaps come in Phase 3.</p>
+      <p className="mds-note">Perpendicular and tangent are measured from the last point you picked.</p>
+      <div className="mds-psec" style={{ marginTop: 8 }}>Tracking</div>
+      <label style={{ display: "flex", gap: 8, padding: "3px 0" }}><input type="checkbox" checked={!!prefs.polar} onChange={(e) => setPref("polar", e.target.checked)} /> Polar tracking on (F10)</label>
+      <label style={{ display: "flex", gap: 8, padding: "3px 0", alignItems: "center" }}>Every
+        <select value={String(prefs.polarInc || 45)} onChange={(e) => setPref("polarInc", Number(e.target.value))}>
+          {[90, 45, 30, 22.5, 15, 10, 5].map((a) => <option key={a} value={String(a)}>{a}°</option>)}
+        </select></label>
+      <label style={{ display: "flex", gap: 8, padding: "3px 0" }}><input type="checkbox" checked={!!prefs.otrack} onChange={(e) => setPref("otrack", e.target.checked)} /> Object snap tracking on — pause on a snap point to use it</label>
     </Modal>
   );
 }

@@ -81,3 +81,14 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 | DIMANGULAR | DAN | Two lines (the side you place it on picks the angle), an arc, or Enter for vertex + two points. |
 | LEADER | LE, QLEADER, MLEADER | Arrow point, bend, landing, then the note. |
 | STRETCH | S | Two corners of a crossing window, base point, second point. Points inside move; arcs keep their angle. |
+
+## Phase 3 batch 3 (2026-12-01)
+| Command | Alias | What it does |
+|---|---|---|
+| BLOCK | B | Name, base point, objects -> one block copy. An existing name asks to redefine: every copy in the drawing changes. A block cannot contain itself (also checked through nested blocks). |
+| INSERT | I | Name, insertion point, scale, rotation, then a value for each attribute. |
+| ATTDEF | ATT | Tag (one word), prompt, default value, start point, height. Include it when you make the block. |
+| ATTEDIT | ATE | Click a block copy and type new attribute values (also editable in Properties). |
+| POLAR (status bar / F10) | | Tracks every 45° (5°-90° in Object snap settings) from the last point. |
+| OTRACK (status bar) | | Pause on a snap point to acquire it (pause again to release); dotted horizontal / vertical lines then guide the cursor, and two of them meet at their crossing. |
+| Snaps | | New: Insertion (text and blocks), Perpendicular and Tangent (from the last point). |

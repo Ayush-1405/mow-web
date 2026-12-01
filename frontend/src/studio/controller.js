@@ -4,7 +4,7 @@ import { Drawing } from "./core/document.js";
 import { CommandEngine } from "./core/commands.js";
 import * as G from "./core/geom.js";
 import * as E from "./core/entities.js";
-import { findSnap, gridSnap, orthoPoint, pickAt, rectSelect } from "./core/snap.js";
+import { findSnap, gridSnap, orthoPoint, pickAt, rectSelect, trackPoint } from "./core/snap.js";
 import { formatAngle, formatLength } from "./core/units.js";
 import { View, drawBase, drawOverlay } from "./render/renderer.js";
 import * as api from "./api.js";
@@ -13,8 +13,12 @@ const PICK_PX = 6;       // pick box half-size in screen pixels
 const SNAP_PX = 12;      // object snap aperture in screen pixels
 const DRAG_PX = 4;       // movement before a press becomes a drag
 const GRIP_PX = 7;
+const TRACK_PX = 8;      // how close the cursor must be to a tracking path
+const DWELL_MS = 350;    // pause this long on a snap point to acquire it for object snap tracking
+const MAX_ACQUIRED = 5;
 
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
+let CLIP_BLOCKS = [];    // the block definitions the copied objects use
 
 export class TabController {
   /**
@@ -32,6 +36,7 @@ export class TabController {
     this.statusText = "";
     this.listeners = new Set();
     this.cursor = null; this.cursorWorld = null; this.rawWorld = null; this.snap = null; this.hover = null;
+    this.guides = null; this.acquired = []; this._dwell = null;
     this.press = null;   // { btn, start screen, startWorld, mode: "pending"|"rect"|"pan"|"grip", grip }
     this.fitted = false;
     this._raf = 0; this._needBase = true; this._needOverlay = true;
@@ -41,7 +46,10 @@ export class TabController {
       selection: () => this.selection,
       setSelection: (ids) => this.setSelection(ids),
       units: () => this.drawing.doc.settings.units,
-      clipboard: { get: () => CLIPBOARD, set: (items) => { CLIPBOARD = JSON.parse(JSON.stringify(items)); } },
+      clipboard: {
+        get: () => CLIPBOARD, blocks: () => CLIP_BLOCKS,
+        set: (items, blocks = []) => { CLIPBOARD = JSON.parse(JSON.stringify(items)); CLIP_BLOCKS = JSON.parse(JSON.stringify(blocks)); },
+      },
       view: {
         zoomExtents: () => this.zoomExtents(),
         zoomBy: (k) => { this.view.zoomAt({ x: this.view.w / 2, y: this.view.h / 2 }, k); this.redraw(); },
@@ -53,7 +61,7 @@ export class TabController {
       host: (name) => this.hostCommand(name),
       onLog: () => this.emit(),
       onPrompt: () => { this.emit(); this.redrawOverlay(); },
-      onEnd: () => { this.redraw(); },
+      onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
       onSelectionEnter: () => this.engine.submitSelection(this.cmdSelection || []),
       onSelectAllForCommand: () => { this.cmdSelection = this.allEditable(); this.engine.submitSelection(this.cmdSelection); },
     });
@@ -163,8 +171,12 @@ export class TabController {
     const preview = gripEnt ? [gripEnt] : req && this.cursorWorld ? this.engine.preview(this.cursorWorld) : [];
     const base = gripEnt ? this.press.grip.point : req?.base || null;
     let tip = null;
-    if (this.cursorWorld && base && (req?.want === "point" || req?.acceptPoint || gripEnt)) {
-      const u = this.drawing.doc.settings.units;
+    const u = this.drawing.doc.settings.units;
+    if (this.cursorWorld && this.guides?.length) {
+      const g = this.guides[0];
+      const name = g.kind === "polar" ? "Polar" : (g.type || "Point")[0].toUpperCase() + (g.type || "point").slice(1);
+      tip = `${this.guides.length > 1 ? "Intersection" : name}: ${formatLength(G.dist(g.from, this.cursorWorld), u)}  <  ${formatAngle(G.normAngle(G.angleOf(g.from, this.cursorWorld)), u)}`;
+    } else if (this.cursorWorld && base && (req?.want === "point" || req?.acceptPoint || gripEnt)) {
       tip = `${formatLength(G.dist(base, this.cursorWorld), u)}  <  ${formatAngle(G.angleOf(base, this.cursorWorld), u)}`;
     }
     const picking = !req || req.want === "selection" || !!req.pick;
@@ -172,6 +184,7 @@ export class TabController {
       cursor: this.cursor, cursorWorld: this.cursorWorld, snap: this.snap, base, preview, tip,
       rect: this.press?.mode === "rect" ? { a: this.press.start, b: this.cursor } : null,
       hover: picking && !this.press ? this.hover : null, crosshair: true, picking,
+      guides: this.guides, acquired: this.wantsPoint() ? this.acquired : null,
     };
   }
 
@@ -185,10 +198,17 @@ export class TabController {
     const base = this.press?.mode === "grip" ? this.press.grip.point : req?.base || null;
     // picking an object (TRIM, EXTEND, FILLET ...): the exact cursor position, no snap / ortho / grid
     if (req?.pick && this.press?.mode !== "grip") return { raw, point: raw, snap: null };
-    let snap = null;
-    if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: SNAP_PX / this.view.scale, exclude });
+    let snap = null, guides = null;
+    if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: SNAP_PX / this.view.scale, exclude, base });
     let pt = snap ? snap.point : raw;
-    if (!snap) {
+    // polar tracking (not with ortho, which already locks the angle) and object snap tracking
+    if (!snap && (p.polar || p.otrack)) {
+      const polarOn = p.polar && !(p.ortho && !req?.noOrtho);
+      const tr = trackPoint({ raw, base: polarOn ? base : null, polarInc: polarOn ? ((p.polarInc || 45) * Math.PI) / 180 : 0,
+        acquired: p.otrack && p.osnapOn ? this.acquired : [], tol: TRACK_PX / this.view.scale });
+      if (tr) { pt = tr.point; guides = tr.guides; }
+    }
+    if (!snap && !guides) {
       if (p.ortho && base && !req?.noOrtho) pt = orthoPoint(base, pt);
       if (p.snap) {
         const g = this.drawing.doc.settings.grid || 100;
@@ -197,7 +217,19 @@ export class TabController {
         snap = { point: pt, type: "grid" };
       }
     }
-    return { raw, point: pt, snap };
+    return { raw, point: pt, snap, guides };
+  }
+  /** Object snap tracking: pausing on a snap point acquires it (pausing on it again releases it). */
+  _dwellOn(snap) {
+    const p = this.env.prefs();
+    if (!p.otrack || !snap || snap.type === "grid") { this._dwell = null; return; }
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (!this._dwell || !G.samePoint(this._dwell.point, snap.point, 1e-9)) { this._dwell = { point: snap.point, type: snap.type, t: now, done: false }; return; }
+    if (this._dwell.done || now - this._dwell.t < DWELL_MS) return;
+    this._dwell.done = true;
+    const i = this.acquired.findIndex((a) => G.samePoint(a.point, snap.point, 1e-9));
+    if (i >= 0) this.acquired.splice(i, 1);
+    else { this.acquired.push({ point: snap.point, type: snap.type }); if (this.acquired.length > MAX_ACQUIRED) this.acquired.shift(); }
   }
   pointerMove(s) {
     this.cursor = s;
@@ -216,7 +248,9 @@ export class TabController {
     this.rawWorld = r.raw;
     const showSnap = this.wantsPoint() || press?.mode === "grip";
     this.snap = showSnap ? r.snap : null;
+    this.guides = showSnap ? r.guides : null;
     this.cursorWorld = showSnap ? r.point : r.raw;
+    if (showSnap && press?.mode !== "grip") this._dwellOn(r.snap);
     if (press?.mode === "grip") {
       const e = this.drawing.get(press.grip.id);
       press.preview = e ? E.moveGrip(e, press.grip.index, r.point) : null;

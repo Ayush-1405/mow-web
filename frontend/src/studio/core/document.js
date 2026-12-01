@@ -32,8 +32,15 @@ export function createDocument({ withTemplate = true } = {}) {
     entities: {},
     order: [],
     views: [],
+    blocks: {},
     unreadable: [],
   };
+}
+export const MAX_BLOCK_OBJECTS = 50000;
+/** A block definition is usable when it has a name, a base point and only valid objects. */
+export function validBlockDef(def) {
+  return !!def && typeof def.id === "string" && typeof def.name === "string" && def.name.trim().length > 0 && def.name.length <= 255
+    && def.base && Number.isFinite(def.base.x) && Number.isFinite(def.base.y) && Array.isArray(def.ents) && def.ents.length <= MAX_BLOCK_OBJECTS;
 }
 
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -45,6 +52,19 @@ export function validateDocument(raw) {
   if (!Array.isArray(raw.layers) || !raw.layers.length) return { ok: false, error: "The drawing has no layers." };
   const doc = { ...createDocument({ withTemplate: false }), ...clone(raw) };
   doc.unreadable = Array.isArray(doc.unreadable) ? doc.unreadable : [];
+  // block definitions first (inserts are checked against them); unreadable parts are kept aside, never dropped
+  const blocks = {};
+  for (const [id, def] of Object.entries(doc.blocks && typeof doc.blocks === "object" ? doc.blocks : {})) {
+    if (def == null) continue;                     // an undone block creation leaves an empty slot
+    if (!validBlockDef(def) || def.id !== id) { doc.unreadable.push({ block: def }); continue; }
+    blocks[id] = def;
+  }
+  doc.blocks = blocks;
+  E.registerBlocks(blocks);
+  for (const def of Object.values(blocks)) {
+    const ok = def.ents.filter((k) => E.isValid(k));
+    if (ok.length !== def.ents.length) { doc.unreadable.push(...def.ents.filter((k) => !E.isValid(k)).map((k) => ({ inBlock: def.name, ...k }))); def.ents = ok; }
+  }
   const layerIds = new Set(doc.layers.map((l) => l.id));
   if (!layerIds.has(doc.currentLayer)) doc.currentLayer = doc.layers[0].id;
   const entities = {}, order = [];
@@ -71,7 +91,11 @@ export class Drawing {
     this._bbox = new Map();     // id -> bbox cache
     this._tx = null;
     this.listeners = new Set();
+    if (!this.doc.blocks) this.doc.blocks = {};
+    E.registerBlocks(this.doc.blocks);
   }
+  /** Blocks changed (created / redefined / undone): every insert's cached extents are stale. */
+  _blocksChanged(def) { if (def) E.registerBlock(def); this._bbox.clear(); }
 
   // ------------------------------------------------------------ reading
   get(id) { return this.doc.entities[id]; }
@@ -178,6 +202,7 @@ export class Drawing {
       else if (i >= 0) this.doc.layers.splice(i, 1);
     } else if (c.kind === "setting") {
       setPath(this.doc, c.path, val);
+      if (c.path.startsWith("blocks.")) this._blocksChanged(val);
     }
   }
   _changed() { this.rev += 1; for (const f of this.listeners) f(this.rev); }
@@ -284,6 +309,7 @@ class Tx {
   set(path, value) {
     const before = clone(getPath(this.d.doc, path));
     setPath(this.d.doc, path, clone(value));
+    if (path.startsWith("blocks.")) this.d._blocksChanged(getPath(this.d.doc, path));
     this._record({ kind: "setting", path, before, after: clone(value) });
   }
   rollback() {
