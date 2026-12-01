@@ -34,14 +34,15 @@ No outside service or library is involved.
 | MTEXT | text with box width and attachment | Text and placement exact. Formatting inside the text (fonts, sizes, colours) is shown plain (reported). |
 | BLOCK + INSERT | **block definition + block reference** (scale, rotation, mirror, attributes) | Exact when X and Y scale are equal. Copies with uneven X/Y scale are exploded exactly (circles become exact ellipses), reported. MINSERT becomes separate copies (reported). |
 | ATTDEF | attribute definition | Exact. Hidden ones are left out (reported). |
-| DIMENSION (rotated, aligned, radius, diameter, angular 2-line and 3-point) | **Studio dimension** (updates when its points move); text height from the dimension style × DIMSCALE | Measurements exact. The text position is recalculated by the Studio. Text with added words ("R<> TYP") keeps its words with the measured value filled in, and no longer updates (reported). |
+| DIMENSION (rotated, aligned, radius, diameter, angular 2-line and 3-point) | **Studio dimension** (updates when its points move). Text height and end marks (arrow, dot `_DOT`, tick `_ARCHTICK`) as drawn in the dimension's own block. **Number format** (inch fractions, feet-inches, decimals, rounding) worked out per dimension style from the texts AutoCAD printed, up to 3 formats per style (per-dimension overrides). | Measurements exact; numbers read exactly as AutoCAD printed them (checked on every dimension of the 4 drawings). A dimension no format reproduces keeps AutoCAD's text and no longer updates (reported). The text position is recalculated by the Studio. Text with added words ("R<> TYP") keeps its words (reported). |
 | DIMENSION (ordinate and others) | lines and text from the dimension's own block | Simplified (reported) |
-| LEADER | leader; its MTEXT note (group 340) becomes the leader's text | Exact |
-| HATCH (pattern or solid; polyline or edge boundaries; islands) | hatch with the same pattern, scale and angle | The pattern scale is worked out from the pattern lines in the file, so it is right whatever pattern file AutoCAD used. Curved boundaries follow the curve in 5° steps (reported). Patterns the Studio doesn't have are shown as ANSI31 (reported, with the name). Gradients become solid (reported). |
+| LEADER | leader; its MTEXT note (group 340) becomes the leader's text; spline leaders (72 = 1) stay curved | Exact for straight leaders. Curved ones: the Studio draws its own smooth curve through the same points, arriving level with the landing (reported). |
+| HATCH (pattern or solid; polyline or edge boundaries; islands) | hatch with the same pattern, scale and angle | The pattern scale is worked out from the pattern lines in the file, so it is right whatever pattern file AutoCAD used. **Patterns the Studio doesn't have (AR-HBONE, AR-CONC, office patterns…) are drawn from the line families written in the file**, so they look as in AutoCAD; inside blocks the pattern moves with the block. Curved boundaries follow the curve in 5° steps (reported). Gradients become solid (reported). |
 | SOLID, TRACE | filled area | Exact |
 | 3DFACE | outline in plan | Simplified (reported) |
 | ACAD_TABLE | lines and text from its block | Simplified (reported) |
-| POINT, XLINE, RAY, IMAGE, WIPEOUT, MLINE, REGION, 3D solids, MULTILEADER, TOLERANCE, OLE, underlays | — | **Left out, each counted in the report** |
+| BLOCK parts on layer 0 / with ByBlock colour, line type, weight | kept on the block definition | Drawn on the reference's layer / with the reference's colour, line type and weight, as AutoCAD does (blocks made in the Studio keep their own rule) |
+| POINT, XLINE, RAY, IMAGE, WIPEOUT, MLINE, REGION, 3D solids, MULTILEADER (DXF), TOLERANCE, OLE, underlays | — | **Left out, each counted in the report** (multileaders from DWG are imported, see below) |
 | Paper-space objects | — | Left out (counted); model space only for now |
 | Layers | name, colour (index or true colour), off / frozen (both become "off"; frozen is reported), locked, line type, line weight, plot | Exact apart from "frozen" |
 | Binary DXF | — | Refused with a message: save as ASCII DXF |
@@ -58,9 +59,9 @@ is checked by the Studio's own validator. Anything invalid is counted in the rep
 | filled area | SOLID when it has 3–4 straight corners; otherwise HATCH SOLID |
 | ellipse, spline | ELLIPSE, SPLINE (knots, control and fit points) |
 | text | TEXT, or MTEXT when it has a box width or several lines (`\P`) |
-| dimension | DIMENSION (with its definition points), plus an anonymous `*D` block holding the lines, arrows and text exactly as the Studio draws them |
-| leader | LEADER, linked by handle to an MTEXT note |
-| hatch | HATCH with its pattern lines (already scaled and rotated, as AutoCAD writes them). Scale group 41 is relative to acad.pat for inch/foot files and acadiso.pat for metric ones. |
+| dimension | DIMENSION (with its definition points), plus an anonymous `*D` block holding the lines, arrows and text exactly as the Studio draws them. Dot and tick ends are written as inserts of AutoCAD's standard `_DOT` / `_ARCHTICK` blocks (so AutoCAD and a re-import know the kind). The number is written from the drawing in mm, whatever unit the file uses (fixed 2026-12-01: an inch export wrote `0'-4"` for an `8'-6"` dimension). |
+| leader | LEADER (spline path when curved), linked by handle to an MTEXT note |
+| hatch | HATCH with its pattern lines (its own pattern definition when it came from a file) (already scaled and rotated, as AutoCAD writes them). Scale group 41 is relative to acad.pat for inch/foot files and acadiso.pat for metric ones. |
 | block, block reference, attribute definition | BLOCK_RECORD + BLOCK, INSERT with ATTRIB + SEQEND, ATTDEF |
 | layers | LAYER (colour, true colour, off, locked, line type, line weight, plot) |
 
@@ -72,6 +73,25 @@ The file contains:
 
 Numbers are written as the shortest text that reads back to exactly the same value. Text is ASCII; other characters are
 written as `\U+XXXX`.
+
+## DWG import (since 2026-12-01: the same converter)
+
+A DWG is read by the Studio's own DWG reader and handed to this same converter (`io/dwgAsDxf.js` turns the decoded DWG
+into the DXF reader's shape: degrees, colour numbers, line-weight codes, names), so everything in the table above applies to
+DWG too. Added for DWG:
+- **LEADER and MULTILEADER decoded** from the DWG bits. Every one in the company drawings reads bit-exactly (25 leaders,
+  17 multileaders). A multileader becomes a leader with its note; curved ones stay curved.
+- **Anonymous blocks** (`*D` dimension drawings, `*U` dynamic-block variants) keep one name each (DWG stores the bare name).
+- **Stacked fractions** in text: `26\S1/2;` reads `26 1/2"` (it used to read `261/2"`).
+- Before, the DWG import exploded blocks into loose geometry, turned dimensions into lines and text, and left out pattern
+  hatches, leaders and multileaders.
+
+Old vs new import on the 4 drawings (drawn geometry compared after expanding the blocks):
+- The total drawn length agrees within 1–2 %. The rest is dimensions, which are now drawn by the Studio rather than copied as lines.
+- Every dimension number agrees with AutoCAD's: Sample 2 297 / 297 (feet-inches), Sample 3 467 / 467, Sample 4 378 / 378.
+- Now also imported: 21 leaders with notes (Sample 3), 224 + 152 + 56 + 33 hatches including AR-HBONE, AR-CONC and GOST_GLASS
+  patterns, and 74 splines.
+- Still left out (counted): wipeouts, raster images, layout viewports, regions, one polyface mesh.
 
 ## Evidence (tests run 2026-12-01)
 

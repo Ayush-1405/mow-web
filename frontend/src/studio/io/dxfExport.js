@@ -6,7 +6,7 @@
 import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
 import * as H from "../core/hatch.js";
-import { aciHex } from "./dwgImport.js";
+import { aciHex } from "./acad.js";
 
 export const EXPORT_UNITS = { mm: { mm: 1, insunits: 4, metric: 1 }, cm: { mm: 10, insunits: 5, metric: 1 }, m: { mm: 1000, insunits: 6, metric: 1 }, in: { mm: 25.4, insunits: 1, metric: 0 }, ft: { mm: 304.8, insunits: 2, metric: 0 } };
 const R2D = 180 / Math.PI;
@@ -84,6 +84,8 @@ export function documentToDxf(doc, { unit = null } = {}) {
   for (const id of doc.order) { const e = doc.entities[id]; if (e?.type === "dim") dimH.set(e.h, (dimH.get(e.h) || 0) + 1); }
   const stdDimH = ([...dimH.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 2.5 * U.mm) / U.mm;
   const anon = [];                                   // anonymous dimension blocks to write: { name, ents (export units) }
+  const arrowBlocks = new Set();                     // AutoCAD arrow blocks used by dimensions (_DOT, _ARCHTICK)
+  const zeroLayerId = (doc.layers.find((l) => l.name === "0") || doc.layers[0])?.id;
   let dimBlockSeq = 0;
 
   function common(type, owner, e, sub, preset = null) {
@@ -125,7 +127,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
     wi(90, pts.length); wi(70, closed ? 1 : 0); w(43, constWidth);
     pts.forEach((p, i) => { w(10, p.x); w(20, p.y); if (bulges && Math.abs(bulges[i] || 0) > 1e-12) w(42, bulges[i]); });
   }
-  function writeHatch(owner, base, loops, pattern, scale, angle, bulgeLoops = null) {
+  function writeHatch(owner, base, loops, pattern, scale, angle, bulgeLoops = null, ownDef = null) {
     const solid = pattern === "SOLID";
     common("HATCH", owner, base, "AcDbHatch");
     w(10, 0); w(20, 0); w(30, 0); w(210, 0); w(220, 0); w(230, 1);
@@ -138,7 +140,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
     });
     wi(75, 0); wi(76, 1);
     if (!solid) {
-      const def = H.PATTERNS[pattern]?.lines || [];
+      const def = ownDef || H.PATTERNS[pattern]?.lines || [];
       const ha = angle || 0;
       // 41: the scale AutoCAD would use with its own pattern file for this unit (acad.pat in inches, acadiso.pat in mm)
       w(52, ha * R2D); w(41, (scale.dxf * 3.175) / ((U.metric ? 3.175 : 0.125) * U.mm)); wi(77, 0); wi(78, def.length);
@@ -189,13 +191,13 @@ export function documentToDxf(doc, { unit = null } = {}) {
         return;
       }
       case "text": writeText(e, owner, e); return;
-      case "hatch": writeHatch(owner, e, e.loops, e.pattern, { dxf: e0.scale, len: e.scale }, e.angle || 0); return;
+      case "hatch": writeHatch(owner, e, e.loops, e.pattern, { dxf: e0.scale, len: e.scale }, e.angle || 0, null, e.def || null); return;
       case "leader": {
         const g = E.leaderGeometry(e);
         const withText = !!(g.text && e.text);
         const th = withText ? h() : null;
         common("LEADER", owner, e, "AcDbLeader");
-        w(3, "Standard"); wi(71, 1); wi(72, 0); wi(73, withText ? 0 : 3); wi(74, 0); wi(75, 0); w(40, withText ? e.h : 0); w(41, 0);
+        w(3, "Standard"); wi(71, 1); wi(72, e.spline ? 1 : 0); wi(73, withText ? 0 : 3); wi(74, 0); wi(75, 0); w(40, withText ? e.h : 0); w(41, 0);
         wi(76, e.pts.length); for (const p of e.pts) xy(10, p);
         if (withText) w(340, th);
         // the note: always written as MTEXT (the leader's annotation object)
@@ -204,11 +206,25 @@ export function documentToDxf(doc, { unit = null } = {}) {
       }
       case "dim": {
         const g = E.dimGeometry(e, doc.settings?.units);
+        // the value is written from the drawing in millimetres: the copy in export units would be measured as if its
+        // numbers were mm (a 102" dimension exported in inches must still read 8'-6", not 0'-4")
+        if (g.text) g.text = { ...g.text, value: E.dimGeometry(e0, doc.settings?.units).text.value };
         const name = `*D${++dimBlockSeq}`;
         const ents = [];
-        for (const [a, b] of g.segments) ents.push({ type: "line", layer: e.layer, color: null, a, b });
+        // end marks are written as AutoCAD does: inserts of its standard arrow blocks (_DOT, _ARCHTICK), so AutoCAD and
+        // a re-import both see which kind they are. The tick strokes are the segments a dot version does not have.
+        let ticks = new Set();
+        if (e.arrow === "tick") {
+          const plain = new Set(E.dimGeometry({ ...e, arrow: "dot" }, doc.settings?.units).segments.map(([a, b]) => `${a.x},${a.y},${b.x},${b.y}`));
+          ticks = new Set(g.segments.filter(([a, b]) => !plain.has(`${a.x},${a.y},${b.x},${b.y}`)));
+        }
+        for (const sg of g.segments) {
+          const [a, b] = sg;
+          if (ticks.has(sg)) { arrowBlocks.add("_ARCHTICK"); ents.push({ type: "_arrow", layer: e.layer, block: "_ARCHTICK", p: G.mid(a, b), s: G.dist(a, b) / Math.SQRT2, rot: G.angleOf(a, b) - Math.PI / 4 }); }
+          else ents.push({ type: "line", layer: e.layer, color: null, a, b });
+        }
         for (const ar of g.arcs) {
-          if (Math.abs(ar.a1 - ar.a0) < 1e-12) ents.push({ type: "_dot", layer: e.layer, c: ar.c, r: ar.r });
+          if (Math.abs(ar.a1 - ar.a0) < 1e-12) { arrowBlocks.add("_DOT"); ents.push({ type: "_arrow", layer: e.layer, block: "_DOT", p: ar.c, s: ar.r / 0.25, rot: 0 }); }
           else ents.push({ type: "arc", layer: e.layer, color: null, c: ar.c, r: ar.r, a0: ar.a0, a1: ar.a1 });
         }
         if (g.text) ents.push({ type: "text", layer: e.layer, color: null, ...g.text });
@@ -310,11 +326,25 @@ export function documentToDxf(doc, { unit = null } = {}) {
     const br = h(); dimRecs.push([a.name, br]);
     blockHead(a.name, br, 1, { x: 0, y: 0 });
     for (const be of a.ents) {
-      if (be.type === "_dot") { writeLw(br, be, [{ x: be.c.x - be.r / 2, y: be.c.y }, { x: be.c.x + be.r / 2, y: be.c.y }], true, [1, 1], be.r); continue; }
+      if (be.type === "_arrow") {
+        common("INSERT", br, be, "AcDbBlockReference"); w(2, be.block); xy(10, be.p); w(41, be.s); w(42, be.s); w(43, be.s);
+        if (be.rot) w(50, G.normAngle(be.rot) * R2D);
+        continue;
+      }
       if (be.type === "text") { writeText(be, br, be); continue; }
       if (be.type === "line") { common("LINE", br, be, "AcDbLine"); xy(10, be.a); xy(11, be.b); continue; }
       if (be.type === "arc") { common("ARC", br, be, "AcDbCircle"); xy(10, be.c); w(40, be.r); w(100, "AcDbArc"); w(50, G.normAngle(be.a0) * R2D); w(51, G.normAngle(be.a1) * R2D); }
     }
+    blockEnd(br);
+  }
+  // AutoCAD's standard arrow blocks, at unit size: _DOT = a filled dot of diameter 0.5; _ARCHTICK = a heavy 45° stroke
+  const arrowRecs = [];
+  for (const nm of arrowBlocks) {
+    const br = h(); arrowRecs.push([nm, br]);
+    blockHead(nm, br, 0, { x: 0, y: 0 });
+    const lay = { layer: zeroLayerId, color: null };
+    if (nm === "_DOT") writeLw(br, lay, [{ x: -0.125, y: 0 }, { x: 0.125, y: 0 }], true, [1, 1], 0.25);
+    else writeLw(br, lay, [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }], false, null, 0.15);
     blockEnd(br);
   }
   w(0, "ENDSEC");
@@ -389,11 +419,12 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(40, 1); w(41, stdDimH); w(42, stdDimH * 0.25); w(43, 0); w(44, stdDimH * 0.5); w(140, stdDimH); w(141, stdDimH); w(147, stdDimH * 0.25);
   wi(77, 1); wi(271, 2); w(340, styleH);
   w(0, "ENDTAB");
-  table("BLOCK_RECORD", H_.brec, 2 + blocks.length + dimRecs.length);
+  table("BLOCK_RECORD", H_.brec, 2 + blocks.length + dimRecs.length + arrowRecs.length);
   rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, H_.brModel); w(2, "*Model_Space"); w(340, H_.layModel);
   rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, H_.brPaper); w(2, "*Paper_Space"); w(340, H_.layPaper);
   for (const b of blocks) { rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, blockRec.get(b.id)); w(2, dxfString(b.name)); }
   for (const [name, br] of dimRecs) { rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, br); w(2, name); }
+  for (const [name, br] of arrowRecs) { rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, br); w(2, name); }
   w(0, "ENDTAB");
   w(0, "ENDSEC");
   const tables = out.splice(0);

@@ -127,7 +127,8 @@ function drawHatch(ctx, view, e, ink) {
   if (e.pattern === "SOLID") { tracePath(ctx, view, e); ctx.fillStyle = ink; ctx.fill("evenodd"); return; }
   const r = hatchLines(e);
   // pattern spacing below ~1.5 px on screen (or too dense to compute) is shown as a light tint
-  const spacing = Math.min(...(H.PATTERNS[e.pattern]?.lines || [[0, 0, 0, 0, 1]]).map((l) => Math.abs(l[4]))) * e.scale * view.scale;
+  const fams = H.patternLines(e);
+  const spacing = Math.min(...(fams.length ? fams : [[0, 0, 0, 0, 1]]).map((l) => Math.abs(l[4]))) * e.scale * view.scale;
   if (r.tooDense || spacing < 1.5) { tracePath(ctx, view, e); ctx.globalAlpha = 0.25; ctx.fillStyle = ink; ctx.fill("evenodd"); ctx.globalAlpha = 1; return; }
   ctx.beginPath();
   for (const [a, b] of r.segments) {
