@@ -7,9 +7,11 @@
 //   text      { p, h, rot, value, hAlign: left|center|right, vAlign: baseline|bottom|middle|top, wf } (value may hold \n lines)
 // Optional:   polyline.fill = true -> drawn as a solid area (imported solid hatches / 2D solids)
 // Common:     { id, type, layer, color: null|"#rrggbb" (null = ByLayer), linetype: null|name, lineweight: null|mm }
+//   dim       { kind: linear|aligned, p1, p2, at (a point on the dimension line), rot (direction; linear = 0 or 90°), h (text height), text? (override) }
 import * as G from "./geom.js";
+import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim"];
 export const TEXT_LINE_SPACING = 1.6667;     // AutoCAD's default multi-line spacing (x text height)
 const TEXT_CHAR_WIDTH = 0.62;                 // approximate advance per character (x height) for extents
 export const LINETYPES = ["continuous", "dashed", "hidden", "center", "dot"];
@@ -19,8 +21,8 @@ const fin = (n) => typeof n === "number" && Number.isFinite(n);
 const finPt = (p) => p && fin(p.x) && fin(p.y);
 const cp = (p) => ({ x: p.x, y: p.y });
 
-// primitive pieces used for intersections / snapping
-function pieces(e) {
+// primitive pieces used for intersections / snapping (text and dimensions have none: they never cut or bound geometry)
+export function pieces(e) {
   switch (e.type) {
     case "line": return [{ k: "seg", a: e.a, b: e.b }];
     case "polyline": {
@@ -96,6 +98,51 @@ export function textBox(e) {
   return [at(x0, top - totalH), at(x0 + w, top - totalH), at(x0 + w, top), at(x0, top)];
 }
 const textPieces = (e) => { const b = textBox(e); return b.map((p, i) => ({ k: "seg", a: p, b: b[(i + 1) % 4] })); };
+
+// ---- dimensions
+/** Dimension value as shown: no unit mark for mm, inch / foot marks, trailing zeros removed. */
+export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
+  const u = { ...DEFAULT_UNIT_SETTINGS, ...units };
+  if (u.format === "ftin") return formatLength(mm, u);
+  const f = MM_PER[u.format] ? u.format : "mm";
+  const p = Math.max(0, Math.min(8, u.precision | 0));
+  let s = (mm / MM_PER[f]).toFixed(p);
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  if (s === "-0") s = "0";
+  return s + ({ mm: "", cm: " cm", m: " m", in: "\"", ft: "'" })[f];
+}
+/**
+ * Everything drawn for a dimension: extension lines + dimension line + arrowheads (as segments) and the text.
+ * Linear: measured along `rot` (0 = horizontal, 90° = vertical). Aligned: along p1 -> p2.
+ */
+export function dimGeometry(e, units) {
+  const rot = e.kind === "aligned" ? G.angleOf(e.p1, e.p2) : e.rot || 0;
+  const d = { x: Math.cos(rot), y: Math.sin(rot) }, n = { x: -d.y, y: d.x };
+  const d1 = G.add(e.p1, G.mul(n, G.dot(G.sub(e.at, e.p1), n)));
+  const d2 = G.add(e.p2, G.mul(n, G.dot(G.sub(e.at, e.p2), n)));
+  const len = Math.abs(G.dot(G.sub(e.p2, e.p1), d));
+  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = h, aw = h * 0.35;
+  const segs = [];
+  for (const [p, q] of [[e.p1, d1], [e.p2, d2]]) {
+    const v = G.sub(q, p), L = G.len(v);
+    if (L > gap) { const u = G.mul(v, 1 / L); segs.push([G.add(p, G.mul(u, gap)), G.add(q, G.mul(u, over))]); }
+  }
+  segs.push([d1, d2]);
+  if (G.dist(d1, d2) > 1e-9) {
+    const u = G.normalize(G.sub(d2, d1)), w = { x: -u.y, y: u.x };
+    for (const [tip, dir] of [[d1, u], [d2, G.mul(u, -1)]]) {
+      const back = G.add(tip, G.mul(dir, ah));
+      segs.push([tip, G.add(back, G.mul(w, aw))], [tip, G.add(back, G.mul(w, -aw))]);
+    }
+  }
+  // readable text direction, above the dimension line
+  let trot = G.normAngle(rot);
+  if (trot > Math.PI / 2 + 1e-9 && trot <= (3 * Math.PI) / 2 + 1e-9) trot -= Math.PI;
+  const up = { x: -Math.sin(trot), y: Math.cos(trot) };
+  const text = { p: G.add(G.mid(d1, d2), G.mul(up, h * 0.3)), h, rot: G.normAngle(trot), value: e.text || dimText(len, units), hAlign: "center", vAlign: "bottom" };
+  return { rot, d1, d2, len, segments: segs, text };
+}
+const dimPieces = (e) => dimGeometry(e).segments.map(([a, b]) => ({ k: "seg", a, b }));
 
 const T = {
   line: {
@@ -201,6 +248,26 @@ const T = {
     valid: (e) => finPt(e.p) && fin(e.h) && e.h > 0 && fin(e.rot ?? 0) && typeof e.value === "string" && e.value.length > 0 && e.value.length <= 20000
       && (e.wf === undefined || (fin(e.wf) && e.wf > 0)),
   },
+  dim: {
+    label: "Dimension",
+    bbox: (e) => { const g = dimGeometry(e); return G.bboxOf([...g.segments.flat(), ...textBox({ ...g.text })]); },
+    insideRect: (e, r) => { const g = dimGeometry(e); return [...g.segments.flat(), ...textBox(g.text)].every((p) => G.bboxContainsPoint(r, p)); },
+    touchesRect: (e, r) => dimPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
+    snaps: (e) => { const g = dimGeometry(e); return [{ type: "endpoint", point: g.d1 }, { type: "endpoint", point: g.d2 }, { type: "midpoint", point: G.mid(g.d1, g.d2) }]; },
+    grips: (e) => [e.p1, e.p2, e.at],
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, p1: cp(p) } : i === 1 ? { ...e, p2: cp(p) } : { ...e, at: cp(p) }),
+    transform: (e, m) => {
+      const out = { ...e, p1: G.mApply(m, e.p1), p2: G.mApply(m, e.p2), at: G.mApply(m, e.at), h: e.h * G.mUniformScale(m) };
+      if (e.kind !== "aligned") {
+        const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) });
+        out.rot = G.normAngle(G.angleOf(o, dir));
+      }
+      return out;
+    },
+    length: (e) => dimGeometry(e).len,
+    valid: (e) => (e.kind === "linear" || e.kind === "aligned") && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
+      && fin(e.rot ?? 0) && G.dist(e.p1, e.p2) >= G.TOL.zeroLength && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200)),
+  },
 };
 
 export const typeOf = (e) => T[e?.type];
@@ -220,6 +287,11 @@ export function isValid(e) {
   return T[e.type].valid(e);
 }
 export function hitDistance(e, p) {
+  if (e.type === "dim") {
+    const g = dimGeometry(e);
+    if (G.pointInPolygon(p, textBox(g.text))) return 0;
+    return Math.min(...g.segments.map(([a, b]) => G.pointSegmentDistance(p, a, b)));
+  }
   if (e.type === "text") {
     // inside the text box counts as a direct hit; otherwise the distance to its outline
     const box = textBox(e);

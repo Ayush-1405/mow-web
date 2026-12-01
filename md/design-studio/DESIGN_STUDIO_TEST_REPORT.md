@@ -135,3 +135,17 @@ refused, revisions keep the compressed copy and are returned without data, older
 compressed copy, 3 MB save in 0.16–0.20 s). Existing `design_studio.sql` 30/30 with v3_38 applied.
 `frontend/tests/studio_packing.test.mjs` — 4/4 (exact round trip of 50,000 objects, standard gzip, base64 with line breaks,
 damaged data). Full suite 126/126.
+
+
+## 9. Phase 3, batch 1 (added 2026-12-01)
+`frontend/tests/studio_modify.test.mjs` — 11 tests with hand-worked values: TRIM (line between two cuts; circle cut by a diameter
+= half circle of length 10π; closed rectangle opened; nothing crossing = erased), EXTEND (line to the next wall; arc to x = -5 at
+120°), OFFSET (line; circle in/out; 2400 × 600 top offset 18 → 2436 × 636 and 2364 × 564 areas), FILLET R50 on a right angle
+(centre 50,50, quarter-arc length 25π; radius 0 corner; too-large radius and parallel lines refused), CHAMFER 30 × 40 (cut = 50),
+BREAK, JOIN (four loose lines → closed 100 × 100 polyline), EXPLODE, ARRAY (rectangular / polar), POLYGON (hexagon side = R;
+circumscribed side = 200/√3), dimensions (2400 mm → "2400"; 2438.4 mm → 96" and 8' 0"; rotated / scaled / aligned), and the
+commands typed through the real command engine incl. undo — 11/11. Full suite 137/137.
+
+Browser (`dev/e2e_phase3.mjs`, headless Edge, real mouse): TRIM by clicking, OFFSET by clicking object + side, FILLET R300 by
+clicking two walls (centre 300,3300), TEXT with a space, DIMLINEAR, ribbon button, Ctrl+Z — 8/8. Existing workspace test 26/26.
+Not tested yet: designers using these tools on real work.

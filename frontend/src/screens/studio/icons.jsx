@@ -29,6 +29,16 @@ const P = {
   grid: <path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" />,
   lwt: <path d="M4 7h16M4 12h16M4 17h16" strokeWidth="0" />,
   dark: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+  polygon: <path d="M12 3.5l7.8 5.7-3 9.3H7.2l-3-9.3z" />,
+  trim: <><path d="M4 12h6M14 12h6" /><path d="M10 12h4" strokeDasharray="1.5 1.5" /><path d="M12 4v16" /></>,
+  extend: <><path d="M4 12h9" /><path d="M13 12h5" strokeDasharray="1.5 1.5" /><path d="M19 4v16M15 9l3 3-3 3" /></>,
+  offset: <><path d="M4 8h16" /><path d="M4 16h16" strokeDasharray="3 2" /><path d="M12 9v6M10 13l2 2 2-2" /></>,
+  fillet: <path d="M5 4v8a7 7 0 0 0 7 7h8" />,
+  array: <><rect x="4" y="4" width="5" height="5" /><rect x="15" y="4" width="5" height="5" /><rect x="4" y="15" width="5" height="5" /><rect x="15" y="15" width="5" height="5" /></>,
+  explode: <><path d="M5 8l4-3M15 5l4 3M5 16l4 3M15 19l4-3" /><circle cx="12" cy="12" r="1.5" /></>,
+  text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
+  dim: <><path d="M4 6v8M20 6v8M4 11h16" /><path d="M4 11l3-2v4zM20 11l-3-2v4z" /></>,
+  dimal: <><path d="M4 18L18 4" /><path d="M7 21L21 7" strokeDasharray="0" /><path d="M7 21l1-3 2 2zM21 7l-3 1 2 2z" /></>,
   planned: <><circle cx="12" cy="12" r="8" strokeDasharray="2.5 2.5" /><path d="M12 8v4l3 2" /></>,
 };
 

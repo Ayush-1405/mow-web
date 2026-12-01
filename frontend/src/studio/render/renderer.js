@@ -67,6 +67,11 @@ export function tracePath(ctx, view, e) {
     const c = view.toScreen(e.c);
     const sweep = G.ccwSweep(e.a0, e.a1) || G.TAU;
     ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), -e.a0, -(e.a0 + sweep), true);
+  } else if (e.type === "dim") {
+    for (const [a, b] of E.dimGeometry(e).segments) {
+      const p = view.toScreen(a), q = view.toScreen(b);
+      ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    }
   } else if (e.type === "text") {
     // the outline of the text box (used for selection highlight / hover)
     E.textBox(e).forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
@@ -145,6 +150,12 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     const ink = inkColor(e, layer, theme);
     drawn++;
     if (e.type === "text") { drawText(ctx, view, e, ink); continue; }
+    if (e.type === "dim") {
+      ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
+      tracePath(ctx, view, e); ctx.stroke();
+      drawText(ctx, view, E.dimGeometry(e, drawing.doc.settings.units).text, ink);
+      continue;
+    }
     ctx.setLineDash(DASH[lt] || []);
     ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
     ctx.strokeStyle = ink;

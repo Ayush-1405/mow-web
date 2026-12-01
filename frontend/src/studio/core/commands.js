@@ -7,6 +7,7 @@
 // The generator receives { point } | { option } | { value } | { ids } | { none: true }.
 import * as G from "./geom.js";
 import * as E from "./entities.js";
+import * as M from "./modify.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 
@@ -14,6 +15,8 @@ export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
   SC: "SCALE", MI: "MIRROR", E: "ERASE", DEL: "ERASE", U: "UNDO", LA: "LAYER", DI: "DIST", AA: "AREA", Z: "ZOOM", P: "PAN",
   RE: "REGEN", UN: "UNITS", OS: "OSNAP", QSAVE: "SAVE", "?": "HELP", RECTANGLE: "RECTANG", POLYLINE: "PLINE", DELETE: "ERASE",
+  TR: "TRIM", EX: "EXTEND", O: "OFFSET", F: "FILLET", CHA: "CHAMFER", BR: "BREAK", J: "JOIN", X: "EXPLODE", AR: "ARRAY",
+  POL: "POLYGON", DT: "TEXT", T: "TEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -250,6 +253,263 @@ def("ERASE", "Delete objects.", function* (ctx) {
   ctx.message(`Erased ${ids.length} object(s).`);
 });
 
+// ------------------------------------------------------------------------------------------------ Phase 3: editing tools
+const CURVES = ["line", "arc", "circle", "polyline"];
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, dimH: 100 };
+
+function nearestEditable(ctx, p, types) {
+  const tol = ctx.view.pickTolerance?.() ?? 1;
+  let best = null;
+  for (const e of ctx.drawing.visible()) {
+    if (types && !types.includes(e.type)) continue;
+    if (!ctx.drawing.isEditable(e)) continue;
+    if (!G.bboxContainsPoint(ctx.drawing.bbox(e.id), p, tol)) continue;
+    const d = E.hitDistance(e, p);
+    if (d <= tol && (!best || d < best.d)) best = { id: e.id, d };
+  }
+  return best ? ctx.drawing.get(best.id) : null;
+}
+/** Click an object (no snapping). Returns { e, point } or the raw answer for Enter / an option. */
+function* pickObject(ctx, prompt, { types = CURVES, options = [], allowNone = true, what = "a line, arc, circle or polyline" } = {}) {
+  for (;;) {
+    const r = yield { want: "point", pick: true, prompt, options, allowNone };
+    if (r.none || r.option) return r;
+    const e = nearestEditable(ctx, r.point, types);
+    if (!e) { ctx.message(`Nothing to pick there — click on ${what}.`); continue; }
+    return { e, point: r.point };
+  }
+}
+/** Every visible object near e (the cutting / boundary edges for TRIM and EXTEND). */
+function edgesNear(ctx, e, grow = 0) {
+  const b = E.bbox(e);
+  const box = { minX: b.minX - grow, minY: b.minY - grow, maxX: b.maxX + grow, maxY: b.maxY + grow };
+  const out = [];
+  for (const o of ctx.drawing.visible()) if (o.id !== e.id && G.bboxOverlaps(box, ctx.drawing.bbox(o.id))) out.push(o);
+  return out;
+}
+function applyResult(ctx, label, res, removeId) {
+  if (res.error) { ctx.message(res.error); return false; }
+  try {
+    ctx.drawing.transact(label, (tx) => {
+      if (res.remove === true && removeId) tx.remove(removeId);
+      else if (Array.isArray(res.remove)) res.remove.forEach((id) => tx.remove(id));
+      for (const u of [].concat(res.update || [])) tx.update(u);
+      for (const a of [].concat(res.add || [])) tx.add({ ...a, id: undefined });
+    });
+    return true;
+  } catch (err) { ctx.message(err.message); return false; }
+}
+
+def("TRIM", "Trim objects back to where other objects cross them (click the part to remove; every object is a cutting edge).", function* (ctx) {
+  ctx.message("Click the parts to trim away. Press Enter when done.");
+  for (;;) {
+    const r = yield* pickObject(ctx, "Select object to trim");
+    if (!r.e) return;
+    applyResult(ctx, "Trim", M.trim(r.e, r.point, edgesNear(ctx, r.e)), r.e.id);
+  }
+});
+
+def("EXTEND", "Extend lines, arcs and open polylines to the nearest object (click near the end to extend).", function* (ctx) {
+  ctx.message("Click near the end you want to extend. Press Enter when done.");
+  for (;;) {
+    const r = yield* pickObject(ctx, "Select object to extend", { types: ["line", "arc", "polyline"], what: "a line, arc or open polyline" });
+    if (!r.e) return;
+    applyResult(ctx, "Extend", M.extend(r.e, r.point, [...ctx.drawing.visible()]));
+  }
+});
+
+def("OFFSET", "Make a parallel copy at a distance (lines, arcs, circles, polylines).", function* (ctx) {
+  let dist = LAST.offset;
+  for (;;) {
+    const r = yield { want: "value", kind: "length", acceptPoint: true, prompt: "Specify offset distance", defaultText: dist ? formatLength(dist, ctx.units()) : undefined, allowNone: true };
+    if (r.none) { if (dist) break; return; }
+    if (r.point) {
+      const r2 = yield { want: "point", prompt: "Specify second point", base: r.point };
+      if (!r2.point) return;
+      dist = G.dist(r.point, r2.point);
+    } else dist = r.value;
+    if (dist > 0) break;
+    ctx.message("The offset distance must be greater than zero.");
+  }
+  LAST.offset = dist;
+  for (;;) {
+    const s = yield* pickObject(ctx, "Select object to offset");
+    if (!s.e) return;
+    const side = yield { want: "point", prompt: "Specify point on side to offset", noOrtho: true,
+      preview: (p) => { const o = M.offset(s.e, dist, p); return o.add ? [o.add] : []; } };
+    if (!side.point) return;
+    applyResult(ctx, "Offset", M.offset(s.e, dist, side.point));
+  }
+});
+
+def("FILLET", "Round (or square up, radius 0) the corner between two lines.", function* (ctx) {
+  for (;;) {
+    ctx.message(`Fillet radius = ${formatLength(LAST.filletR, ctx.units())}`);
+    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("R", "Radius")], allowNone: true, what: "a line" });
+    if (a.option?.key === "R") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify fillet radius", defaultText: formatLength(LAST.filletR, ctx.units()), allowNone: true };
+      if (!v.none) { if (v.value >= 0) LAST.filletR = v.value; else ctx.message("The radius cannot be negative."); }
+      continue;
+    }
+    if (!a.e) return;
+    ctx.setSelection([a.e.id]);
+    const b = yield* pickObject(ctx, "Select second line", { types: ["line"], what: "a line" });
+    ctx.setSelection([]);
+    if (!b.e) return;
+    applyResult(ctx, "Fillet", M.fillet(a.e, a.point, b.e, b.point, LAST.filletR));
+    return;
+  }
+});
+
+def("CHAMFER", "Cut the corner between two lines at two distances.", function* (ctx) {
+  for (;;) {
+    ctx.message(`Chamfer distances = ${formatLength(LAST.chamferA, ctx.units())}, ${formatLength(LAST.chamferB, ctx.units())}`);
+    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("D", "Distance")], what: "a line" });
+    if (a.option?.key === "D") {
+      const v1 = yield { want: "value", kind: "length", prompt: "Specify first chamfer distance", defaultText: formatLength(LAST.chamferA, ctx.units()), allowNone: true };
+      if (!v1.none) LAST.chamferA = Math.max(0, v1.value);
+      const v2 = yield { want: "value", kind: "length", prompt: "Specify second chamfer distance", defaultText: formatLength(LAST.chamferA, ctx.units()), allowNone: true };
+      LAST.chamferB = v2.none ? LAST.chamferA : Math.max(0, v2.value);
+      continue;
+    }
+    if (!a.e) return;
+    ctx.setSelection([a.e.id]);
+    const b = yield* pickObject(ctx, "Select second line", { types: ["line"], what: "a line" });
+    ctx.setSelection([]);
+    if (!b.e) return;
+    applyResult(ctx, "Chamfer", M.chamfer(a.e, a.point, b.e, b.point, LAST.chamferA, LAST.chamferB));
+    return;
+  }
+});
+
+def("BREAK", "Remove the part of an object between two points (Enter at the second point splits it there).", function* (ctx) {
+  const a = yield* pickObject(ctx, "Select object (the click is the first break point)", { allowNone: false });
+  if (!a.e) return;
+  const b = yield { want: "point", prompt: "Specify second break point (Enter = break at the first point)", allowNone: true };
+  applyResult(ctx, "Break", M.breakAt(a.e, a.point, b.point || a.point), a.e.id);
+});
+
+def("JOIN", "Join lines and open polylines that meet end to end into polylines.", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const res = M.join(ids.map((id) => ctx.drawing.get(id)).filter(Boolean));
+  if (applyResult(ctx, "Join", res)) { ctx.setSelection([]); ctx.message(`Joined ${res.joined} objects into ${res.add.length} polyline(s).`); }
+});
+
+def("EXPLODE", "Break polylines into lines and dimensions into lines and text.", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  let n = 0;
+  try {
+    ctx.drawing.transact("Explode", (tx) => {
+      for (const id of ids) {
+        const e = ctx.drawing.get(id);
+        const parts = e && M.explode(e, ctx.units());
+        if (!parts) continue;
+        tx.remove(id); parts.forEach((p) => tx.add({ ...p, id: undefined })); n++;
+      }
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  ctx.message(n ? `Exploded ${n} object(s).` : "Nothing to explode (only polylines and dimensions can be exploded).");
+});
+
+def("ARRAY", "Copy objects in rows and columns, or around a centre (Polar).", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const ents = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  const t = yield { want: "value", kind: "option", prompt: "Enter array type", options: [opt("R", "Rectangular"), opt("P", "Polar")], allowNone: true, defaultText: "R" };
+  let out;
+  if (t.option?.key === "P") {
+    const c = yield { want: "point", prompt: "Specify center point of array" }; if (!c.point) return;
+    const n = yield { want: "value", kind: "number", prompt: "Enter number of items (including the original)", defaultText: "6", allowNone: true };
+    const count = n.none ? 6 : Math.round(n.value);
+    if (!(count >= 2 && count <= 1000)) { ctx.message("Use between 2 and 1000 items."); return; }
+    const f = yield { want: "value", kind: "angle", prompt: "Specify the angle to fill (+ = counter-clockwise)", defaultText: "360", allowNone: true };
+    const fill = f.none ? G.TAU : f.value;
+    if (Math.abs(fill) < 1e-9) { ctx.message("The fill angle cannot be zero."); return; }
+    out = M.polarArray(ents, c.point, count, fill);
+  } else {
+    const r = yield { want: "value", kind: "number", prompt: "Enter the number of rows", defaultText: "1", allowNone: true };
+    const c = yield { want: "value", kind: "number", prompt: "Enter the number of columns", defaultText: "1", allowNone: true };
+    const rows = r.none ? 1 : Math.round(r.value), cols = c.none ? 1 : Math.round(c.value);
+    if (!(rows >= 1 && cols >= 1 && rows * cols >= 2 && rows * cols <= 10000)) { ctx.message("Use at least 2 and at most 10,000 items."); return; }
+    let dy = 0, dx = 0;
+    if (rows > 1) { const v = yield { want: "value", kind: "length", prompt: "Specify the distance between rows" }; if (v.none) return; dy = v.value; }
+    if (cols > 1) { const v = yield { want: "value", kind: "length", prompt: "Specify the distance between columns" }; if (v.none) return; dx = v.value; }
+    out = M.rectArray(ents, rows, cols, dy, dx);
+  }
+  if (ctx.drawing.count + out.length > 200000) { ctx.message("That array would pass the 200,000-object limit."); return; }
+  try { ctx.drawing.transact("Array", (tx) => out.forEach((e) => tx.add(e))); }
+  catch (err) { ctx.message(err.message); return; }
+  ctx.message(`Made ${out.length} copies (they are separate objects, not a linked array).`);
+});
+
+def("POLYGON", "Draw a regular polygon (Inscribed in / Circumscribed about a circle).", function* (ctx) {
+  const n = yield { want: "value", kind: "number", prompt: "Enter number of sides", defaultText: String(LAST.polygonSides), allowNone: true };
+  const sides = n.none ? LAST.polygonSides : Math.round(n.value);
+  if (!(sides >= 3 && sides <= 1024)) { ctx.message("A polygon needs 3 to 1024 sides."); return; }
+  LAST.polygonSides = sides;
+  const c = yield { want: "point", prompt: "Specify center of polygon" }; if (!c.point) return;
+  const k = yield { want: "value", kind: "option", prompt: "Enter an option", options: [opt("I", "Inscribed in circle"), opt("C", "Circumscribed about circle")], allowNone: true, defaultText: "I" };
+  const inscribed = k.option?.key !== "C";
+  const make = (rad, ang) => ({ type: "polyline", pts: M.polygonPoints(c.point, sides, rad, inscribed, ang), closed: true });
+  const r = yield { want: "value", kind: "length", acceptPoint: true, base: c.point, prompt: "Specify radius of circle", noOrtho: true,
+    preview: (p) => (G.dist(c.point, p) > 0 ? [make(G.dist(c.point, p), G.angleOf(c.point, p))] : []) };
+  if (r.none) return;
+  const rad = r.point ? G.dist(c.point, r.point) : r.value;
+  if (!(rad > 0)) { ctx.message("The radius must be greater than zero."); return; }
+  addEntity(ctx, "Polygon", make(rad, r.point ? G.angleOf(c.point, r.point) : Math.PI / 2));
+});
+
+def("TEXT", "Write a line of text (start point, height, rotation, then type the text).", function* (ctx) {
+  const s = yield { want: "point", prompt: "Specify start point of text" }; if (!s.point) return;
+  const h = yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
+  const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
+  if (!(height > 0)) { ctx.message("The text height must be greater than zero."); return; }
+  LAST.textH = height;
+  const a = yield { want: "value", kind: "angle", acceptPoint: true, base: s.point, prompt: "Specify rotation angle of text", defaultText: "0", allowNone: true };
+  const rot = a.none ? 0 : a.point ? G.angleOf(s.point, a.point) : a.value;
+  let at = s.point;
+  for (;;) {
+    const t = yield { want: "value", kind: "text", prompt: "Enter text (Enter on an empty line to finish)", allowNone: true };
+    if (t.none || !t.value) return;
+    addEntity(ctx, "Text", { type: "text", p: at, h: height, rot: G.normAngle(rot), value: t.value.slice(0, 20000), hAlign: "left", vAlign: "baseline" });
+    at = G.add(at, G.mul({ x: Math.sin(rot), y: -Math.cos(rot) }, height * E.TEXT_LINE_SPACING));   // next line below
+  }
+});
+
+function* dimCommand(ctx, kind) {
+  const p1 = yield { want: "point", prompt: "Specify first extension line origin" }; if (!p1.point) return;
+  const p2 = yield { want: "point", prompt: "Specify second extension line origin", base: p1.point }; if (!p2.point) return;
+  if (G.samePoint(p1.point, p2.point)) { ctx.message("The two points are the same."); return; }
+  let force = null;
+  const linearRot = (at) => {
+    if (force !== null) return force;
+    const minX = Math.min(p1.point.x, p2.point.x), maxX = Math.max(p1.point.x, p2.point.x);
+    const minY = Math.min(p1.point.y, p2.point.y), maxY = Math.max(p1.point.y, p2.point.y);
+    if (at.x >= minX && at.x <= maxX) return 0;                    // above / below -> horizontal
+    if (at.y >= minY && at.y <= maxY) return Math.PI / 2;          // left / right -> vertical
+    const m = G.mid(p1.point, p2.point);
+    return Math.abs(at.y - m.y) >= Math.abs(at.x - m.x) ? 0 : Math.PI / 2;
+  };
+  const make = (at) => ({ type: "dim", kind, p1: p1.point, p2: p2.point, at, rot: kind === "linear" ? linearRot(at) : 0, h: LAST.dimH });
+  for (;;) {
+    const options = [...(kind === "linear" ? [opt("H", "Horizontal"), opt("V", "Vertical")] : []), opt("T", "Text height")];
+    const r = yield { want: "point", prompt: "Specify dimension line location", options, noOrtho: true, preview: (p) => [make(p)] };
+    if (r.option?.key === "H") { force = 0; continue; }
+    if (r.option?.key === "V") { force = Math.PI / 2; continue; }
+    if (r.option?.key === "T") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify dimension text height", defaultText: formatLength(LAST.dimH, ctx.units()), allowNone: true };
+      if (!v.none && v.value > 0) LAST.dimH = v.value;
+      continue;
+    }
+    if (!r.point) return;
+    const e = addEntity(ctx, "Dimension", make(r.point));
+    if (e) ctx.message(`Dimension = ${E.dimText(E.dimGeometry(e, ctx.units()).len, ctx.units())}`);
+    return;
+  }
+}
+def("DIMLINEAR", "Horizontal or vertical dimension between two points.", function* (ctx) { yield* dimCommand(ctx, "linear"); });
+def("DIMALIGNED", "Dimension parallel to the two points.", function* (ctx) { yield* dimCommand(ctx, "aligned"); });
+
 def("DIST", "Measure the distance and angle between two points.", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first point" }; if (!a.point) return;
   const b = yield { want: "point", prompt: "Specify second point", base: a.point, preview: (p) => [{ type: "line", a: a.point, b: p }] }; if (!b.point) return;
@@ -416,6 +676,8 @@ export class CommandEngine {
     if (!t) return this.submitEnter();
     const q = this.req;
     this.log(`${this.prompt} ${t}`);
+    // free text (TEXT contents): taken as typed, never read as an option
+    if (q.want === "value" && q.kind === "text") { this._step({ value: String(text ?? "").replace(/^\s+|\s+$/g, "") }); return true; }
     const o = matchOption(q, t);
     if (o) { this._step({ option: o }); return true; }
     if (q.want === "selection") {

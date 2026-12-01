@@ -31,9 +31,11 @@ export const FEATURES = [
   ["Manual CAD", "Light / dark drafting canvas", 2, "Implemented"],
   ["Manual CAD", "Polar tracking, object snap tracking, dynamic input tooltips", 3, "Not Started"],
   // Later phases
-  ["Advanced CAD", "TRIM, EXTEND, OFFSET, FILLET, CHAMFER, ARRAY, STRETCH, JOIN, BREAK, LENGTHEN, EXPLODE", 3, "Not Started"],
+  ["Advanced CAD", "TRIM (quick: every object cuts), EXTEND, OFFSET, FILLET (lines, radius or 0), CHAMFER, BREAK, JOIN, EXPLODE, ARRAY (rectangular / polar copies), POLYGON — numeric tests + browser test by mouse", 3, "Verified"],
+  ["Advanced CAD", "Single-line TEXT command; linear and aligned dimensions (the value updates when their points move)", 3, "Verified"],
+  ["Advanced CAD", "STRETCH, LENGTHEN; FILLET / CHAMFER on polylines and arcs; associative arrays; dimensions that follow geometry automatically", 3, "Not Started"],
   ["Advanced CAD", "Text objects (from DWG import): display, select, move/rotate/scale/mirror, edit contents and height in Properties — unit-tested; Properties editing not yet browser-tested", 3, "Implemented"],
-  ["Advanced CAD", "TEXT command, dimensions (linear/aligned/angular/radius/diameter), leaders, hatch, blocks, ellipse, spline", 3, "Not Started"],
+  ["Advanced CAD", "Multiline text, angular / radius / diameter dimensions, leaders, hatch, blocks, ellipse, spline", 3, "Not Started"],
   ["Advanced CAD", "Geometric constraints", 3, "Not Started"],
   ["Output", "DXF import / export, import report", 4, "Not Started"],
   ["Output", "Paper layouts, viewports, scales, title blocks, vector PDF, batch plotting", 4, "Not Started"],

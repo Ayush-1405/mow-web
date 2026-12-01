@@ -1,0 +1,381 @@
+// Mood Design Studio — geometry of the Phase 3 editing commands (TRIM, EXTEND, OFFSET, FILLET, CHAMFER, BREAK, JOIN,
+// EXPLODE, ARRAY, POLYGON). Pure functions: they take entities and return the entities to add / remove, or
+// { error } in plain language. Units are mm (the canonical unit). Tested in tests/studio_modify.test.mjs.
+import * as G from "./geom.js";
+import * as E from "./entities.js";
+
+const EPS = 1e-7;
+const props = (e) => ({ layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null });
+
+// ------------------------------------------------------------------ curve parameters
+// line: t in [0,1]; arc: ccw angle from a0 in [0, sweep]; circle: angle in [0, 2pi); polyline: segment index + t in [0, n]
+const sweepOf = (e) => G.ccwSweep(e.a0, e.a1) || G.TAU;
+const segCount = (e) => (e.closed && e.pts.length > 2 ? e.pts.length : e.pts.length - 1);
+const segAt = (e, i) => [e.pts[i % e.pts.length], e.pts[(i + 1) % e.pts.length]];
+
+export function paramAt(e, p) {
+  switch (e.type) {
+    case "line": { const d = G.sub(e.b, e.a), L2 = G.dot(d, d); return L2 ? G.dot(G.sub(p, e.a), d) / L2 : 0; }
+    case "arc": return G.ccwSweep(e.a0, G.angleOf(e.c, p));
+    case "circle": return G.normAngle(G.angleOf(e.c, p));
+    case "polyline": {
+      let best = null;
+      for (let i = 0; i < segCount(e); i++) {
+        const [a, b] = segAt(e, i);
+        const r = G.closestOnSegment(p, a, b);
+        const d = G.dist(p, r.point);
+        if (!best || d < best.d - 1e-12) best = { d, t: i + r.t };
+      }
+      return best ? best.t : 0;
+    }
+    default: return null;
+  }
+}
+export function pointAt(e, t) {
+  switch (e.type) {
+    case "line": return G.lerp(e.a, e.b, t);
+    case "arc": return G.arcPoint(e.c, e.r, e.a0 + t);
+    case "circle": return G.arcPoint(e.c, e.r, t);
+    case "polyline": {
+      const n = segCount(e);
+      const tt = Math.min(Math.max(t, 0), n);
+      const i = Math.min(Math.floor(tt), n - 1);
+      const [a, b] = segAt(e, i);
+      return G.lerp(a, b, tt - i);
+    }
+    default: return null;
+  }
+}
+const domain = (e) => (e.type === "line" ? 1 : e.type === "arc" ? sweepOf(e) : e.type === "circle" ? G.TAU : segCount(e));
+const cyclic = (e) => e.type === "circle" || (e.type === "polyline" && e.closed && e.pts.length > 2);
+
+/** Parameters on `e` where the other entities cross it (sorted, unique, inside its extent). */
+export function crossings(e, others) {
+  const out = [];
+  const D = domain(e);
+  const box = E.bbox(e);
+  for (const o of others) {
+    if (o.id === e.id) continue;
+    if (!G.bboxOverlaps(box, E.bbox(o))) continue;
+    for (const p of E.intersections(e, o)) {
+      const t = paramAt(e, p);
+      if (t === null) continue;
+      if (G.dist(pointAt(e, t), p) > 1e-6 * Math.max(1, G.len(p))) continue;   // not really on e
+      if (t < -EPS || t > D + EPS) continue;
+      out.push(Math.min(Math.max(t, 0), D));
+    }
+  }
+  out.sort((a, b) => a - b);
+  return out.filter((t, i) => i === 0 || t - out[i - 1] > 1e-9);
+}
+
+/** The part of e between parameters t0 < t1 (t1 may pass the end on cyclic curves). */
+export function subCurve(e, t0, t1) {
+  const p = props(e);
+  switch (e.type) {
+    case "line": return { type: "line", ...p, a: pointAt(e, t0), b: pointAt(e, t1) };
+    case "arc": return { type: "arc", ...p, c: e.c, r: e.r, a0: G.normAngle(e.a0 + t0), a1: G.normAngle(e.a0 + t1) };
+    case "circle": return { type: "arc", ...p, c: e.c, r: e.r, a0: G.normAngle(t0), a1: G.normAngle(t1) };
+    case "polyline": {
+      const n = segCount(e), m = e.pts.length;
+      const pts = [pointAt(e, ((t0 % n) + n) % n)];
+      for (let k = Math.floor(t0) + 1; k < t1 - 1e-9; k++) pts.push(e.pts[((k % m) + m) % m]);
+      const end = t1 > n ? pointAt(e, t1 - n) : pointAt(e, t1);
+      if (!G.samePoint(end, pts[pts.length - 1], 1e-9)) pts.push(end);
+      return { type: "polyline", ...p, pts, closed: false };
+    }
+    default: return null;
+  }
+}
+const usable = (e) => e && E.isValid({ id: "x", ...e });
+const keep = (list) => list.filter(usable);
+
+// ------------------------------------------------------------------ TRIM (quick mode: every other object is a cutting edge)
+/**
+ * Trim the piece of `e` under the pick point `pick`, bounded by the nearest crossings with `others`.
+ * Returns { remove: true, add: [entities] } or { error }.
+ */
+export function trim(e, pick, others) {
+  if (!["line", "arc", "circle", "polyline"].includes(e.type)) return { error: "Only lines, arcs, circles and polylines can be trimmed." };
+  const ts = crossings(e, others);
+  const t = paramAt(e, pick), D = domain(e);
+  if (!cyclic(e)) {
+    const lo = [...ts].reverse().find((x) => x < t - EPS);
+    const hi = ts.find((x) => x > t + EPS);
+    if (lo === undefined && hi === undefined) return { remove: true, add: [] };                  // nothing crosses it: deleted, like AutoCAD
+    const add = [];
+    if (lo !== undefined && lo > EPS) add.push(subCurve(e, 0, lo));
+    if (hi !== undefined && hi < D - EPS) add.push(subCurve(e, hi, D));
+    return { remove: true, add: keep(add) };
+  }
+  if (!ts.length) return { remove: true, add: [] };
+  if (ts.length < 2) return { error: "It needs to be crossed in two places to be trimmed." };
+  const lo = [...ts].reverse().find((x) => x < t) ?? ts[ts.length - 1];
+  const hi = ts.find((x) => x > t) ?? ts[0];
+  // keep from hi forward (around) to lo
+  const end = lo > hi ? lo : lo + D;
+  return { remove: true, add: keep([subCurve(e, hi, end)]) };
+}
+
+// ------------------------------------------------------------------ BREAK
+/** Remove the part between two points on e (same point = split in two). */
+export function breakAt(e, p1, p2) {
+  if (!["line", "arc", "circle", "polyline"].includes(e.type)) return { error: "Only lines, arcs, circles and polylines can be broken." };
+  let t1 = paramAt(e, p1), t2 = paramAt(e, p2);
+  const D = domain(e);
+  if (e.type === "circle") {
+    if (Math.abs(t1 - t2) < EPS) return { error: "A circle cannot be split at one point; pick two different points." };
+    // AutoCAD removes counter-clockwise from the first point to the second
+    const end = t1 > t2 ? t1 : t1 + D;
+    return { remove: true, add: keep([subCurve(e, t2, end)]) };
+  }
+  if (cyclic(e)) {
+    if (Math.abs(t1 - t2) < EPS) return { remove: true, add: keep([subCurve(e, t1, t1 + D)]) };   // opened at one point
+    const end = t1 > t2 ? t1 : t1 + D;
+    return { remove: true, add: keep([subCurve(e, t2, end)]) };
+  }
+  if (t1 > t2) [t1, t2] = [t2, t1];
+  t1 = Math.max(0, Math.min(D, t1)); t2 = Math.max(0, Math.min(D, t2));
+  const add = [];
+  if (t1 > EPS) add.push(subCurve(e, 0, t1));
+  if (t2 < D - EPS) add.push(subCurve(e, Math.abs(t2 - t1) < EPS ? t1 : t2, D));
+  return { remove: true, add: keep(add) };
+}
+
+// ------------------------------------------------------------------ EXTEND
+function rayHits(a, dir, others, selfId) {
+  // distances s >= 0 along a + s*dir where the infinite line hits the other objects' pieces
+  const b = G.add(a, dir);
+  const out = [];
+  for (const o of others) {
+    if (o.id === selfId) continue;
+    for (const pc of E.pieces(o)) {
+      if (pc.k === "seg") {
+        const r = G.segmentIntersection(a, b, pc.a, pc.b, { infiniteA: true });
+        if (r.kind === "point") out.push(G.dot(G.sub(r.point, a), dir));
+      } else {
+        for (const h of G.segmentCircleIntersections(a, b, pc.c, pc.r, true)) {
+          if (pc.k === "arc" && !G.angleInArc(G.angleOf(pc.c, h.point), pc.a0, pc.a1, 1e-9)) continue;
+          out.push(G.dot(G.sub(h.point, a), dir));
+        }
+      }
+    }
+  }
+  return out;
+}
+/** Extend the end of `e` nearest the pick point to the nearest object it would reach. */
+export function extend(e, pick, others) {
+  if (e.type === "line" || (e.type === "polyline" && !e.closed)) {
+    const pts = e.type === "line" ? [e.a, e.b] : e.pts;
+    const atStart = G.dist(pick, pts[0]) < G.dist(pick, pts[pts.length - 1]);
+    const end = atStart ? pts[0] : pts[pts.length - 1];
+    const prev = atStart ? pts[1] : pts[pts.length - 2];
+    const dir = G.normalize(G.sub(end, prev));
+    const s = rayHits(end, dir, others, e.id).filter((d) => d > 1e-6).sort((x, y) => x - y)[0];
+    if (s === undefined) return { error: "There is nothing in that direction to extend to." };
+    const np = G.add(end, G.mul(dir, s));
+    if (e.type === "line") return { update: atStart ? { ...e, a: np } : { ...e, b: np } };
+    const q = [...e.pts];
+    q[atStart ? 0 : q.length - 1] = np;
+    return { update: { ...e, pts: q } };
+  }
+  if (e.type === "arc") {
+    const atEnd = G.dist(pick, G.arcPoint(e.c, e.r, e.a1)) < G.dist(pick, G.arcPoint(e.c, e.r, e.a0));
+    const full = { type: "circle", c: e.c, r: e.r };
+    const angs = [];
+    for (const o of others) {
+      if (o.id === e.id) continue;
+      for (const p of E.intersections(full, o)) angs.push(G.angleOf(e.c, p));
+    }
+    const sw = sweepOf(e);
+    const cands = angs.map((a) => (atEnd ? G.ccwSweep(e.a1, a) : G.ccwSweep(a, e.a0))).filter((d) => d > 1e-9 && d < G.TAU - sw - 1e-9);
+    if (!cands.length) return { error: "There is nothing in that direction to extend to." };
+    const d = Math.min(...cands);
+    return { update: atEnd ? { ...e, a1: G.normAngle(e.a1 + d) } : { ...e, a0: G.normAngle(e.a0 - d) } };
+  }
+  return { error: "Only lines, arcs and open polylines can be extended." };
+}
+
+// ------------------------------------------------------------------ OFFSET
+const leftNormal = (a, b) => { const d = G.normalize(G.sub(b, a)); return { x: -d.y, y: d.x }; };
+function lineLineIntersection(a, b, c, d) {
+  const r = G.segmentIntersection(a, b, c, d, { infiniteA: true, infiniteB: true });
+  return r.kind === "point" ? r.point : null;
+}
+/** Offset copy of e at `dist`, on the side of `side` (a point). */
+export function offset(e, dist, side) {
+  if (!(dist > 0)) return { error: "The offset distance must be greater than zero." };
+  const p = props(e);
+  switch (e.type) {
+    case "line": {
+      const n = leftNormal(e.a, e.b);
+      const s = G.cross(G.sub(e.b, e.a), G.sub(side, e.a)) >= 0 ? 1 : -1;
+      const d = G.mul(n, dist * s);
+      return { add: { type: "line", ...p, a: G.add(e.a, d), b: G.add(e.b, d) } };
+    }
+    case "circle": case "arc": {
+      const out = G.dist(side, e.c) > e.r;
+      const r = out ? e.r + dist : e.r - dist;
+      if (r <= G.TOL.zeroLength) return { error: "That offset would make the radius zero or negative." };
+      return { add: { ...e, ...p, id: undefined, r } };
+    }
+    case "polyline": {
+      const n = segCount(e), m = e.pts.length;
+      // side: sign relative to the nearest segment
+      const t = paramAt(e, side), i0 = Math.min(Math.floor(t), n - 1);
+      const [a0, b0] = segAt(e, i0);
+      const s = G.cross(G.sub(b0, a0), G.sub(side, a0)) >= 0 ? 1 : -1;
+      const lines = [];
+      for (let i = 0; i < n; i++) {
+        const [a, b] = segAt(e, i);
+        if (G.dist(a, b) < 1e-12) continue;
+        const d = G.mul(leftNormal(a, b), dist * s);
+        lines.push([G.add(a, d), G.add(b, d)]);
+      }
+      if (!lines.length) return { error: "That polyline has no length." };
+      const pts = [];
+      if (e.closed && m > 2) {
+        for (let i = 0; i < lines.length; i++) {
+          const prev = lines[(i - 1 + lines.length) % lines.length], cur = lines[i];
+          pts.push(lineLineIntersection(prev[0], prev[1], cur[0], cur[1]) || cur[0]);
+        }
+      } else {
+        pts.push(lines[0][0]);
+        for (let i = 1; i < lines.length; i++) pts.push(lineLineIntersection(lines[i - 1][0], lines[i - 1][1], lines[i][0], lines[i][1]) || lines[i][0]);
+        pts.push(lines[lines.length - 1][1]);
+      }
+      return { add: { type: "polyline", ...p, pts, closed: !!e.closed } };
+    }
+    default: return { error: "Only lines, arcs, circles and polylines can be offset." };
+  }
+}
+
+// ------------------------------------------------------------------ FILLET / CHAMFER (two lines)
+function corner(l1, p1, l2, p2) {
+  if (l1.type !== "line" || l2.type !== "line") return { error: "Pick two lines (explode a polyline first with X)." };
+  if (l1.id && l1.id === l2.id) return { error: "Pick two different lines." };
+  const X = lineLineIntersection(l1.a, l1.b, l2.a, l2.b);
+  if (!X) return { error: "The lines are parallel, so they never meet." };
+  // each line keeps the side of X where it was picked
+  const side = (l, p) => {
+    const t = paramAt(l, p), tx = paramAt(l, X);
+    const far = t >= tx ? l.b : l.a;
+    const u = G.normalize(G.sub(far, X));
+    const L = G.dist(far, X);
+    return { far, u, L };
+  };
+  const s1 = side(l1, p1), s2 = side(l2, p2);
+  if (s1.L < 1e-9 || s2.L < 1e-9) return { error: "A picked line ends exactly at the corner; pick nearer its other end." };
+  return { X, s1, s2 };
+}
+export function fillet(l1, p1, l2, p2, radius) {
+  const c = corner(l1, p1, l2, p2);
+  if (c.error) return c;
+  const { X, s1, s2 } = c;
+  if (radius <= 0) {
+    return { update: [{ ...l1, a: s1.far, b: X }, { ...l2, a: s2.far, b: X }], add: [] };
+  }
+  const cos = Math.max(-1, Math.min(1, G.dot(s1.u, s2.u)));
+  const theta = Math.acos(cos);
+  if (theta < 1e-6 || Math.PI - theta < 1e-6) return { error: "The lines are in a straight line; there is no corner to round." };
+  const t = radius / Math.tan(theta / 2);
+  if (t > s1.L + 1e-9 || t > s2.L + 1e-9) return { error: "That radius is too large for these lines." };
+  const T1 = G.add(X, G.mul(s1.u, t)), T2 = G.add(X, G.mul(s2.u, t));
+  const bis = G.normalize(G.add(s1.u, s2.u));
+  const C = G.add(X, G.mul(bis, radius / Math.sin(theta / 2)));
+  let a0 = G.angleOf(C, T1), a1 = G.angleOf(C, T2);
+  if (G.ccwSweep(a0, a1) > Math.PI) [a0, a1] = [a1, a0];
+  const arc = { type: "arc", ...props(l1), c: C, r: radius, a0: G.normAngle(a0), a1: G.normAngle(a1) };
+  const upd = [];
+  for (const [l, s, T] of [[l1, s1, T1], [l2, s2, T2]]) upd.push(G.dist(s.far, T) > G.TOL.zeroLength ? { ...l, a: s.far, b: T } : { ...l, _delete: true });
+  return { update: upd.filter((x) => !x._delete), remove: upd.filter((x) => x._delete).map((x) => x.id), add: [arc] };
+}
+export function chamfer(l1, p1, l2, p2, d1, d2) {
+  const c = corner(l1, p1, l2, p2);
+  if (c.error) return c;
+  const { X, s1, s2 } = c;
+  if (d1 < 0 || d2 < 0) return { error: "Chamfer distances cannot be negative." };
+  if (d1 > s1.L + 1e-9 || d2 > s2.L + 1e-9) return { error: "Those chamfer distances are longer than the lines." };
+  if (d1 === 0 && d2 === 0) return fillet(l1, p1, l2, p2, 0);
+  const T1 = G.add(X, G.mul(s1.u, d1)), T2 = G.add(X, G.mul(s2.u, d2));
+  return { update: [{ ...l1, a: s1.far, b: T1 }, { ...l2, a: s2.far, b: T2 }], add: [{ type: "line", ...props(l1), a: T1, b: T2 }] };
+}
+
+// ------------------------------------------------------------------ JOIN / EXPLODE
+/** Chain lines and open polylines that meet end to end into polylines. Returns { add, remove } or { error }. */
+export function join(ents, tol = 1e-3) {
+  const usableEnts = ents.filter((e) => e.type === "line" || (e.type === "polyline" && !e.closed));
+  if (usableEnts.length < 2) return { error: "Select at least two lines or open polylines that meet end to end." };
+  let chains = usableEnts.map((e) => ({ pts: e.type === "line" ? [e.a, e.b] : [...e.pts], ids: [e.id], src: e }));
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < chains.length; i++) {
+      for (let j = i + 1; j < chains.length; j++) {
+        const A = chains[i].pts, B = chains[j].pts;
+        const aS = A[0], aE = A[A.length - 1], bS = B[0], bE = B[B.length - 1];
+        let pts = null;
+        if (G.samePoint(aE, bS, tol)) pts = [...A, ...B.slice(1)];
+        else if (G.samePoint(aE, bE, tol)) pts = [...A, ...[...B].reverse().slice(1)];
+        else if (G.samePoint(aS, bE, tol)) pts = [...B, ...A.slice(1)];
+        else if (G.samePoint(aS, bS, tol)) pts = [...[...B].reverse(), ...A.slice(1)];
+        if (pts) {
+          chains[i] = { pts, ids: [...chains[i].ids, ...chains[j].ids], src: chains[i].src };
+          chains.splice(j, 1);
+          merged = true;
+          break outer;
+        }
+      }
+    }
+  }
+  chains = chains.filter((c) => c.ids.length > 1);
+  if (!chains.length) return { error: "None of the selected objects meet end to end." };
+  const add = chains.map((c) => {
+    let pts = c.pts;
+    const closed = pts.length > 3 && G.samePoint(pts[0], pts[pts.length - 1], tol);
+    if (closed) pts = pts.slice(0, -1);
+    return { type: "polyline", ...props(c.src), pts, closed };
+  });
+  return { add, remove: chains.flatMap((c) => c.ids), joined: chains.reduce((n, c) => n + c.ids.length, 0) };
+}
+
+export function explode(e, units) {
+  const p = props(e);
+  if (e.type === "polyline") {
+    const out = [];
+    for (let i = 0; i < segCount(e); i++) { const [a, b] = segAt(e, i); if (G.dist(a, b) > G.TOL.zeroLength) out.push({ type: "line", ...p, a, b }); }
+    return out;
+  }
+  if (e.type === "dim") {
+    const g = E.dimGeometry(e, units);
+    return [...g.segments.map(([a, b]) => ({ type: "line", ...p, a, b })), { type: "text", ...p, ...g.text }];
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ ARRAY / POLYGON
+export function rectArray(ents, rows, cols, dy, dx) {
+  const out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!r && !c) continue;
+    const m = G.mTranslate(c * dx, r * dy);
+    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined });
+  }
+  return out;
+}
+export function polarArray(ents, center, count, fillRad = G.TAU) {
+  const full = Math.abs(Math.abs(fillRad) - G.TAU) < 1e-9;
+  const step = full ? fillRad / count : fillRad / (count - 1);
+  const out = [];
+  for (let k = 1; k < count; k++) {
+    const m = G.mRotate(step * k, center);
+    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined });
+  }
+  return out;
+}
+/** Regular polygon: `inscribed` = vertices on the circle; otherwise edges touch it. `start` = angle of the first vertex / edge middle. */
+export function polygonPoints(center, sides, radius, inscribed = true, start = Math.PI / 2) {
+  const R = inscribed ? radius : radius / Math.cos(Math.PI / sides);
+  const a0 = inscribed ? start : start - Math.PI / sides;
+  return Array.from({ length: sides }, (_, i) => G.arcPoint(center, R, a0 + (i * G.TAU) / sides));
+}
