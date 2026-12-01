@@ -1,0 +1,613 @@
+// Mood Design Studio — DXF (read by io/dxf/read.js) → Studio drawing, with an honest import report.
+// Unlike the DWG import (written before the Studio had blocks, ellipses, splines and pattern hatches) this keeps
+// AutoCAD objects as the same Studio objects: blocks stay blocks (with attributes), ellipses, splines, multiline text,
+// leaders, pattern hatches and dimensions stay editable. Anything approximated or left out is counted with its reason.
+import * as G from "../core/geom.js";
+import * as E from "../core/entities.js";
+import * as C from "../core/curves.js";
+import * as H from "../core/hatch.js";
+import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../core/document.js";
+import { aciHex, cleanText, mtextPlain } from "./dwgImport.js";
+
+export const DXF_VERSIONS = { AC1009: "R12", AC1012: "R13", AC1014: "R14", AC1015: "2000", AC1018: "2004", AC1021: "2007", AC1024: "2010", AC1027: "2013", AC1032: "2018" };
+/** $INSUNITS → mm per drawing unit. */
+export const INSUNITS_MM = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 0.0000254, 9: 0.0254, 10: 914.4, 14: 100 };
+const INSUNITS_NAME = { 0: "not set", 1: "inches", 2: "feet", 4: "millimetres", 5: "centimetres", 6: "metres", 8: "microinches", 9: "mils", 10: "yards", 14: "decimetres" };
+const D2R = Math.PI / 180;
+const LW = [...E.LINEWEIGHTS];
+
+/** Units: from $INSUNITS when set, otherwise from the dimension texts (inch marks → inches). The person confirms. */
+export function guessDxfUnits(dxf) {
+  const code = dxf.header.$INSUNITS;
+  if (INSUNITS_MM[code]) return { code, mmPerUnit: INSUNITS_MM[code], reason: "set in the drawing" };
+  let inch = 0, plain = 0, seen = 0;
+  const look = (s) => {
+    const t = String(s || "");
+    if (/\d\s*"|\d'\s*-?\s*\d|\d\s*'/.test(t)) inch++;
+    else if (/^\s*\d+(\.\d+)?\s*$/.test(t)) plain++;
+  };
+  const scan = (list) => {
+    for (const e of list) {
+      if (e.type !== "DIMENSION" || !e.data) continue;
+      if (e.data.text && e.data.text !== "<>") look(mtextPlain(e.data.text));
+      const b = dxf.blocks.get(e.data.block.toUpperCase());
+      for (const be of b?.entities || []) if (be.type === "MTEXT" || be.type === "TEXT") look(mtextPlain(be.data?.text));
+      if (++seen >= 400) return;
+    }
+  };
+  scan(dxf.entities);
+  if (inch > plain && inch >= 3) return { code: 1, mmPerUnit: 25.4, reason: `dimensions are written in inches (${inch} of ${inch + plain} checked)` };
+  return { code: 4, mmPerUnit: 1, reason: seen ? "dimensions are plain numbers" : "no dimensions to check" };
+}
+
+// ------------------------------------------------------------------ properties
+function lineweightMm(hundredths) {
+  if (!(hundredths >= 0)) return null;
+  const mm = hundredths / 100;
+  let best = LW[0];
+  for (const w of LW) if (Math.abs(w - mm) < Math.abs(best - mm)) best = w;
+  return best;
+}
+export function studioLinetype(name) {
+  const n = String(name || "").toUpperCase();
+  if (!n || n === "CONTINUOUS" || n === "BYLAYER" || n === "BYBLOCK") return null;
+  if (n.includes("HIDDEN")) return "hidden";
+  if (n.includes("CENTER") || n.includes("DASHDOT") || n.includes("PHANTOM")) return "center";
+  if (n.includes("DOT")) return "dot";
+  if (n.includes("DASH")) return "dashed";
+  return "dashed";
+}
+const hex6 = (rgb) => "#" + (rgb & 0xffffff).toString(16).padStart(6, "0");
+const decodeU = (s) => String(s || "").replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
+// ------------------------------------------------------------------ geometry helpers
+const MIRROR_X = [-1, 0, 0, 1, 0, 0];
+/** OCS → WCS in plan: identity, or a mirror for objects drawn upside down (extrusion 0,0,-1); null when tilted (3D). */
+function ocsMatrix(n) {
+  if (!n) return G.M_IDENTITY || [1, 0, 0, 1, 0, 0];
+  const len = Math.hypot(n.x, n.y, n.z) || 1;
+  if (Math.abs(n.x / len) < 1e-6 && Math.abs(n.y / len) < 1e-6) return n.z > 0 ? [1, 0, 0, 1, 0, 0] : MIRROR_X;
+  return null;
+}
+function isSimilar(m) {
+  const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+  return Math.abs(sx - sy) <= 1e-9 * Math.max(sx, sy, 1) && Math.abs(m[0] * m[2] + m[1] * m[3]) <= 1e-9 * Math.max(sx * sy, 1);
+}
+const lin = (m, v) => ({ x: m[0] * v.x + m[2] * v.y, y: m[1] * v.x + m[3] * v.y });           // linear part only
+/**
+ * Ellipse (or circle / arc) c + u·cos t + v·sin t, t in [t0, t1], after an affine map: the Studio ellipse
+ * { c, ax, ratio, t0, t1 } (principal axes found from the conjugate diameters).
+ */
+export function affineEllipse(m, c, u, v, t0, t1) {
+  const U = lin(m, u), V = lin(m, v);
+  // rotate the parameter so the two conjugate diameters become perpendicular: tan 2s = 2 U·V / (U·U − V·V)
+  const s = 0.5 * Math.atan2(2 * G.dot(U, V), G.dot(U, U) - G.dot(V, V));
+  let A = G.add(G.mul(U, Math.cos(s)), G.mul(V, Math.sin(s)));
+  let B = G.add(G.mul(U, -Math.sin(s)), G.mul(V, Math.cos(s)));
+  let shift = s;                                                       // new t = old t − shift
+  if (G.len(B) > G.len(A)) { const tmp = A; A = B; B = G.mul(tmp, -1); shift += Math.PI / 2; }
+  const ratio = G.len(A) > 0 ? G.len(B) / G.len(A) : 1;
+  // the Studio ellipse runs counter-clockwise: minor axis = A turned +90°
+  const ccw = G.cross(A, B) >= 0;
+  let a0 = t0 - shift, a1 = t1 - shift;
+  if (!ccw) { [a0, a1] = [-a1, -a0]; }
+  const full = Math.abs(t1 - t0) >= G.TAU - 1e-9;
+  return { c: G.mApply(m, c), ax: A, ratio: Math.min(1, ratio), t0: full ? 0 : G.normAngle(a0), t1: full ? G.TAU : G.normAngle(a1) };
+}
+/** Points along an arc for hatch boundaries (about every 5°, at least 4). */
+function arcPts(c, r, a0, a1, ccw) {
+  const sweep = ccw ? G.ccwSweep(a0, a1) || G.TAU : -(G.ccwSweep(a1, a0) || G.TAU);
+  const n = Math.max(4, Math.min(256, Math.ceil(Math.abs(sweep) / (5 * D2R))));
+  const out = [];
+  for (let i = 0; i <= n; i++) out.push(G.arcPoint(c, r, a0 + (sweep * i) / n));
+  return out;
+}
+function bulgePts(verts, closed) {
+  const out = [];
+  const n = verts.length, segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = verts[i], b = verts[(i + 1) % n], bu = a.b || 0;
+    if (!out.length) out.push({ x: a.x, y: a.y });
+    if (Math.abs(bu) > 1e-9 && G.dist(a, b) > 1e-12) {
+      const arc = G.bulgeArc(a, b, bu);
+      const pts = bu > 0 ? arcPts(arc.c, arc.r, arc.a0, arc.a1, true) : arcPts(arc.c, arc.r, arc.a1, arc.a0, true).reverse();
+      out.push(...pts.slice(1));
+    } else out.push({ x: b.x, y: b.y });
+  }
+  if (closed && out.length > 1 && G.samePoint(out[0], out[out.length - 1], 1e-9)) out.pop();
+  return out;
+}
+/** Rational / high-degree NURBS sampled to points (homogeneous de Boor). */
+function nurbsPoints(deg, knots, ctrl, weights, n = 200) {
+  const w = (i) => (weights.length === ctrl.length ? weights[i] : 1);
+  const a = knots[deg], b = knots[knots.length - deg - 1];
+  const out = [];
+  for (let k = 0; k <= n; k++) {
+    const t = Math.min(a + ((b - a) * k) / n, b - 1e-12 * Math.max(1, Math.abs(b)));
+    let s = deg; while (s < knots.length - deg - 2 && t >= knots[s + 1]) s++;
+    const d = [];
+    for (let j = 0; j <= deg; j++) { const i = s - deg + j, P = ctrl[Math.max(0, Math.min(ctrl.length - 1, i))], wi = w(Math.max(0, Math.min(ctrl.length - 1, i))); d.push({ x: P.x * wi, y: P.y * wi, w: wi }); }
+    for (let r = 1; r <= deg; r++) {
+      for (let j = deg; j >= r; j--) {
+        const i = s - deg + j, den = knots[i + deg - r + 1] - knots[i];
+        const al = den ? (t - knots[i]) / den : 0;
+        d[j] = { x: (1 - al) * d[j - 1].x + al * d[j].x, y: (1 - al) * d[j - 1].y + al * d[j].y, w: (1 - al) * d[j - 1].w + al * d[j].w };
+      }
+    }
+    const q = d[deg];
+    if (q.w) out.push({ x: q.x / q.w, y: q.y / q.w });
+  }
+  return out;
+}
+
+const H_ALIGN = ["left", "center", "right", "left", "center", "left"];
+const V_ALIGN = ["baseline", "bottom", "middle", "top"];
+const ATTACH = { 1: ["top", "left"], 2: ["top", "center"], 3: ["top", "right"], 4: ["middle", "left"], 5: ["middle", "center"], 6: ["middle", "right"], 7: ["bottom", "left"], 8: ["bottom", "center"], 9: ["bottom", "right"] };
+const UNSUPPORTED = {
+  POINT: "points", XLINE: "construction lines (XLINE)", RAY: "rays", IMAGE: "raster images", WIPEOUT: "wipeouts", VIEWPORT: "layout viewports",
+  MLINE: "multilines", REGION: "regions", "3DSOLID": "3D solids", BODY: "3D bodies", SURFACE: "surfaces", MESH: "meshes", MULTILEADER: "multileaders",
+  MLEADER: "multileaders", TOLERANCE: "geometric tolerances", OLE2FRAME: "embedded OLE objects", OLEFRAME: "embedded OLE objects", ARC_DIMENSION: "arc-length dimensions",
+  LIGHT: "lights", SECTIONOBJECT: "section planes", UNDERLAY: "PDF / DWF underlays", PDFUNDERLAY: "PDF underlays", DWFUNDERLAY: "DWF underlays", DGNUNDERLAY: "DGN underlays",
+  SHAPE: "shapes", HELIX: "helixes",
+};
+
+/**
+ * @param dxf result of readDxf()
+ * @param opts { unitsMm?: mm per drawing unit (default from the file, else 1), maxEntities? }
+ * @returns { doc, report }
+ */
+export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES } = {}) {
+  const k = unitsMm ?? (INSUNITS_MM[dxf.header.$INSUNITS] || 1);
+  const ROOT = G.mScale(k);
+  const doc = createDocument({ withTemplate: false });
+  doc.layers = []; doc.entities = {}; doc.order = []; doc.blocks = {};
+  const DISPLAY = { 1: "mm", 10: "cm", 1000: "m", 25.4: "in", 304.8: "ft" };
+  if (DISPLAY[k]) doc.settings.units = { ...doc.settings.units, format: DISPLAY[k] };
+  const report = {
+    format: "DXF", version: DXF_VERSIONS[dxf.version] ? `AutoCAD ${DXF_VERSIONS[dxf.version]} DXF (${dxf.version})` : `DXF ${dxf.version}`,
+    units: INSUNITS_NAME[dxf.header.$INSUNITS] ?? `code ${dxf.header.$INSUNITS}`, unitsMm: k,
+    imported: {}, approximated: {}, skipped: {}, failedObjects: [], notes: [], truncated: false,
+    totalObjects: dxf.total, layers: 0, blocksUsed: 0,
+  };
+  const bump = (bucket, key, n = 1) => { report[bucket][key] = (report[bucket][key] || 0) + n; };
+
+  // ---------------------------------------------------------------- layers
+  const layerIds = new Map();
+  const layerColor = new Map();
+  const addLayer = (name, L) => {
+    const key = name.toUpperCase();
+    if (layerIds.has(key)) return layerIds.get(key);
+    const id = `L${doc.layers.length + 1}`;
+    const ly = newLayer(id, name.slice(0, 120), L ? (L.trueColor !== null ? hex6(L.trueColor) : aciHex(L.color)) : "#000000");
+    if (L) {
+      ly.visible = !L.off && !L.frozen;
+      ly.locked = !!L.locked;
+      ly.plot = L.plot !== false;
+      ly.linetype = studioLinetype(L.linetype) || "continuous";
+      const lw = lineweightMm(L.lineweight);
+      if (lw !== null) ly.lineweight = lw;
+      if (L.frozen) bump("approximated", "frozen layers (imported as switched off)");
+    }
+    doc.layers.push(ly);
+    layerIds.set(key, id);
+    layerColor.set(id, ly.color);
+    return id;
+  };
+  addLayer("0", dxf.layers.get("0") || null);
+  for (const [name, L] of [...dxf.layers.entries()].sort((a, b) => a[0].localeCompare(b[0]))) addLayer(name, L);
+  const zeroId = layerIds.get("0");
+
+  function props(e) {
+    const layer = addLayer(e.layer || "0", dxf.layers.get(e.layer) || null);
+    let color = null;
+    if (e.trueColor !== null) color = hex6(e.trueColor);
+    else if (e.color >= 1 && e.color <= 255) color = aciHex(e.color);
+    else if (e.color === 0) bump("approximated", "ByBlock colours (shown in the layer colour)");
+    const linetype = e.linetype ? studioLinetype(e.linetype) ?? (/^continuous$/i.test(e.linetype) ? "continuous" : null) : null;
+    const lineweight = lineweightMm(e.lineweight);
+    return { layer, color, linetype, lineweight };
+  }
+
+  // ---------------------------------------------------------------- dimension style sizes (drawing units)
+  const HDR = dxf.header;
+  const dimStyle = (name) => {
+    const s = dxf.dimstyles.get(String(name || "STANDARD").toUpperCase()) || dxf.dimstyles.get("STANDARD") || {};
+    const scale = (s.dimscale ?? HDR.$DIMSCALE ?? 1) || 1;
+    const txt = (s.dimtxt ?? HDR.$DIMTXT ?? (HDR.$MEASUREMENT === 0 ? 0.18 : 2.5)) * scale;
+    const asz = (s.dimasz ?? HDR.$DIMASZ ?? (HDR.$MEASUREMENT === 0 ? 0.18 : 2.5)) * scale;
+    const tick = (s.dimtsz ?? HDR.$DIMTSZ ?? 0) > 0;
+    return { h: txt > 0 ? txt : 2.5, as: asz > 0 ? asz : undefined, arrow: tick ? "tick" : "arrow" };
+  };
+
+  // ---------------------------------------------------------------- output sinks
+  let seq = 0;
+  function sinkDoc(kind) {
+    return (ent) => {
+      if (doc.order.length >= maxEntities) { report.truncated = true; return false; }
+      seq += 1;
+      ent.id = `e${seq.toString(36)}`;
+      if (!E.isValid(ent)) { bump("skipped", "invalid or zero-size geometry"); return false; }
+      doc.entities[ent.id] = ent; doc.order.push(ent.id);
+      bump("imported", kind(ent));
+      return true;
+    };
+  }
+  const KIND = { line: "lines", polyline: "polylines", circle: "circles", arc: "arcs", text: "texts", dim: "dimensions", ellipse: "ellipses", spline: "splines",
+    hatch: "hatches", leader: "leaders", insert: "block references", attdef: "attribute definitions" };
+  const docSink = sinkDoc((e) => (e.type === "polyline" && e.fill ? "filled areas" : KIND[e.type] || e.type));
+
+  // ---------------------------------------------------------------- blocks (kept as blocks)
+  const blockIds = new Map();               // NAME → block id ("" while being built: cycle guard)
+  let blockSeq = 0;
+  function blockId(name) {
+    const key = String(name || "").toUpperCase();
+    if (blockIds.has(key)) return blockIds.get(key) || null;
+    const b = dxf.blocks.get(key);
+    if (!b) return null;
+    if (b.flags & 4) return null;                                        // external reference
+    blockIds.set(key, "");
+    const ents = [];
+    let n = 0;
+    const sink = (ent) => {
+      if (ents.length >= MAX_BLOCK_OBJECTS) { bump("skipped", "objects beyond the per-block limit"); return false; }
+      ent.id = `k${++n}`;
+      if (!E.isValid(ent)) { bump("skipped", "invalid or zero-size geometry (in blocks)"); return false; }
+      ents.push(ent);
+      return true;
+    };
+    for (const e of b.entities) convert(e, ROOT, sink, 1, new Set([key]));
+    const id = `B${(++blockSeq).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+    const def = { id, name: b.name.slice(0, 255), base: G.mApply(ROOT, b.base), rev: 1, ents };
+    doc.blocks[id] = def;
+    E.registerBlock(def);
+    blockIds.set(key, id);
+    return id;
+  }
+
+  // ---------------------------------------------------------------- one entity
+  function textOf(d, p, M, isAttr = false) {
+    let at = d.ins, hA = "left", vA = "baseline";
+    if ((d.hj || d.vj) && d.align && d.hj !== 3 && d.hj !== 5) {
+      at = d.align;
+      hA = H_ALIGN[d.hj] || "left";
+      vA = d.hj === 4 ? "middle" : V_ALIGN[d.vj] || "baseline";
+    }
+    if (d.hj === 3 || d.hj === 5) bump("approximated", `${isAttr ? "attributes" : "texts"} aligned / fitted between two points (shown at the start point)`);
+    if (d.gen & 6) bump("approximated", "mirrored / upside-down texts (kept readable)");
+    const value = cleanText(decodeU(d.text));
+    if (!value.trim()) return null;
+    const t = { type: "text", ...p, p: at, h: d.h > 0 ? d.h : 1, rot: (d.rot || 0) * D2R, value: value.slice(0, 20000), hAlign: hA, vAlign: vA };
+    if (d.wf && Math.abs(d.wf - 1) > 1e-6) t.wf = d.wf;
+    return E.transform(t, M);
+  }
+
+  function convert(e, M, sink, depth, stack) {
+    if (e.type === "_BAD") { bump("skipped", "damaged objects"); report.failedObjects.length < 20 && report.failedObjects.push({ type: e.error, count: 1, reasons: [] }); return; }
+    if (e.paper && depth === 0) { bump("skipped", "paper-space / layout objects (model space only for now)"); return; }
+    if (e.invisible) { bump("skipped", "invisible objects"); return; }
+    const d = e.data;
+    if (!d) { bump("skipped", `${UNSUPPORTED[e.type] || `${e.type} objects`} (not supported yet)`); return; }
+    const p = props(e);
+    const ocs = ocsMatrix(e.extrusion);
+    const sim = isSimilar(M);
+    const put = (ent) => sink(ent);
+    switch (e.type) {
+      case "LINE": {
+        if (G.dist(d.a, d.b) < 1e-12) { bump("skipped", "zero-length lines"); return; }
+        put(E.transform({ type: "line", ...p, a: d.a, b: d.b }, M)); return;
+      }
+      case "CIRCLE": case "ARC": {
+        if (!ocs) { bump("skipped", "3D-oriented circles / arcs"); return; }
+        const MM = G.mMultiply(M, ocs);
+        const full = e.type === "CIRCLE";
+        const a0 = full ? 0 : d.a0 * D2R, a1 = full ? G.TAU : d.a1 * D2R;
+        if (isSimilar(MM)) {
+          put(E.transform(full ? { type: "circle", ...p, c: d.c, r: d.r } : { type: "arc", ...p, c: d.c, r: d.r, a0: G.normAngle(a0), a1: G.normAngle(a1) }, MM));
+          return;
+        }
+        let t1 = a1; if (!full && t1 <= a0) t1 += G.TAU;
+        put({ type: "ellipse", ...p, ...affineEllipse(MM, d.c, { x: d.r, y: 0 }, { x: 0, y: d.r }, a0, t1) });
+        bump("approximated", "circles / arcs in unevenly scaled blocks (became ellipses — exact)");
+        return;
+      }
+      case "ELLIPSE": {
+        const ex = e.extrusion;
+        if (ex && (Math.abs(ex.x) > 1e-6 || Math.abs(ex.y) > 1e-6)) { bump("skipped", "3D-oriented ellipses"); return; }
+        const flip = !!ex && ex.z < 0;
+        const ratio = Math.min(1, Math.max(1e-9, d.ratio));
+        const u = d.major, v = G.mul({ x: -u.y, y: u.x }, ratio * (flip ? -1 : 1));      // minor = N × major · ratio
+        let t0 = d.t0, t1 = d.t1;
+        if (t1 <= t0) t1 += G.TAU;
+        put({ type: "ellipse", ...p, ...affineEllipse(M, d.c, u, v, t0, t1) });
+        return;
+      }
+      case "SPLINE": {
+        const deg = d.degree;
+        const rational = d.weights.length === d.ctrl.length && d.weights.some((w) => Math.abs(w - d.weights[0]) > 1e-12);
+        const ok = deg >= 1 && deg <= 3 && !rational && d.ctrl.length >= deg + 1 && d.knots.length === d.ctrl.length + deg + 1;
+        if (ok) {
+          const s = { type: "spline", ...p, deg, ctrl: d.ctrl.map((q) => G.mApply(M, q)), knots: [...d.knots] };
+          if (d.fit.length >= 2 && d.fit.length <= 400) s.fit = d.fit.map((q) => G.mApply(M, q));
+          if (C.validSpline(s)) { put(s); return; }
+        }
+        if (d.ctrl.length >= 2 && d.knots.length === d.ctrl.length + deg + 1) {
+          bump("approximated", rational ? "rational splines (fine polylines)" : "splines of degree above 3 (fine polylines)");
+          put({ type: "polyline", ...p, pts: nurbsPoints(deg, d.knots, d.ctrl, d.weights).map((q) => G.mApply(M, q)), closed: false });
+          return;
+        }
+        if (d.fit.length >= 2) {
+          const s = C.splineThrough(d.fit.map((q) => G.mApply(M, q)));
+          if (s) { put({ type: "spline", ...p, ...s }); bump("approximated", "splines given only by fit points (refitted)"); return; }
+        }
+        bump("skipped", "empty or damaged splines"); return;
+      }
+      case "LWPOLYLINE": case "POLYLINE": {
+        if (!ocs && e.type === "LWPOLYLINE") { bump("skipped", "3D-oriented polylines"); return; }
+        let verts, closed;
+        if (e.type === "LWPOLYLINE") {
+          verts = d.verts; closed = d.closed;
+          if (d.constWidth > 0 || verts.some((v) => v.w0 > 0 || v.w1 > 0)) bump("approximated", "wide polylines (shown as thin lines)");
+        } else {
+          if (d.flags & (16 | 64)) { bump("skipped", "3D polygon meshes / polyface meshes"); return; }
+          verts = d.verts.filter((v) => !(v.flags & 16)).map((v) => ({ x: v.p.x, y: v.p.y, b: v.b }));
+          closed = (d.flags & 1) === 1;
+          if (d.flags & 8) bump("approximated", "3D polylines (flattened to plan)");
+          if (!ocs) { bump("skipped", "3D-oriented polylines"); return; }
+        }
+        const pts = verts.map((v) => ({ x: v.x, y: v.y }));
+        if (pts.length < 2) { bump("skipped", "polylines with fewer than 2 points"); return; }
+        const MM = G.mMultiply(M, ocs);
+        const bulged = verts.some((v) => Math.abs(v.b || 0) > 1e-9);
+        if (!bulged) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2 }, MM)); return; }
+        if (isSimilar(MM)) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, b: verts.map((v) => v.b || 0) }, MM)); return; }
+        bump("approximated", "polylines with arcs in unevenly scaled blocks (fine polylines)");
+        put({ type: "polyline", ...p, pts: bulgePts(verts, closed).map((q) => G.mApply(MM, q)), closed: closed && pts.length > 2 });
+        return;
+      }
+      case "TEXT": {
+        if (!ocs) { bump("skipped", "3D-oriented texts"); return; }
+        const t = textOf(d, p, G.mMultiply(M, ocs));
+        if (t) put(t); else bump("skipped", "empty texts");
+        if (!sim) bump("approximated", "texts in unevenly scaled blocks");
+        return;
+      }
+      case "MTEXT": {
+        if (e.handle && usedNotes.has(e.handle)) return;                     // shown as its leader's text
+        const [vA, hA] = ATTACH[d.attach] || ["top", "left"];
+        const rot = d.xdir && (d.xdir.x || d.xdir.y) ? Math.atan2(d.xdir.y, d.xdir.x) : d.rotRad || 0;
+        const value = mtextPlain(decodeU(d.text));
+        if (!value.trim()) { bump("skipped", "empty texts"); return; }
+        if (/\\[fFhHcC]/.test(d.text)) bump("approximated", "multiline text formatting (fonts / sizes / colours inside the text are shown plain)");
+        const t = { type: "text", ...p, p: d.ins, h: d.h > 0 ? d.h : 1, rot, value: value.slice(0, 20000), hAlign: hA, vAlign: vA };
+        if (d.width > 0) t.width = d.width;
+        put(E.transform(t, M));
+        return;
+      }
+      case "ATTDEF": {
+        if (d.flags & 1) { bump("skipped", "hidden attribute definitions"); return; }
+        const t = textOf({ ...d, text: d.text || d.tag || "?" }, p, G.mMultiply(M, ocs || [1, 0, 0, 1, 0, 0]), true);
+        if (!t) return;
+        const tag = String(d.tag || "TAG").replace(/\s+/g, "_").slice(0, 100);
+        const { value: _v, ...rest } = t;
+        put({ ...rest, type: "attdef", tag, prompt: String(d.prompt || "").slice(0, 200), value: cleanText(decodeU(d.text)).slice(0, 1000) });
+        return;
+      }
+      case "INSERT": {
+        if (depth > 16 || stack.has(d.block.toUpperCase())) { bump("skipped", "blocks nested too deeply or inside themselves"); return; }
+        const b = dxf.blocks.get(d.block.toUpperCase());
+        if (!b) { bump("skipped", "references to missing blocks"); return; }
+        if (b.flags & 4) { bump("skipped", `external references (xref "${b.name}")`); return; }
+        if (!ocs) { bump("skipped", "3D-oriented block references"); return; }
+        const MM = G.mMultiply(M, ocs);
+        const even = Math.abs(Math.abs(d.sx) - Math.abs(d.sy)) <= 1e-9 * Math.max(Math.abs(d.sx), 1) && Math.abs(d.sx) > 1e-12;
+        const grid = [];
+        for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) grid.push(G.add(d.ins, G.mApply(G.mRotate(d.rot * D2R), { x: c * d.colSp, y: r * d.rowSp })));
+        if (grid.length > 1) bump("approximated", "MINSERT arrays (became separate block copies)", grid.length);
+        for (const ins of grid) {
+          if (even && isSimilar(MM)) {
+            const id = blockId(d.block);
+            if (!id) { bump("skipped", "blocks that could not be read"); continue; }
+            // DXF scale (sx, sy) with one negative = a mirror: Studio flips about the block's X axis (sy < 0)
+            let rot = d.rot * D2R, flip = false;
+            if (d.sx < 0 && d.sy > 0) { flip = true; rot += Math.PI; }
+            else if (d.sx > 0 && d.sy < 0) flip = true;
+            else if (d.sx < 0 && d.sy < 0) rot += Math.PI;
+            const raw = { type: "insert", ...p, block: id, p: ins, s: Math.abs(d.sx), rot: G.normAngle(rot), flip };
+            const placed = E.transform(raw, MM);
+            placed.s /= k;                                                // the definition is already in mm
+            if (!placed.flip) delete placed.flip;
+            const attrs = {};
+            const attdefs = E.getBlock(id).ents.filter((x) => x.type === "attdef");
+            for (const a of d.attribs) {
+              if (a.data.flags & 1) { bump("skipped", "hidden attributes"); continue; }
+              const tag = String(a.data.tag || "").replace(/\s+/g, "_").toUpperCase();
+              const def = attdefs.find((x) => x.tag.toUpperCase() === tag);
+              if (def) attrs[def.tag] = cleanText(decodeU(a.data.text)).slice(0, 1000);
+              else { const t = textOf(a.data, props(a), G.mMultiply(M, ocsMatrix(a.extrusion) || [1, 0, 0, 1, 0, 0]), true); if (t) put(t); bump("approximated", "attributes without a definition in their block (imported as text)"); }
+            }
+            if (Object.keys(attrs).length) placed.attrs = attrs;
+            put(placed);
+          } else {
+            // uneven X/Y scale: the Studio's blocks scale evenly, so this copy is exploded (exact geometry)
+            bump("approximated", "block copies with uneven X / Y scale (exploded into their objects)");
+            const L = G.mMultiply(G.mTranslate(ins.x, ins.y), G.mMultiply(G.mRotate(d.rot * D2R), G.mMultiply([d.sx, 0, 0, d.sy, 0, 0], G.mTranslate(-b.base.x, -b.base.y))));
+            const BM = G.mMultiply(MM, L);
+            const st = new Set([...stack, d.block.toUpperCase()]);
+            for (const be of b.entities) if (be.type !== "ATTDEF") convert(be, BM, sink, depth + 1, st);
+            for (const a of d.attribs) { if (a.data.flags & 1) continue; const t = textOf(a.data, props(a), MM, true); if (t) put(t); }
+          }
+        }
+        return;
+      }
+      case "DIMENSION": {
+        const st = dimStyle(d.style);
+        const native = dimEntity(d, p, st);
+        if (native) {
+          const fixed = native._fixedText;
+          delete native._fixedText;
+          const ent = E.transform(native, M);
+          if (E.isValid({ id: "x", ...ent })) { put(ent); if (fixed) bump("approximated", "dimension texts with added words (kept as written; they no longer update)"); return; }
+        }
+        // ordinate dimensions and anything else: the drawn lines, arrows and text from the dimension's block
+        const b = dxf.blocks.get(String(d.block).toUpperCase());
+        if (!b) { bump("skipped", "dimensions without their drawn geometry"); return; }
+        bump("approximated", "ordinate / unusual dimensions (as lines and text)");
+        for (const be of b.entities) convert(be, M, sink, depth + 1, new Set([...stack, String(d.block).toUpperCase()]));
+        return;
+      }
+      case "LEADER": {
+        if (d.pts.length < 2) { bump("skipped", "leaders with fewer than 2 points"); return; }
+        const st = dimStyle(d.style);
+        const pts = d.pts.slice(0, 100);
+        // the leader's note is a separate MTEXT that the leader points to (group 340): it becomes the leader's text
+        const note = d.annotation ? annotations.get(d.annotation) : null;
+        const l = { type: "leader", ...p, pts, text: note ? mtextPlain(decodeU(note.data.text)).slice(0, 2000) : "", h: note?.data.h > 0 ? note.data.h : st.h };
+        put(E.transform(l, M));
+        return;
+      }
+      case "HATCH": {
+        if (!ocs) { bump("skipped", "3D-oriented hatches"); return; }
+        const MM = G.mMultiply(M, ocs);
+        const loops = [];
+        const paths = [...d.paths].sort((a, b) => Number(b.external || b.outermost) - Number(a.external || a.outermost));
+        let curved = false;
+        for (const path of paths) {
+          let pts = [];
+          if (path.poly) { if (path.poly.some((v) => Math.abs(v.b) > 1e-9)) curved = true; pts = bulgePts(path.poly, true); }
+          else {
+            for (const ed of path.edges) {
+              let seg = [];
+              if (ed.t === "line") seg = [ed.a, ed.b];
+              else if (ed.t === "arc") { curved = true; seg = ed.ccw ? arcPts(ed.c, ed.r, ed.a0 * D2R, ed.a1 * D2R, true) : arcPts(ed.c, ed.r, -ed.a0 * D2R, -ed.a1 * D2R, false); }
+              else if (ed.t === "ellipse") {
+                curved = true;
+                const v = G.mul({ x: -ed.major.y, y: ed.major.x }, ed.ratio);
+                let s0 = ed.a0 * D2R, s1 = ed.a1 * D2R;
+                if (!ed.ccw) { s0 = -s0; s1 = -s1; }
+                const lo = Math.min(s0, s1); let hi = Math.max(s0, s1); if (hi - lo < 1e-9) hi = lo + G.TAU;
+                const n = Math.max(8, Math.ceil((hi - lo) / (5 * D2R)));
+                for (let q = 0; q <= n; q++) { const t = lo + ((hi - lo) * q) / n; seg.push(G.add(ed.c, G.add(G.mul(ed.major, Math.cos(t)), G.mul(v, Math.sin(t))))); }
+                if (!ed.ccw) seg.reverse();
+              } else if (ed.t === "spline") {
+                curved = true;
+                seg = ed.ctrl.length >= 2 && ed.knots.length === ed.ctrl.length + ed.degree + 1 ? nurbsPoints(ed.degree, ed.knots, ed.ctrl, ed.weights, 64) : ed.fit;
+              }
+              if (pts.length && seg.length && G.samePoint(pts[pts.length - 1], seg[0], 1e-6)) seg = seg.slice(1);
+              pts.push(...seg);
+            }
+            if (pts.length > 1 && G.samePoint(pts[0], pts[pts.length - 1], 1e-6)) pts.pop();
+          }
+          if (pts.length >= 3) loops.push(pts.map((q) => G.mApply(MM, q)));
+        }
+        if (!loops.length) { bump("skipped", "hatches without a readable boundary"); return; }
+        if (curved) bump("approximated", "curved hatch boundaries (follow the curve in short straight steps)");
+        let pattern = String(d.pattern || "").toUpperCase();
+        if (d.solid || d.gradient) pattern = "SOLID";
+        if (d.gradient) bump("approximated", "gradient hatches (shown as solid colour)");
+        if (!Object.prototype.hasOwnProperty.call(H.PATTERNS, pattern)) { bump("approximated", `hatch pattern ${pattern || "(none)"} (shown as ANSI31)`); pattern = "ANSI31"; }
+        // the outer boundary must come first and enclose an area
+        loops.sort((a, b) => G.polygonArea(b) - G.polygonArea(a));
+        const h = { type: "hatch", ...p, loops, pattern, scale: hatchScale(d, pattern, MM), angle: G.normAngle((d.angle || 0) * D2R) };
+        if (!E.isValid({ id: "x", ...h }) && pattern === "SOLID") {
+          // a sliver too thin to be a hatch: kept as filled outlines instead of being dropped
+          bump("approximated", "very thin solid hatches (kept as filled outlines)");
+          for (const L of loops) put({ type: "polyline", ...p, pts: L, closed: true, fill: true });
+          return;
+        }
+        put(h);
+        return;
+      }
+      case "SOLID": case "TRACE": {
+        if (!ocs) { bump("skipped", "3D-oriented solids"); return; }
+        const [a, b, c, dd] = d.corners;
+        const pts = [a, b, dd, c].filter((q, i, arr) => i === 0 || !G.samePoint(q, arr[i - 1], 1e-9));
+        if (pts.length < 3) { bump("skipped", "degenerate filled areas"); return; }
+        put({ type: "polyline", ...p, pts: pts.map((q) => G.mApply(G.mMultiply(M, ocs), q)), closed: true, fill: true });
+        return;
+      }
+      case "3DFACE": {
+        bump("approximated", "3D faces (outline in plan)");
+        const pts = d.corners.filter((q, i, arr) => i === 0 || !G.samePoint(q, arr[i - 1], 1e-9));
+        if (pts.length >= 3) put({ type: "polyline", ...p, pts: pts.map((q) => G.mApply(M, q)), closed: true });
+        return;
+      }
+      case "ACAD_TABLE": {
+        const b = dxf.blocks.get(String(d.block).toUpperCase());
+        if (!b) { bump("skipped", "tables without their drawn geometry"); return; }
+        bump("approximated", "tables (as lines and text)");
+        for (const be of b.entities) convert(be, M, sink, depth + 1, stack);
+        return;
+      }
+      case "POINT": bump("skipped", "points (no point objects in the Studio yet)"); return;
+      default:
+        bump("skipped", `${UNSUPPORTED[e.type] || `${e.type} objects`} (not supported yet)`);
+    }
+  }
+
+  /**
+   * Studio pattern scale (pattern numbers × scale = mm). Exact from the pattern lines written in the file (the spacing of
+   * the first line family); otherwise from AutoCAD's own pattern files: acad.pat (inch numbers) when $MEASUREMENT = 0,
+   * acadiso.pat (mm numbers, the same as the Studio's) when 1.
+   */
+  function hatchScale(d, pattern, MM) {
+    const def = H.PATTERNS[pattern]?.lines?.[0];
+    const L = d.patternLines?.[0];
+    const sc = G.mUniformScale(MM);
+    if (def && L && L.length >= 5 && Math.abs(def[4]) > 1e-12) {
+      const a = L[0] * D2R, spacing = Math.abs(Math.cos(a) * L[4] - Math.sin(a) * L[3]);
+      if (spacing > 1e-12) return (spacing * sc) / Math.abs(def[4]);
+    }
+    const imperial = (HDR.$MEASUREMENT ?? (INSUNITS_MM[HDR.$INSUNITS] === 25.4 || INSUNITS_MM[HDR.$INSUNITS] === 304.8 ? 0 : 1)) === 0;
+    const base = imperial ? 0.125 : 3.175;
+    return ((d.scale || 1) * base * sc) / 3.175;
+  }
+
+  /** DXF DIMENSION → Studio dimension (drawing units), or null when the Studio has no such kind. */
+  function dimEntity(d, p, st) {
+    let text;
+    const raw = d.text;
+    if (raw && raw !== "<>" && raw !== " ") {
+      const plain = mtextPlain(decodeU(raw));
+      if (plain.includes("<>")) text = plain.replace("<>", d.measure !== null ? String(Number(d.measure.toFixed(4))) : "");
+      else text = plain;
+    }
+    const base = { type: "dim", ...p, h: st.h, ...(st.as ? { as: st.as } : {}), ...(st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(text ? { text: text.slice(0, 200) } : {}) };
+    const fixed = !!text && raw.includes("<>");
+    switch (d.dimType) {
+      case 0: return { ...base, kind: "linear", p1: d.p13, p2: d.p14, at: d.p10, rot: G.normAngle((d.rot || 0) * D2R), _fixedText: fixed };
+      case 1: return { ...base, kind: "aligned", p1: d.p13, p2: d.p14, at: d.p10, _fixedText: fixed };
+      case 4: return { ...base, kind: "radius", p1: d.p10, p2: d.p15, at: d.p11, _fixedText: fixed };
+      case 3: return { ...base, kind: "diameter", p1: d.p15, p2: d.p10, at: d.p11, _fixedText: fixed };
+      case 5: return { ...base, kind: "angular", c: d.p15, p1: d.p13, p2: d.p14, at: d.p10, _fixedText: fixed };
+      case 2: {
+        // two lines: 13–14 and 10–15; the arc goes through 16
+        const X = G.segmentIntersection(d.p13, d.p14, d.p15, d.p10, { infiniteA: true, infiniteB: true });
+        if (X.kind !== "point") return null;
+        const far = (a, b) => (G.dist(X.point, a) >= G.dist(X.point, b) ? a : b);
+        return { ...base, kind: "angular", c: X.point, p1: far(d.p13, d.p14), p2: far(d.p10, d.p15), at: d.p16, _fixedText: fixed };
+      }
+      default: return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- model space
+  const stack = new Set();
+  // leader notes: MTEXT objects a LEADER points to
+  const annotations = new Map(), usedNotes = new Set();
+  for (const e of dxf.entities) if (e.type === "MTEXT" && e.handle) annotations.set(e.handle, e);
+  for (const e of dxf.entities) if (e.type === "LEADER" && e.data?.annotation && annotations.has(e.data.annotation)) usedNotes.add(e.data.annotation);
+  for (const e of dxf.entities) {
+    if (report.truncated) break;
+    convert(e, ROOT, docSink, 0, stack);
+  }
+  report.layers = doc.layers.length;
+  report.blocksUsed = Object.keys(doc.blocks).length;
+  report.entityCount = doc.order.length;
+  doc.layerSeq = doc.layers.length + 1;
+  doc.currentLayer = zeroId;
+  doc.seq = seq;
+  if (report.truncated) report.notes.push(`Stopped at ${maxEntities.toLocaleString()} objects (the Studio's current limit per drawing).`);
+  if (!INSUNITS_MM[dxf.header.$INSUNITS] && unitsMm === null) report.notes.push("The drawing has no units set; it was read as millimetres.");
+  report.notes.push("Blocks are kept as blocks (with their attributes); dimensions are kept as dimensions that update when their points move.");
+  return { doc, report };
+}

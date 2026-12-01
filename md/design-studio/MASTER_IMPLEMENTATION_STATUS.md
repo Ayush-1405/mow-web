@@ -12,7 +12,7 @@ import, Phase 3 batches 1–4 and this batch.
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
-- Verified command coverage is **65 / 274 = 23.7 %**.
+- Verified command coverage is **67 / 274 = 24.5 %**.
 - 3D, architecture, furniture engineering, manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
@@ -27,7 +27,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 3 | Drafting productivity: editing, snaps, tracking, dynamic input, grips, shortcuts, variables | **PARTIAL** | Editing set verified. Missing: dynamic input, SETVAR / system variables, multifunction grips, more snaps (EXT, PAR, APP, NOD, GCE, FROM, M2P). |
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions and text verified. **Not started:** paper space, layouts, viewports, vector PDF, title blocks, batch plot, TABLE, MLEADER styles. |
-| 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format and DWG import verified. **Not started:** DXF in/out, references, PDF/SVG export, audit/recover. |
+| 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). **Not started:** references, PDF/SVG export, audit/recover. |
 | 7 | Architecture | NOT STARTED | |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
@@ -53,6 +53,15 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 - Browser: 8 suites with 134 checks, all passing.
 - Lint: clean. Build: OK.
 
+## Batch "DXF" (2026-12-01)
+
+| Item | Evidence |
+|---|---|
+| DXF reader (`io/dxf/read.js`), converter (`io/dxfImport.js`): blocks, dimensions, hatches, ellipses, splines, MTEXT, leaders kept editable; units suggested; report | `tests/studio_dxf.test.mjs` (9 tests, incl. a hand-written DXF and the 4 real drawings) |
+| DXF writer (`io/dxfExport.js`), AutoCAD 2000, mm / cm / m / in / ft | Round trips (mm, inches exact), file-structure check |
+| File › Import DWG / DXF… (`DXFIN`), File › Export DXF… (`DXFOUT`) | `dev/e2e_dxf.mjs` 11/11; command sweep 68/68 in the browser |
+| Totals | Node: 281 tests, 276 pass, 5 TODO, 0 fail. Browser: all 10 suites pass (incl. the DWG import of all 4 drawings, 11/11 each). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -65,11 +74,18 @@ Each of those is a multi-month effort. They are built in the order below, and ea
   - Single-letter aliases are never counted as evidence, because they are also option keys.
   - Sweep checks that cannot see the effect (PAN, REGEN) do not count.
 - **Repository docs live in `md/design-studio/`** (repo convention) rather than `docs/design-studio/`.
+- **DXF keeps AutoCAD objects as Studio objects.** The older DWG import, written before Phase 3, explodes blocks and flattens curves.
+  Moving the DWG import onto the DXF converter's richer mapping is a follow-up.
+- **DXF export writes AutoCAD 2000 (AC1015)**, readable by every AutoCAD since 2000. Each dimension carries its own drawn block, so
+  AutoCAD shows it exactly as the Studio does.
+- **Hatch scale on import is taken from the pattern lines in the file**, which is exact whatever pattern file AutoCAD used.
+- **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
+  designers opening exported files in AutoCAD.
 
 ## Next tasks, in order
 
-1. **Phase 6 — DXF import and export** with an import report and round-trip tests. Use the `design-samples/dxf` folder;
-   samples stay out of git.
+1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
+   designer opens an exported DXF in AutoCAD, and 2–3 real AutoCAD-saved DXFs go into `design-samples/dxf`.
 2. **Phase 5 — Paper layouts:**
    - layout, viewports and scales;
    - title block from a company block with attributes;

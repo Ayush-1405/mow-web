@@ -1173,6 +1173,8 @@ for (const [name, help] of [
   ["DIMSTYLE", "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions)."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
+  ["DXFOUT", "Export the drawing as an AutoCAD DXF file (choose the unit; a report lists what was written)."],
+  ["DXFIN", "Import a DXF (or DWG) file as a new drawing: units are checked and a report lists what was imported."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));

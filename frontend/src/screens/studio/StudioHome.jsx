@@ -50,7 +50,7 @@ export default function StudioHome({ lang }) {
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: 0 }} onClick={() => { setImporting(false); setForm({ name: "", projectId: "" }); }}>＋ {L(lang, "New drawing", "નવું ડ્રોઇંગ")}</button>
-          <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => { setForm(null); setImporting(true); }}>⇪ {L(lang, "Import DWG", "DWG આયાત")}</button>
+          <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => { setForm(null); setImporting(true); }}>⇪ {L(lang, "Import DWG / DXF", "DWG / DXF આયાત")}</button>
           <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => navigate("/design-studio/w")}>{L(lang, "Open workspace", "વર્કસ્પેસ ખોલો")}</button>
         </div>
       </div>

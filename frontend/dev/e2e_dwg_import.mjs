@@ -45,11 +45,11 @@ try {
   await send("Page.enable"); await send("Runtime.enable"); await send("DOM.enable");
   await send("Page.navigate", { url: URL0 });
   check("Studio home page loads", await waitFor(`!!document.querySelector("h1") && document.body.innerText.includes("Import DWG")`, 30000));
-  check("Import DWG opens the import panel", (await clickButton("Import DWG")) && (await waitFor(`!!document.querySelector('input[type=file][accept=".dwg"]')`)));
+  check("Import DWG opens the import panel", (await clickButton("Import DWG")) && (await waitFor(`!!document.querySelector('input[type=file]')`)));
 
   const t0 = Date.now();
   const { root } = await send("DOM.getDocument", { depth: -1 });
-  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type=file][accept=".dwg"]' });
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: 'input[type=file]' });
   await send("DOM.setFileInputFiles", { nodeId, files: [path.resolve(FILE)] });
   const read = await waitFor(`document.body.innerText.includes("Convert and show report")`, 120000);
   check("the file is read in the browser", read, `${((Date.now() - t0) / 1000).toFixed(1)} s`);

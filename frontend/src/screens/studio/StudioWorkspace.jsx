@@ -10,7 +10,9 @@ import { formatLength } from "../../studio/core/units.js";
 import * as api from "../../studio/api.js";
 import { MENUS, RIBBON } from "./menus.js";
 import { Icon } from "./icons.jsx";
-import { DimStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { DimStyleDialog, DxfExportDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import DwgImport from "./DwgImport.jsx";
+import { Modal } from "./panels.jsx";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 
 const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
@@ -58,7 +60,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }),
+      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
     },
   }), [setPref]);
@@ -185,6 +187,7 @@ export default function StudioWorkspace() {
       ctl.engine.log(`Revision R${r.revision_no} "${r.label}" recorded from version ${r.drawing_version}.`); setDialog(null); bump();
     } }); },
     revisions: () => { const id = ctl?.meta.drawingId || ctl?.meta.sourceDrawingId; if (id) setDialog({ type: "revisions", drawingId: id }); },
+    importFile: () => { api.myProjects().then((projects) => setDialog({ type: "import", projects })).catch(() => setDialog({ type: "import", projects: [] })); },
     saveCopy: () => { if (!ctl) return; setDialog({ type: "prompt", title: "Save as copy", label: "Name of the new drawing", initial: `${ctl.meta.name.replace(/ — R\d+.*$/, "")} (copy)`, okLabel: "Create copy", onSubmit: async (name) => {
       await createAndOpen(name, ctl.meta.projectId, JSON.parse(JSON.stringify(ctl.drawing.toJSON())));
     } }); },
@@ -291,6 +294,12 @@ export default function StudioWorkspace() {
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dimstyle" && ctl && <DimStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
+      {dialog?.type === "import" && (
+        <Modal title="Import DWG / DXF" onClose={() => setDialog(null)}>
+          <DwgImport lang="en" projects={dialog.projects || []} onDone={(id) => { setDialog(null); openDrawing(id); }} onCancel={() => setDialog(null)} />
+        </Modal>
+      )}
       {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
       {dialog?.type === "help" && <HelpDialog tab={dialog.tab} onClose={() => setDialog(null)} />}
       {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}
