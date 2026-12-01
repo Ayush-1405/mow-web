@@ -68,7 +68,7 @@ export function dwgAsDxf(dwg) {
       linetype: ltypeName(L.ltype) || "Continuous", lineweight: lwCode(L.lineweight), plot: L.plot !== false });
   }
   for (const [, l] of dwg.ltypes) out.ltypes.add(l.name);
-  for (const [, s] of dwg.styles) out.styles.set(String(s.name).toUpperCase(), { name: s.name, h: s.fixedHeight || 0, wf: s.widthFactor || 1, font: s.font || "" });
+  for (const [, s] of dwg.styles) out.styles.set(String(s.name).toUpperCase(), { name: s.name, h: s.fixedHeight || 0, wf: s.widthFactor || 1, font: s.font || "", family: s.family || "", flags: s.flags || 0, oblique: s.oblique || 0, bigFont: s.bigFont || "" });
 
   /** Common DXF-style properties of a DWG entity. */
   function common(o, paper = false) {
@@ -83,7 +83,7 @@ export function dwgAsDxf(dwg) {
   }
   const textData = (d) => ({
     ins: p2(d.ins), align: d.align ? p2(d.align) : null, h: d.height, text: d.text ?? "", rot: (d.rotation || 0) * R2D, wf: d.widthFactor || 1,
-    gen: d.generation || 0, hj: d.hAlign || 0, vj: d.vAlign || 0, style: "",
+    gen: d.generation || 0, hj: d.hAlign || 0, vj: d.vAlign || 0, style: nameOf(d.style) || "",
   });
   const DIM_TYPE = { DIMENSION_LINEAR: 0, DIMENSION_ALIGNED: 1, DIMENSION_ANG2LN: 2, DIMENSION_DIAMETER: 3, DIMENSION_RADIUS: 4, DIMENSION_ANG3PT: 5, DIMENSION_ORDINATE: 6 };
 
@@ -155,7 +155,7 @@ export function dwgAsDxf(dwg) {
         const noteHandle = d.text ? `ML${o.handle}` : null;
         if (d.text) {
           recs.push(rec("MTEXT", { ins: p2(d.text.location), h: d.textHeight > 0 ? d.textHeight : d.text.height || 1, width: d.text.width || 0, attach: 1,
-            text: d.text.text || "", rotRad: null, xdir: p2(d.text.dir), style: "" }, { handle: noteHandle }));
+            text: d.text.text || "", rotRad: null, xdir: p2(d.text.dir), style: nameOf(d.textStyle) || "" }, { handle: noteHandle }));
         }
         let first = true;
         for (const L of d.leaders) for (const line of L.lines) {

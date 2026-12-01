@@ -51,12 +51,12 @@ The same plot code paints the layout tab on the screen and writes the PDF, so wh
 | Line types | Dashed 6/3 mm, Hidden 3/1.5 mm, Center 12/2/2/2 mm, Dot (round dots every 1.5 mm), measured on paper. |
 | Colour | Monochrome: everything black. Colour: layer and object colours, with white and near-white printed black. |
 | Curves | Circles, arcs and ellipses are written as Bézier curves, 45° each, within 0.0005 % of the radius. Splines are written as fine polylines. |
-| Text | Real, selectable PDF text in Helvetica at the drawing's text height × scale, keeping alignment, rotation and width factor. Characters outside the PDF's standard set (WinAnsi, which includes Ø ± ° € and accented Latin letters) print as "?" and are counted in the dialog. |
+| Text | Real, selectable PDF text at the drawing's text height × scale, keeping alignment, rotation, width factor and oblique angle, in the text style's font (since 2026-12-01): Arial → Helvetica, Times New Roman → Times, Courier New → Courier (standard PDF fonts, nothing embedded); any other font is embedded as a TrueType font program only when the browser may read the computer's font file (it asks once) and the font's licence flag (OS/2 fsType) allows embedding; otherwise Helvetica stretched to the real font's width. The dialog lists how each font was written. Characters outside the PDF's standard set (WinAnsi, which includes Ø ± ° € and accented Latin letters) print as "?" and are counted in the dialog. |
 | Hatches | Pattern lines exactly as on screen. Solid hatches and solid fills are filled. A hatch too dense to compute line by line prints as a light tint, counted in the dialog. |
 | Dimensions, leaders, blocks, attributes | As drawn on screen, at the plot scale. |
 | Viewport | Clipped exactly to its rectangle. Its frame is optional ("Plot frame"). |
 | Sheet | Border at the margin (0.5 mm line). Title block 180 × 40 mm at the bottom right with company, project, client, drawing title, drawing no., scale (filled automatically from the viewports), revision, date, drawn, checked and sheet. Long values shrink, then are cut with "…". |
-| File | PDF 1.4, one page per layout at the true paper size, Flate-compressed, standard Helvetica font, title and subject set. |
+| File | PDF 1.4, one page per layout at the true paper size, Flate-compressed (embedded fonts too), title and subject set. |
 
 ## Evidence (tests run 2026-12-01)
 
@@ -88,5 +88,5 @@ The same plot code paints the layout tab on the screen and writes the PDF, so wh
   - Browsers and PDF viewers default to "Fit to page", which changes the scale. The plot dialog says to choose 100 %.
 - Drawing on the sheet itself (notes, revision clouds in paper space), per-viewport layer freeze, rotated or polygonal viewports,
   named page setups, plot stamp, PDF layers, layouts in the DXF export, and sending to a printer directly (print the PDF instead).
-- Text uses Helvetica, the PDF's standard font, not the drawing's font. Characters outside WinAnsi (for example Devanagari) print as
-  "?", and the dialog counts them. Embedding a Unicode font is a later step.
+- Characters outside WinAnsi (for example Devanagari) print as "?", and the dialog counts them. Unicode text (a font subset with
+  Identity-H encoding) is a later step. Variable fonts (Bahnschrift) and font collections (.ttc) are not embedded.

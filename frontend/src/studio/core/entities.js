@@ -7,6 +7,7 @@
 //   text      { p, h, rot, value, hAlign: left|center|right, vAlign: baseline|bottom|middle|top, wf } (value may hold \n lines)
 // Optional:   polyline.fill = true -> drawn as a solid area (imported solid hatches / 2D solids)
 // Common:     { id, type, layer, color: null|"#rrggbb" (null = ByLayer), linetype: null|name, lineweight: null|mm }
+//             text, attdef, leader, dim: style? (text style name, see core/textstyle.js)
 //   dim       { kind: linear|aligned, p1, p2, at (a point on the dimension line), rot (direction; linear = 0 or 90°), h (text height), text? (override) }
 //             kind radius: p1 = centre, p2 = a point on the curve; diameter: p1, p2 = the two ends; angular: c = vertex,
 //             p1 / p2 on the two legs. at = where the dimension line / text goes.
@@ -258,7 +259,7 @@ export function dimGeometry(e, units) {
   const h = e.h, gap = h * 0.25, over = h * 0.5, ah = e.as > 0 ? e.as : h;
   const segs = [], arcs = [], marks = [];
   // dimension / extension lines first (they take the dimension's linetype), then the end marks (always solid)
-  const done = (g) => ({ ...g, segments: [...segs, ...marks], lineCount: segs.length, text: g.text && e.fmt?.stack ? { ...g.text, stack: true } : g.text });
+  const done = (g) => ({ ...g, segments: [...segs, ...marks], lineCount: segs.length, text: g.text && (e.fmt?.stack || e.style) ? { ...g.text, ...(e.fmt?.stack ? { stack: true } : {}), ...(e.style ? { style: e.style } : {}) } : g.text });
   if (e.kind === "radius" || e.kind === "diameter") {
     const c = e.kind === "radius" ? e.p1 : G.mid(e.p1, e.p2);
     const r = e.kind === "radius" ? G.dist(e.p1, e.p2) : G.dist(e.p1, e.p2) / 2;
@@ -375,7 +376,7 @@ export function leaderGeometry(e) {
   arrow(segs, e.pts[0], u, e.h, e.h * 0.35);
   const last = e.pts[e.pts.length - 1], prev = e.pts[e.pts.length - 2];
   const text = e.text ? landing(segs, prev, last, e.h, e.text) : null;
-  return { segments: segs, text };
+  return { segments: segs, text: text && e.style ? { ...text, style: e.style } : text };
 }
 const leaderPieces = (e) => leaderGeometry(e).segments.map(([a, b]) => ({ k: "seg", a, b }));
 const segsTouchRect = (segs, r) => segs.some(([a, b]) => G.segmentIntersectsRect(a, b, r));
@@ -659,6 +660,7 @@ export const entityArea = (e) => (T[e.type].area ? T[e.type].area(e) : null);
 export function isValid(e) {
   if (!e || typeof e !== "object" || typeof e.id !== "string" || !T[e.type] || typeof e.layer !== "string") return false;
   if (e.color !== null && e.color !== undefined && !/^#[0-9a-f]{6}$/i.test(e.color)) return false;
+  if (e.style !== undefined && (typeof e.style !== "string" || e.style.length > 255)) return false;      // text style name
   return T[e.type].valid(e);
 }
 /**

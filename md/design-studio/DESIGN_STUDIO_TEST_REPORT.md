@@ -263,3 +263,16 @@ Not verified: the exported DXF opened in AutoCAD itself (needs AutoCAD).
 | `dev/e2e_command_sweep.mjs` | First run inside the full batch: stopped at GCPARALLEL ("still waiting: Select second line", 38 passed, 2 failed). Re-run alone, unchanged code: 73 / 73 pass. Recorded as a timing failure of that run, not fixed |
 | Lint, production build | Clean / builds |
 | Screen and PDF looked at by eye | Dashed red lines, solid dots, `81½"` stacked; the PDF opened in Edge's viewer matches the screen |
+
+## 19. Text styles and fonts (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_text_styles.test.mjs`: STYLE extended data (bytes from the drawings), family from file names / flags / SHX, weight-width split, font resolution (installed / split / missing → substitute / SHX), style list repair, rename following texts, notes, dimensions, block contents and settings (one undo) and the refusals, TEXT Style option and fixed height, MTEXT / ATTDEF, office drawing styles, font file reading and the licence flag, PDF without a browser (Helvetica / Times-Bold / reported), PDF with Candara embedded (pdf-lib reads it) and width-matched Helvetica, DXF out and back, sample 3's styles and which objects use them | 13 / 13 pass |
+| All node tests | 334: 329 pass, 5 TODO, 0 fail |
+| `dev/e2e_textstyle.mjs` (real browser: ST dialog, three styles, Bahnschrift SemiLight Condensed found as Bahnschrift 350 condensed, SSParis listed as missing, TEXT with Style option, the canvas font of each drawn text, Properties on three texts (*VARIES*), undo, rename, Plot to PDF with the laptop's fonts: Candara embedded, report lists Bahnschrift and SSParis, pdf-lib reads the file) | 16 / 16 pass |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, command sweep 74 (now with STYLE): all pass |
+| Lint, production build | Clean / builds |
+| Looked at by eye | Screen: the note in the same narrow face as the video's notes; KITCHEN in Candara; 276 in Arial (SSParis missing). PDF in Edge's viewer: Candara embedded, the note in Helvetica at the condensed width |
+
+Not verified: the fonts on the office PCs (whether SSParis and Humanst521 Lt BT are installed there).

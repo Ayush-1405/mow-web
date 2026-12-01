@@ -7,7 +7,8 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as H from "../core/hatch.js";
 import { CONSTRAINT_LABEL } from "../core/depend.js";
-import { fillTextLine } from "./textline.js";
+import { fillTextLine, setFont } from "./textline.js";
+import { fontFor } from "./fonts.js";
 
 export const THEMES = {
   light: { bg: "#ffffff", grid: "#eef0f3", gridMajor: "#d9dde3", axisX: "#e5484d", axisY: "#30a46c", ink: "#000000", sel: "#1a73e8", grip: "#1a73e8", gripHot: "#e5484d", preview: "#1a73e8", cross: "#3a3f47", snap: "#d97706", hover: "#1a73e8" },
@@ -142,6 +143,8 @@ function drawHatch(ctx, view, e, ink) {
   ctx.stroke();
 }
 const V_BASE = { top: "top", middle: "middle", bottom: "bottom", baseline: "alphabetic" };
+/** The text styles of the drawing being drawn (set at the start of each redraw). */
+let textStyles = null;
 /** Draw a text entity. Very small text is drawn as a light bar (unreadable at that zoom anyway, and much faster). */
 function drawText(ctx, view, e, color) {
   const px = e.h * view.scale;
@@ -156,9 +159,13 @@ function drawText(ctx, view, e, color) {
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(-(e.rot || 0));
-  if (e.wf && e.wf !== 1) ctx.scale(e.wf, 1);
-  const family = '"Segoe UI", Arial, sans-serif';
-  ctx.font = `${px.toFixed(1)}px ${family}`;
+  // the text's style: its font (installed on this computer, or a substitute), width factor and oblique angle
+  const f = fontFor(textStyles, e.style);
+  const wf = e.wf > 0 ? e.wf : f.wf;
+  if (wf !== 1) ctx.scale(wf, 1);
+  if (f.oblique) ctx.transform(1, 0, -Math.tan(f.oblique), 1, 0, 0);
+  const family = f.css;
+  setFont(ctx, family(+px.toFixed(1)));
   ctx.textAlign = e.hAlign === "center" ? "center" : e.hAlign === "right" ? "right" : "left";
   ctx.textBaseline = V_BASE[e.vAlign] || "alphabetic";
   const step = px * E.TEXT_LINE_SPACING;
@@ -205,6 +212,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
   let drawn = 0;
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   const units = drawing.doc.settings.units;
+  textStyles = drawing.doc.textStyles;
   const drawEnt = (e, depth = 0) => {
     const layer = layers.get(e.layer);
     if (depth && layer && !layer.visible) return;          // parts of a block on a hidden layer stay hidden

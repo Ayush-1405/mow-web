@@ -9,6 +9,7 @@ import * as H from "../core/hatch.js";
 import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../core/document.js";
 import { aciHex, cleanText, mtextPlain } from "./acad.js";
 import { formatDimValue, inferDimFormats } from "../core/dimformat.js";
+import { isShx, sanitizeTextStyles, styleFromAcad } from "../core/textstyle.js";
 
 export const DXF_VERSIONS = { AC1009: "R12", AC1012: "R13", AC1014: "R14", AC1015: "2000", AC1018: "2004", AC1021: "2007", AC1024: "2010", AC1027: "2013", AC1032: "2018" };
 /** $INSUNITS → mm per drawing unit. */
@@ -162,6 +163,17 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   const ROOT = G.mScale(k);
   const doc = createDocument({ withTemplate: false });
   doc.layers = []; doc.entities = {}; doc.order = []; doc.blocks = {};
+  // text styles: AutoCAD's names, the font each one names (family from the style's extended data, else its font file)
+  doc.textStyles = sanitizeTextStyles([...(dxf.styles?.values() || [])].filter((s) => String(s.name || "").trim()).map((s) => styleFromAcad(s, k)));
+  const styleByName = new Map(doc.textStyles.map((s) => [s.name.toUpperCase(), s]));
+  const shxStyles = new Set(doc.textStyles.filter((s) => isShx(s.file)).map((s) => s.name.toUpperCase()));
+  /** The Studio style name for an AutoCAD style reference (undefined = Standard); SHX fonts are counted (shown as TrueType). */
+  const styleName = (n) => {
+    const s = n ? styleByName.get(String(n).toUpperCase()) : null;
+    if (!s) return undefined;
+    if (shxStyles.has(s.name.toUpperCase())) bump("approximated", "texts in AutoCAD SHX (single-stroke) fonts (shown with a TrueType font)");
+    return s.name.toUpperCase() === "STANDARD" ? undefined : s.name;
+  };
   const DISPLAY = { 1: "mm", 10: "cm", 1000: "m", 25.4: "in", 304.8: "ft" };
   if (DISPLAY[k]) doc.settings.units = { ...doc.settings.units, format: DISPLAY[k] };
   const report = {
@@ -299,6 +311,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     if (!value.trim()) return null;
     const t = { type: "text", ...p, p: at, h: d.h > 0 ? d.h : 1, rot: (d.rot || 0) * D2R, value: value.slice(0, 20000), hAlign: hA, vAlign: vA };
     if (d.wf && Math.abs(d.wf - 1) > 1e-6) t.wf = d.wf;
+    const sn = styleName(d.style); if (sn) t.style = sn;
     return E.transform(t, M);
   }
 
@@ -401,6 +414,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         if (/\\[fFhHcC]/.test(d.text)) bump("approximated", "multiline text formatting (fonts / sizes / colours inside the text are shown plain)");
         const t = { type: "text", ...p, p: d.ins, h: d.h > 0 ? d.h : 1, rot, value: value.slice(0, 20000), hAlign: hA, vAlign: vA };
         if (d.width > 0) t.width = d.width;
+        const sn = styleName(d.style); if (sn) t.style = sn;
         put(E.transform(t, M));
         return;
       }
@@ -489,6 +503,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         // the leader's note is a separate MTEXT that the leader points to (group 340): it becomes the leader's text
         const note = d.annotation ? annotations.get(d.annotation) : null;
         const l = { type: "leader", ...p, pts, text: note ? mtextPlain(decodeU(note.data.text)).slice(0, 2000) : "", h: note?.data.h > 0 ? note.data.h : d.textH > 0 ? d.textH : st.h };
+        const lsn = note ? styleName(note.data.style) : undefined; if (lsn) l.style = lsn;
         if (d.spline) { l.spline = true; bump("approximated", "curved (spline) leaders (the Studio draws its own smooth curve through the same points)"); }
         if (d.fromMultileader && note) bump("approximated", "multileaders (leader + note; the note sits at the end of the landing)");
         put(E.transform(l, M));
@@ -640,9 +655,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   const drawnDim = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
     if (!b) return null;
-    let h = 0, arrow = null, as = 0, lt = null, lw = null;
+    let h = 0, arrow = null, as = 0, lt = null, lw = null, ts = null;
     for (const x of b.entities) {
-      if (!h && (x.type === "MTEXT" || x.type === "TEXT") && x.data?.h > 0) h = x.data.h;
+      if (!h && (x.type === "MTEXT" || x.type === "TEXT") && x.data?.h > 0) { h = x.data.h; ts = x.data.style || null; }
       // the dimension and extension lines: their own linetype and lineweight (the office dashes them, 0.13 mm)
       if (x.type === "LINE" && lt === null) { lt = studioLinetype(x.linetype) || ""; lw = x.lineweight >= 0 ? x.lineweight / 100 : null; }
       if (!arrow && x.type === "INSERT" && x.data) {
@@ -652,7 +667,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       }
       if (!arrow && x.type === "SOLID") arrow = "arrow";
     }
-    return h > 0 || arrow || lt ? { ...(h > 0 ? { h } : {}), ...(arrow ? { arrow } : {}), ...(as > 0 ? { as } : {}), ...(lt ? { lt } : {}), ...(lw > 0 ? { lw } : {}) } : null;
+    return h > 0 || arrow || lt ? { ...(h > 0 ? { h } : {}), ...(arrow ? { arrow } : {}), ...(as > 0 ? { as } : {}), ...(lt ? { lt } : {}), ...(lw > 0 ? { lw } : {}), ...(ts ? { ts } : {}) } : null;
   };
   const dimSamples = new Map();
   const stackStyles = new Set();                   // styles whose fractions AutoCAD drew stacked (DIMFRAC)
@@ -684,6 +699,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       else text = plain;
     }
     const base = { type: "dim", ...p, h: st.h, ...(st.as ? { as: st.as } : {}), ...(st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(text ? { text: text.slice(0, 200) } : {}) };
+    const dsn = styleName(st.ts); if (dsn) base.style = dsn;        // the text style AutoCAD drew the number in
     // the lines AutoCAD drew carry their own linetype / lineweight when the dimension itself is ByLayer
     if (st.lt && !base.linetype) base.linetype = st.lt;
     if (st.lw > 0 && (base.lineweight === null || base.lineweight === undefined) && E.LINEWEIGHTS.includes(st.lw)) base.lineweight = st.lw;
@@ -735,7 +751,8 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     for (const e of Object.values(doc.entities)) {
       if (e.type !== "dim" || e.kind === "angular") continue;
       const st = { textHeight: e.h, arrow: e.arrow || "arrow", ...(e.as > 0 ? { arrowSize: e.as } : {}), ...(e.fmt ? { fmt: e.fmt } : {}),
-        ...(e.linetype ? { linetype: e.linetype } : {}), ...(e.lineweight > 0 ? { lineweight: e.lineweight } : {}), layer: doc.layers.find((l) => l.id === e.layer)?.name };
+        ...(e.linetype ? { linetype: e.linetype } : {}), ...(e.lineweight > 0 ? { lineweight: e.lineweight } : {}), ...(e.style ? { textStyle: e.style } : {}),
+        layer: doc.layers.find((l) => l.id === e.layer)?.name };
       const key = JSON.stringify(st);
       tally.set(key, (tally.get(key) || 0) + 1);
     }

@@ -11,7 +11,8 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as L from "../core/layout.js";
 import { hatchLines } from "./renderer.js";
-import { fillTextLine } from "./textline.js";
+import { fillTextLine, setFont } from "./textline.js";
+import { fontFor } from "./fonts.js";
 import { PdfDocument, textWidth, winAnsi } from "../io/pdf.js";
 
 /** Linetype dash patterns on paper (mm). "dot" = zero-length dashes drawn with round caps. */
@@ -88,6 +89,8 @@ function arcsPath(ctx, view, arcs) {
 }
 
 const V_BASE = { top: "top", middle: "middle", bottom: "bottom", baseline: "alphabetic" };
+/** The text styles of the drawing being plotted (set by drawSheet). */
+let textStyles = null;
 function drawText(ctx, view, t, ink) {
   const size = t.h * view.scale;
   if (!(size > 0)) return;
@@ -95,14 +98,18 @@ function drawText(ctx, view, t, ink) {
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(-(t.rot || 0));
-  if (t.wf && t.wf !== 1) ctx.scale(t.wf, 1);
+  // the text's style, as on screen: its font (the PDF writer picks the PDF font for it), width factor, oblique angle
+  const f = fontFor(textStyles, t.style);
+  const wf = t.wf > 0 ? t.wf : f.wf;
+  if (wf !== 1) ctx.scale(wf, 1);
+  if (f.oblique) ctx.transform(1, 0, -Math.tan(f.oblique), 1, 0, 0);
   ctx.fillStyle = ink;
-  ctx.font = `${size}px ${FONT}`;
+  setFont(ctx, f.css(size));
   ctx.textAlign = t.hAlign === "center" ? "center" : t.hAlign === "right" ? "right" : "left";
   ctx.textBaseline = V_BASE[t.vAlign] || "alphabetic";
   const y0 = t.vAlign === "middle" ? -((n - 1) * step) / 2 : t.vAlign === "bottom" ? -(n - 1) * step : 0;
   ctx.setLineDash([]);
-  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, FONT, !!t.stack));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, f.css, !!t.stack));
   ctx.restore();
 }
 
@@ -210,6 +217,7 @@ function drawTitleBlock(ctx, layout, dev, units) {
  * opts: { units, style (overrides the layout's), viewportFrames: "plot" | "screen" }
  */
 export function drawSheet(ctx, drawing, layout, dev, opts = {}) {
+  textStyles = drawing.doc.textStyles;
   const env = { layers: new Map(drawing.doc.layers.map((l) => [l.id, l])), style: opts.style || layout.style || "mono", k: dev.k,
     units: opts.units || drawing.doc.settings.units, stats: { objects: 0, hatchTint: 0 } };
   const plotLayers = new Set(drawing.doc.layers.filter((l) => l.visible && l.plot !== false).map((l) => l.id));
@@ -286,12 +294,15 @@ export function viewportAt(layout, p, tol = 0) {
 
 /**
  * Plot layouts to one PDF (one page per layout, in the order given). Returns { bytes, report }.
- * report: { pages: [{ name, paper, size, viewports: [{scale}], objects }], hatchTint, missingChars }.
+ * report: { pages: [{ name, paper, size, viewports: [{scale}], objects }], hatchTint, missingChars, fonts: [{ font, how, reason }] }.
+ * prepareFonts(fontSet, drawing) → Promise<notes>: chooses the PDF fonts first (render/plotfonts.js in the browser).
  */
-export async function plotToPdf(drawing, layouts, { title = "Drawing", compress, style, units } = {}) {
+export async function plotToPdf(drawing, layouts, { title = "Drawing", compress, style, units, prepareFonts } = {}) {
   if (!layouts.length) throw new Error("There is nothing to plot: choose at least one layout.");
   const doc = new PdfDocument({ title, subject: layouts.map((l) => l.name).join(", ") });
-  const report = { pages: [], hatchTint: 0, missingChars: 0 };
+  const report = { pages: [], hatchTint: 0, missingChars: 0, fonts: [] };
+  // which PDF font writes each text style (browser: measured / embedded fonts, render/plotfonts.js)
+  const before = prepareFonts ? await prepareFonts(doc.fonts, drawing) : [];
   for (const lo of layouts) {
     const { w, h } = L.paperSize(lo);
     const ctx = doc.addPage(w, h);
@@ -303,5 +314,8 @@ export async function plotToPdf(drawing, layouts, { title = "Drawing", compress,
     report.missingChars += ctx.stats.missingChars;
   }
   const bytes = await doc.toBytes(compress === undefined ? {} : { compress });
+  // how each font of the drawing was written: standard PDF font, embedded, or Helvetica in its place (with the reason)
+  const seen = new Set();
+  for (const n of [...before, ...doc.fonts.notes]) { const k = `${n.font}|${n.how}`; if (!seen.has(k)) { seen.add(k); report.fonts.push(n); } }
   return { bytes, report };
 }

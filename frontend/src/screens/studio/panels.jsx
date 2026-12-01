@@ -8,6 +8,8 @@ import * as H from "../../studio/core/hatch.js";
 import { newLayer } from "../../studio/core/document.js";
 import { addOfficeLayers, applyOfficeStandard, OFFICE_LAYERS } from "../../studio/core/office.js";
 import { formatDimValue } from "../../studio/core/dimformat.js";
+import * as TS from "../../studio/core/textstyle.js";
+import { missingFonts, resolveFont } from "../../studio/render/fonts.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
 import { SNAP_TYPES } from "../../studio/core/snap.js";
 import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
@@ -121,6 +123,18 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
           <option value="">ByLayer</option>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)} mm</option>)}
         </select></span>
       </Row>
+      {sel.every((e) => ["text", "attdef", "leader", "dim"].includes(e.type)) && (() => {
+        // text style of texts, notes and dimensions (Standard = no style name stored)
+        const st = sel.map((e) => TS.styleOf(d.doc.textStyles, e.style).name);
+        const v = st.every((x) => x === st[0]) ? st[0] : VARIES;
+        return (
+          <Row label="Text style">
+            <span className="v"><select aria-label="Object text style" disabled={ro} value={v} onChange={(e) => bulk("style", e.target.value.toUpperCase() === "STANDARD" ? undefined : e.target.value)}>
+              {v === VARIES && <option value={VARIES}>{VARIES}</option>}
+              {(d.doc.textStyles || []).map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+            </select></span>
+          </Row>);
+      })()}
     </>
   ) : null;
 
@@ -388,6 +402,91 @@ export function UnitsDialog({ ctl, onClose }) {
 }
 
 // ------------------------------------------------------------------------------------------------ object snaps
+// ------------------------------------------------------------------------------------------------ text styles (STYLE)
+const COMMON_FONTS = ["Arial", "Arial Narrow", "Times New Roman", "Candara", "Century Gothic", "Bahnschrift", "Bahnschrift SemiLight Condensed", "Calibri",
+  "Segoe UI", "Verdana", "Tahoma", "Trebuchet MS", "Courier New", "Swis721 BT", "Swis721 Cn BT", "BankGothic Lt BT"];
+export function TextStyleDialog({ ctl, onClose }) {
+  const d = ctl.drawing;
+  const units = d.doc.settings.units;
+  const inUnit = defaultInputUnit(units.format);
+  const ro = ctl.readOnly;
+  const [, force] = useState(0);
+  const styles = d.doc.textStyles || [];
+  const [sel, setSel] = useState(() => TS.styleOf(styles, d.doc.settings.textStyle).name);
+  const cur = TS.styleOf(styles, sel);
+  const toForm = (s) => ({ name: s.name, font: s.font, bold: s.bold, italic: s.italic, wf: String(s.wf), oblique: String(+((s.oblique * 180) / Math.PI).toFixed(2)), h: s.h > 0 ? formatLength(s.h, units) : "" });
+  const [f, setF] = useState(() => toForm(cur));
+  const [err, setErr] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const pick = (name) => { setSel(name); setF(toForm(TS.styleOf(d.doc.textStyles, name))); setErr(null); setMsg(null); };
+  const draft = () => {
+    const wf = Number(f.wf), ob = Number(f.oblique);
+    let h = 0;
+    if (String(f.h).trim()) { const r = parseLength(f.h, inUnit); if (!r.ok || !(r.mm > 0)) return { error: "Fixed height must be a length greater than zero (or empty)." }; h = r.mm; }
+    if (!(wf > 0)) return { error: "Width factor must be greater than zero (1 = normal width)." };
+    if (!Number.isFinite(ob) || Math.abs(ob) > 85) return { error: "Oblique angle must be between -85° and 85°." };
+    return { style: { name: f.name.trim(), font: f.font.trim(), file: cur.font === f.font.trim() ? cur.file : "", bold: !!f.bold, italic: !!f.italic, wf, oblique: (ob * Math.PI) / 180, h } };
+  };
+  const done = (e, okMsg) => { setErr(e); setMsg(e ? null : okMsg); force((x) => x + 1); };
+  const save = () => { const r = draft(); if (r.error) { done(r.error); return; } const e = TS.saveTextStyle(d, sel, r.style); if (!e) setSel(r.style.name); done(e, "Saved."); };
+  const add = () => {
+    let n = 1; while (styles.some((s) => s.name.toUpperCase() === `STYLE${n}`)) n++;
+    const e = TS.saveTextStyle(d, null, { ...cur, name: `Style${n}` });
+    if (!e) pick(`Style${n}`); else done(e);
+  };
+  const del = () => { const e = TS.deleteTextStyle(d, sel); if (!e) pick("Standard"); done(e, `Deleted ${sel}.`); };
+  const setCurrent = (which) => done(TS.setCurrentTextStyle(d, sel, which), `${sel} is now the style for new ${which === "dim" ? "dimensions" : which === "leader" ? "notes (leaders)" : "text"}.`);
+  const r = draft();
+  const font = resolveFont(r.style ? TS.clean(r.style) : cur);
+  const use = TS.styleUse(d.doc, sel);
+  const missing = missingFonts(styles);
+  const s = d.doc.settings;
+  const curName = (n) => TS.styleOf(styles, n).name;
+  const row = { display: "flex", gap: 8, padding: "3px 0", alignItems: "center" };
+  const lab = { width: 110 };
+  const fontState = font.shx ? `AutoCAD SHX font: shown with ${font.family}` : font.missing ? `Not on this computer: shown with ${font.family}` : font.family !== (r.style?.font || cur.font) ? `Installed as ${font.family}, weight ${font.weight}${font.stretch !== "normal" ? `, ${font.stretch}` : ""}` : "Installed on this computer";
+  return (
+    <Modal title="Text style" size="wide" onClose={onClose}
+      foot={<>{!ro && <><button type="button" className="mds-btn" onClick={add}>New</button><button type="button" className="mds-btn" onClick={del} disabled={sel.toUpperCase() === "STANDARD"}>Delete</button></>}
+        <span style={{ flex: 1 }} />{!ro && <button type="button" className="mds-btn primary" onClick={save}>Save style</button>}<button type="button" className="mds-btn" onClick={onClose}>Close</button></>}>
+      {err && <div className="mds-perr">{err}</div>}
+      {msg && <div className="mds-pnote">{msg}</div>}
+      <div style={{ display: "flex", gap: 14 }}>
+        <div style={{ minWidth: 220 }}>
+          <select aria-label="Text styles" size={14} style={{ width: "100%" }} value={sel} onChange={(e) => pick(e.target.value)}>
+            {styles.map((x) => { const rf = resolveFont(x); return <option key={x.name} value={x.name}>{x.name}{rf.missing ? " ⚠" : ""}</option>; })}
+          </select>
+          <div className="mds-pnote">Current: text <strong>{curName(s.textStyle)}</strong>, notes <strong>{curName(s.leaderTextStyle || s.textStyle)}</strong>, dimensions <strong>{curName(s.dimStyle?.textStyle)}</strong>.</div>
+        </div>
+        <div style={{ flex: 1 }}>
+          <label style={row}><span style={lab}>Name</span><input aria-label="Style name" value={f.name} maxLength={255} disabled={ro || sel.toUpperCase() === "STANDARD"} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+          <label style={row}><span style={lab}>Font</span><input aria-label="Style font" list="mds-fonts" value={f.font} maxLength={128} disabled={ro} onChange={(e) => setF({ ...f, font: e.target.value })} />
+            <datalist id="mds-fonts">{COMMON_FONTS.map((x) => <option key={x} value={x} />)}</datalist></label>
+          <div className="mds-pnote" data-testid="font-state" style={{ marginLeft: 118 }}>{fontState}{cur.file ? ` (AutoCAD font file: ${cur.file})` : ""}</div>
+          <label style={row}><span style={lab} /><input type="checkbox" aria-label="Bold" checked={!!f.bold} disabled={ro} onChange={(e) => setF({ ...f, bold: e.target.checked })} /> Bold
+            <input type="checkbox" aria-label="Italic" checked={!!f.italic} disabled={ro} onChange={(e) => setF({ ...f, italic: e.target.checked })} /> Italic</label>
+          <label style={row}><span style={lab}>Width factor</span><input aria-label="Width factor" value={f.wf} disabled={ro} onChange={(e) => setF({ ...f, wf: e.target.value })} style={{ width: 80 }} /></label>
+          <label style={row}><span style={lab}>Oblique angle</span><input aria-label="Oblique angle" value={f.oblique} disabled={ro} onChange={(e) => setF({ ...f, oblique: e.target.value })} style={{ width: 80 }} /> °</label>
+          <label style={row}><span style={lab}>Fixed height</span><input aria-label="Fixed height" value={f.h} placeholder="none (asked each time)" disabled={ro} onChange={(e) => setF({ ...f, h: e.target.value })} /></label>
+          <div data-testid="style-preview" style={{ margin: "8px 0", padding: "8px 10px", background: "#fff", color: "#000", border: "1px solid #ccc", borderRadius: 4, overflow: "hidden", whiteSpace: "nowrap" }}>
+            <span style={{ font: font.css(28), display: "inline-block", transform: `scaleX(${r.style?.wf || cur.wf}) skewX(${-(r.style?.oblique ?? cur.oblique)}rad)`, transformOrigin: "left" }}>light beige laminate frame 81 1/2" AaBb</span>
+          </div>
+          <div className="mds-pnote">Used by {use.objects} object{use.objects === 1 ? "" : "s"}{use.settings ? " and as a current style" : ""}.</div>
+          {!ro && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="mds-btn" onClick={() => setCurrent("text")}>Use for new text</button>
+            <button type="button" className="mds-btn" onClick={() => setCurrent("leader")}>Use for notes</button>
+            <button type="button" className="mds-btn" onClick={() => setCurrent("dim")}>Use for dimensions</button>
+          </div>}
+        </div>
+      </div>
+      {missing.length > 0 && <div className="mds-perr" data-testid="missing-fonts" style={{ marginTop: 8 }}>
+        Fonts this computer does not have (shown with a substitute; install them to see the drawing as in AutoCAD): {missing.map((m) => `${m.font} → ${m.substitute} (${m.styles.join(", ")})`).join("; ")}.
+      </div>}
+      <p className="mds-note">Fonts come from this computer; nothing is downloaded. In PDFs, Arial / Times New Roman / Courier New use the PDF's own fonts; other fonts are embedded when their licence allows it, otherwise printed in Helvetica at the same width (the plot report lists them).</p>
+    </Modal>
+  );
+}
+
 export function DimStyleDialog({ ctl, onClose }) {
   const d = ctl.drawing;
   const units = d.doc.settings.units;
@@ -406,6 +505,7 @@ export function DimStyleDialog({ ctl, onClose }) {
   const [lt, setLt] = useState(st.linetype || "");
   const [lw, setLw] = useState(st.lineweight > 0 ? String(st.lineweight) : "");
   const [layer, setLayer] = useState(st.layer && d.layerByName(st.layer) ? d.layerByName(st.layer).name : "");
+  const [tstyle, setTstyle] = useState(TS.styleOf(d.doc.textStyles, st.textStyle).name);
   const [applyAll, setApplyAll] = useState(true);
   const [err, setErr] = useState(null);
   const count = Object.values(d.doc.entities).filter((e) => e.type === "dim").length;
@@ -420,16 +520,16 @@ export function DimStyleDialog({ ctl, onClose }) {
     if (!th.ok) { setErr("Text height must be a length greater than zero (or empty for automatic)."); return; }
     if (!az.ok) { setErr("Arrow size must be a length greater than zero (or empty)."); return; }
     const next = { ...(th.value ? { textHeight: th.value } : {}), arrow, ...(az.value ? { arrowSize: az.value } : {}), ...(fmt ? { fmt } : {}),
-      ...(lt ? { linetype: lt } : {}), ...(lw ? { lineweight: Number(lw) } : {}), ...(layer ? { layer } : {}) };
+      ...(lt ? { linetype: lt } : {}), ...(lw ? { lineweight: Number(lw) } : {}), ...(layer ? { layer } : {}), ...(tstyle.toUpperCase() !== "STANDARD" ? { textStyle: tstyle } : {}) };
     try {
       d.transact("Dimension style", (tx) => {
         tx.set("settings.dimStyle", next);
         if (applyAll) for (const e of Object.values(d.doc.entities)) {
           if (e.type !== "dim") continue;
-          const { arrow: _a, as: _s, fmt: oldFmt, ...rest } = e;
+          const { arrow: _a, as: _s, fmt: oldFmt, style: _ts, ...rest } = e;
           const keepFmt = e.kind === "angular" ? {} : fmt ? { fmt } : {};
           tx.update({ ...rest, ...(th.value ? { h: th.value } : {}), ...(arrow !== "arrow" ? { arrow } : {}), ...(az.value ? { as: az.value } : {}), ...(e.kind === "angular" && oldFmt ? { fmt: oldFmt } : keepFmt),
-            linetype: lt || null, lineweight: lw ? Number(lw) : null });
+            linetype: lt || null, lineweight: lw ? Number(lw) : null, ...(tstyle.toUpperCase() !== "STANDARD" ? { style: tstyle } : {}) });
         }
       });
       onClose();
@@ -438,7 +538,7 @@ export function DimStyleDialog({ ctl, onClose }) {
   const office = () => {
     try {
       const r = applyOfficeStandard(d, { restyleDims: applyAll });
-      ctl.engine?.log?.(`Office standard: dimension style set${r.layersAdded.length ? `, layers added: ${r.layersAdded.join(", ")}` : ""}${r.dimsChanged ? `, ${r.dimsChanged} dimension${r.dimsChanged === 1 ? "" : "s"} restyled` : ""}.`);
+      ctl.engine?.log?.(`Office standard: dimension style set${r.layersAdded.length ? `, layers added: ${r.layersAdded.join(", ")}` : ""}${r.stylesAdded.length ? `, text styles added: ${r.stylesAdded.join(", ")}` : ""}${r.dimsChanged ? `, ${r.dimsChanged} dimension${r.dimsChanged === 1 ? "" : "s"} restyled` : ""}.`);
       onClose();
     } catch (e) { setErr(e.message); }
   };
@@ -460,6 +560,8 @@ export function DimStyleDialog({ ctl, onClose }) {
         </select></label>
       <label style={row}><span style={lab}>Arrow size</span>
         <input aria-label="Arrow size" value={as} placeholder="same as text" onChange={(e) => setAs(e.target.value)} /></label>
+      <label style={row}><span style={lab}>Text style</span>
+        <select aria-label="Dimension text style" value={tstyle} onChange={(e) => setTstyle(e.target.value)}>{(d.doc.textStyles || []).map((x) => <option key={x.name} value={x.name}>{x.name} ({x.font})</option>)}</select></label>
       <div className="mds-psec" style={{ marginTop: 6 }}>Numbers</div>
       <label style={row}><span style={lab}>Format</span>
         <select aria-label="Number format" value={kind} onChange={(e) => setKind(e.target.value)}>

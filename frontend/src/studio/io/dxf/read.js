@@ -43,7 +43,8 @@ const int = (v) => { const x = Number.parseInt(v, 10); return Number.isFinite(x)
 
 /**
  * A raw record: { type, g: [[code, value]…] } for one object (everything up to the next group 0). Codes 102 { … } groups
- * (reactors / extension dictionaries) and extended data (codes >= 1000) are dropped: they never carry geometry.
+ * (reactors / extension dictionaries) and extended data (codes >= 1000) are dropped: they never carry geometry. The
+ * extended-data strings (1000) are kept aside in `xs` (a TrueType STYLE names its font family there).
  */
 function records(P, from, to) {
   const out = [];
@@ -51,16 +52,18 @@ function records(P, from, to) {
   while (i < to) {
     if (P.codes[i] !== 0) { i++; continue; }
     const type = P.values[i];
-    const g = [];
+    const g = [], xs = [], xl = [];
     i++;
     let inGroup = 0;
     while (i < to && P.codes[i] !== 0) {
       const c = P.codes[i], v = P.values[i];
       if (c === 102) { inGroup = v.startsWith("{") ? inGroup + 1 : Math.max(0, inGroup - 1); i++; continue; }
       if (!inGroup && c < 1000) g.push([c, v]);
+      else if (c === 1000 && xs.length < 8) xs.push(v);
+      else if (c === 1071 && xl.length < 8) xl.push(Number(v) >>> 0);
       i++;
     }
-    out.push({ type, g });
+    out.push({ type, g, xs, xl });
   }
   return out;
 }
@@ -299,7 +302,10 @@ function readTables(P, s, out) {
     } else if (r.type === "LTYPE") { if (f.get(2)) out.ltypes.add(f.get(2)); }
     else if (r.type === "DIMSTYLE") {
       if (f.get(2)) out.dimstyles.set(f.get(2).toUpperCase(), { name: f.get(2), dimtxt: f.has(140) ? num(f.get(140)) : null, dimscale: f.has(40) ? num(f.get(40)) : null, dimasz: f.has(41) ? num(f.get(41)) : null, dimtsz: f.has(142) ? num(f.get(142)) : null });
-    } else if (r.type === "STYLE") { if (f.get(2)) out.styles.set(f.get(2).toUpperCase(), { name: f.get(2), h: num(f.get(40)), wf: f.has(41) ? num(f.get(41)) : 1 }); }
+    } else if (r.type === "STYLE") {
+      if (f.get(2)) out.styles.set(f.get(2).toUpperCase(), { name: f.get(2), h: num(f.get(40)), wf: f.has(41) ? num(f.get(41)) : 1,
+        font: f.get(3) || "", bigFont: f.get(4) || "", oblique: f.has(50) ? num(f.get(50)) * Math.PI / 180 : 0, family: (r.xs || []).find((x) => String(x).trim())?.trim() || "", flags: r.xl?.[0] || 0 });
+    }
   }
 }
 

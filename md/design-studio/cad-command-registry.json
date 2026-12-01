@@ -4,10 +4,10 @@
     "referenceCommands": 290,
     "applicable": 274,
     "excluded": 16,
-    "verified": 72,
+    "verified": 73,
     "implementedUnverified": 2,
-    "notStarted": 200,
-    "verifiedCoveragePercent": 26.3,
+    "notStarted": 199,
+    "verifiedCoveragePercent": 26.6,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -472,18 +472,20 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Write a line of text (start point, height, rotation, then type the text).",
+      "help": "Write a line of text (start point, height, rotation, then type the text). Style option: choose the text style.",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
+          "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_phase3.mjs",
+          "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -510,6 +512,7 @@
         "unit": [
           "tests/studio_draft2.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -1623,6 +1626,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs",
           "dev/e2e_studio.mjs (Ctrl+A)"
         ]
@@ -2567,6 +2571,7 @@
           "tests/studio_modify.test.mjs",
           "tests/studio_office_standard.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2946,18 +2951,25 @@
       "autocadAliases": [
         "ST"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "STYLE",
+      "studioAliases": [
+        "ST"
+      ],
       "category": "Annotation",
       "specSection": 19,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_textstyle.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -3000,6 +3012,7 @@
         "unit": [
           "tests/studio_draft2.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -3595,6 +3608,7 @@
         "unit": [
           "tests/studio_blocks.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -3721,7 +3735,8 @@
           "dev/e2e_office.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
-          "dev/e2e_phase4a.mjs"
+          "dev/e2e_phase4a.mjs",
+          "dev/e2e_textstyle.mjs"
         ]
       }
     },
@@ -4536,6 +4551,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }

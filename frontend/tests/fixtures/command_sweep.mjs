@@ -135,6 +135,7 @@ export const SWEEP = [
   { cmd: "UNITS", host: true, run: ["UNITS"], page: "!!document.querySelector('.mds-modal') && /unit/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "LAYER", host: true, run: ["LAYER"], page: "!!document.querySelector('.mds-modal') && /layer/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "OSNAP", host: true, run: ["OSNAP"], page: "!!document.querySelector('.mds-modal') && /snap/i.test(document.querySelector('.mds-modal').innerText)" },
+  { cmd: "STYLE", host: true, run: ["STYLE"], page: "!!document.querySelector('.mds-modal') && /text style/i.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[aria-label=\"Style font\"]')" },
   { cmd: "DIMSTYLE", host: true, run: ["DIMSTYLE"], page: "!!document.querySelector('.mds-modal') && /dimension/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "DXFIN", host: true, run: ["DXFIN"], page: "!!document.querySelector('.mds-modal') && document.querySelector('.mds-modal').innerText.includes('Import DWG / DXF') && !!document.querySelector('.mds-modal input[type=file]')" },
   { cmd: "LAYOUT", seed: [["LINE", "0,0", "5000,0", ""]], run: ["LAYOUT", "N", "Plan"],

@@ -3,7 +3,7 @@
 import { openDwg } from "./container.js";
 import { readObjectMap } from "./objects.js";
 import { readClasses } from "./classes.js";
-import { parseObject } from "./parse.js";
+import { eedValues, parseObject } from "./parse.js";
 import { DwgError } from "./bits.js";
 
 export { DwgError };
@@ -46,7 +46,11 @@ export function readDwg(bytes, { onProgress } = {}) {
   for (const o of objects.values()) {
     if (o.typeName === "LAYER") layers.set(o.handle, o.data);
     else if (o.typeName === "LTYPE") ltypes.set(o.handle, o.data);
-    else if (o.typeName === "STYLE") styles.set(o.handle, o.data);
+    // a TrueType style may keep its font only as a family name in the ACAD extended data (the font file left empty)
+    else if (o.typeName === "STYLE") {
+      const x = eedValues(o.common?.eed), fam = x.strings.find((v) => v.trim());
+      styles.set(o.handle, fam ? { ...o.data, family: fam.trim(), flags: x.longs[0] || 0 } : o.data);
+    }
     else if (o.typeName === "BLOCK_HEADER") blocks.set(o.handle, { ...o.data, handle: o.handle, entities: [] });
   }
   let modelHandle = null, paperHandle = null;
