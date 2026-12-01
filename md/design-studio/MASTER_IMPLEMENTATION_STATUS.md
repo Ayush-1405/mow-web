@@ -4,15 +4,15 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-01**. Branch `studio-p4` (worktree `wt-p4`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-01**. Branch `studio-layout` (worktree `wt-layout`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4 and this batch.
+import, Phase 3 batches 1–4, P4a, DXF and this batch (layouts and PDF).
 
 ## Honest position
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
-- Verified command coverage is **67 / 274 = 24.5 %**.
+- Verified command coverage is **72 / 274 = 26.3 %**.
 - 3D, architecture, furniture engineering, manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
@@ -26,8 +26,8 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 2 | Precision geometry, drawing, selection, coordinates, units, transforms, undo, persistence | **VERIFIED** (2D) | UCS and 3D input come later. |
 | 3 | Drafting productivity: editing, snaps, tracking, dynamic input, grips, shortcuts, variables | **PARTIAL** | Editing set verified. Missing: dynamic input, SETVAR / system variables, multifunction grips, more snaps (EXT, PAR, APP, NOD, GCE, FROM, M2P). |
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
-| 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions and text verified. **Not started:** paper space, layouts, viewports, vector PDF, title blocks, batch plot, TABLE, MLEADER styles. |
-| 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). **Not started:** references, PDF/SVG export, audit/recover. |
+| 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
+| 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
 | 7 | Architecture | NOT STARTED | |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
@@ -62,6 +62,15 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | File › Import DWG / DXF… (`DXFIN`), File › Export DXF… (`DXFOUT`) | `dev/e2e_dxf.mjs` 11/11; command sweep 68/68 in the browser |
 | Totals | Node: 281 tests, 276 pass, 5 TODO, 0 fail. Browser: all 10 suites pass (incl. the DWG import of all 4 drawings, 11/11 each). |
 
+## Batch "Layouts and PDF" (2026-12-01)
+
+| Item | Evidence |
+|---|---|
+| Layouts in the drawing (`core/layout.js`), every change undoable; layout tabs; page setup panel; LAYOUT, MVIEW, PAGESETUP | `tests/studio_plot.test.mjs`; `dev/e2e_layout.mjs` |
+| Viewports at exact standard, architectural or typed scales; move by drag, pan by Ctrl+drag | Same; real mouse in the browser |
+| Own vector PDF writer (`io/pdf.js`) and plot engine (`render/plot.js`), shared with the screen; title block; mono / colour; line weights; PLOT (layout or model fit / scale); PUBLISH | **5000 mm at 1:50 measured 100.0000 mm** in node and in the browser download; pdf-lib opens every file; Edge's PDF viewer shows it correctly; the 4 real drawings plotted |
+| Totals | Node: 301 tests, 296 pass, 5 TODO, 0 fail. Browser: 10 suites, 182 checks, all pass (sweep 73/73, layout 24/24) — see TEST_REPORT §16. |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -79,6 +88,11 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 - **DXF export writes AutoCAD 2000 (AC1015)**, readable by every AutoCAD since 2000. Each dimension carries its own drawn block, so
   AutoCAD shows it exactly as the Studio does.
 - **Hatch scale on import is taken from the pattern lines in the file**, which is exact whatever pattern file AutoCAD used.
+- **Paper space is millimetres** whatever the drawing units; a viewport scale is "model mm per paper mm" (50 = 1:50, 48 = 1/4" = 1'-0").
+- **On a layout tab only layout, plot and general commands run**; drawing commands explain that they work in model space
+  (drawing on the sheet itself comes later).
+- **Plots use the PDF's standard Helvetica font**; characters it cannot show print as "?" and are counted in the dialog.
+- **The title block is a standard Studio one with editable fields** until the Owner supplies the company's own title block file.
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 
@@ -86,11 +100,8 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
    designer opens an exported DXF in AutoCAD, and 2–3 real AutoCAD-saved DXFs go into `design-samples/dxf`.
-2. **Phase 5 — Paper layouts:**
-   - layout, viewports and scales;
-   - title block from a company block with attributes;
-   - vector PDF, checked by measuring that a 1:50 plot of 5000 mm is 100 mm;
-   - batch plot.
+2. ~~Phase 5 — Paper layouts, viewports, scales, vector PDF, batch plot~~ **done 2026-12-01**, see PLOT_PDF_REPORT.md. Open items:
+   the company's own title block (needs the file); a printed sheet measured with a scale rule (needs a printer).
 3. **§6 shortcut engine:** a central configurable map with profiles, conflict detection and a searchable reference. Add F1, F2,
    F12 and Ctrl+P, X, 1, 9, 0. F11 and Ctrl+Tab are reserved by the browser, so they get tested substitutes.
 4. **§24 system variables:** typed registry plus SETVAR for the settings that already exist (OSMODE, ORTHOMODE, GRIDMODE,
@@ -108,5 +119,6 @@ npm test                                          # all node tests
 npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio harness (fake API, no real data)
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
+node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

@@ -7,6 +7,8 @@ import * as E from "./core/entities.js";
 import { findSnap, gridSnap, orthoPoint, pickAt, rectSelect, trackPoint } from "./core/snap.js";
 import { formatAngle, formatLength } from "./core/units.js";
 import { View, drawBase, drawOverlay } from "./render/renderer.js";
+import { drawPaperView, viewportAt } from "./render/plot.js";
+import * as L from "./core/layout.js";
 import * as api from "./api.js";
 
 const PICK_PX = 6;       // pick box half-size in screen pixels
@@ -16,6 +18,10 @@ const GRIP_PX = 7;
 const TRACK_PX = 8;      // how close the cursor must be to a tracking path
 const DWELL_MS = 350;    // pause this long on a snap point to acquire it for object snap tracking
 const MAX_ACQUIRED = 5;
+
+// commands that make sense while a paper layout is shown (everything else draws in model space: switch to Model first)
+const PAPER_COMMANDS = new Set(["LAYOUT", "MVIEW", "PLOT", "PUBLISH", "PAGESETUP", "UNDO", "REDO", "SAVE", "HELP", "REGEN", "LAYER", "UNITS",
+  "DXFOUT", "DXFIN", "DIMSTYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST"]);
 
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
@@ -39,6 +45,8 @@ export class TabController {
     this.guides = null; this.acquired = []; this._dwell = null;
     this.press = null;   // { btn, start screen, startWorld, mode: "pending"|"rect"|"pan"|"grip", grip }
     this.fitted = false;
+    // paper layouts: space = null (model) or the id of the layout shown; paperView in paper mm; paperSel = selected viewport
+    this.space = null; this.paperView = new View(); this.paperFitted = new Set(); this.paperSel = null;
     this._raf = 0; this._needBase = true; this._needOverlay = true;
     this._recoveryTimer = 0;
     this.engine = new CommandEngine({
@@ -64,6 +72,15 @@ export class TabController {
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
       onSelectionEnter: () => this.engine.submitSelection(this.cmdSelection || []),
       onSelectAllForCommand: () => { this.cmdSelection = this.allEditable(); this.engine.submitSelection(this.cmdSelection); },
+      canStart: (name) => {
+        if (!this.space || PAPER_COMMANDS.has(name)) return true;
+        this.engine.log(`${name} works in model space. Click the Model tab below the drawing (or type LAYOUT, S, Model).`);
+        return false;
+      },
+      space: {
+        layout: () => this.layout, set: (id) => this.setSpace(id), select: (id) => { this.paperSel = id; this.redraw(); this.emit(); },
+        defaults: () => this.layoutDefaults(),
+      },
     });
     this.cmdSelection = null;
     this.drawing.onChange(() => this.onDrawingChange());
@@ -77,6 +94,9 @@ export class TabController {
   get readOnly() { return !!this.meta.readOnly; }
 
   onDrawingChange() {
+    // a layout removed (undo, delete): back to model space; a removed viewport is no longer selected
+    if (this.space && !this.layout) { this.space = null; this.paperSel = null; }
+    if (this.paperSel && !this.layout?.viewports.some((v) => v.id === this.paperSel)) this.paperSel = null;
     // keep the selection valid
     this.selection = this.selection.filter((id) => this.drawing.get(id));
     if (this.hover) this.hover = this.drawing.get(this.hover.id) || null;   // the highlight shows the object as it is now
@@ -105,6 +125,11 @@ export class TabController {
       case "HELP": ui.openHelp(); break;
       case "DXFOUT": ui.openDxfExport?.(); break;
       case "DXFIN": ui.importFile?.(); break;
+      case "PLOT": ui.openPlot?.(); break;
+      case "PUBLISH": ui.openPublish?.(); break;
+      case "PAGESETUP":
+        if (!this.layout) { const first = (this.drawing.doc.layouts || [])[0]; if (first) this.setSpace(first.id); else { this.engine.log("There is no layout yet. Type LAYOUT N to make one."); break; } }
+        ui.openPageSetup?.(); break;
       default: break;
     }
   }
@@ -140,6 +165,59 @@ export class TabController {
     this.emit();
   }
 
+  // ------------------------------------------------------------------ paper layouts
+  get layout() { return this.space ? (this.drawing.doc.layouts || []).find((l) => l.id === this.space) || null : null; }
+  get layouts() { return this.drawing.doc.layouts || []; }
+  /** The view the mouse works in: the sheet (paper mm) on a layout tab, model space otherwise. */
+  get activeView() { return this.space ? this.paperView : this.view; }
+  /** Title block values for a new layout: project, drawing name and today's date. */
+  layoutDefaults() {
+    const d = new Date(), p = (n) => String(n).padStart(2, "0");
+    return { project: this.meta.projectLabel || "", title: (this.meta.name || "").replace(/ — R\d+.*$/, ""), date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+  }
+  /** Show a layout (id) or model space (null). */
+  setSpace(id) {
+    if (id && !this.layouts.some((l) => l.id === id)) return false;
+    if (id === this.space) return true;
+    this.space = id || null;
+    this.press = null; this.hover = null; this.snap = null; this.guides = null;
+    if (this.selection.length) this.selection = [];
+    const lo = this.layout;
+    this.paperSel = lo?.viewports[0]?.id || null;
+    if (lo && !this.paperFitted.has(lo.id) && this.paperView.w > 1) { this.fitPaper(); this.paperFitted.add(lo.id); }
+    this.redraw(); this.emit();
+    return true;
+  }
+  fitPaper() {
+    const lo = this.layout;
+    if (!lo) return;
+    const { w, h } = L.paperSize(lo);
+    this.paperView.fit({ minX: 0, minY: 0, maxX: w, maxY: h }, 0.04);
+  }
+  /** Change layouts in one undoable step. fn(list) returns the new list. Returns an error message or null. */
+  changeLayouts(label, fn) {
+    if (this.readOnly) return "This is a read-only revision.";
+    try {
+      const next = fn(JSON.parse(JSON.stringify(this.layouts)));
+      this.drawing.transact(label, (tx) => tx.set("layouts", next));
+      return null;
+    } catch (err) { return err.message || String(err); }
+  }
+  updateLayout(id, patch, label = "Page setup") {
+    return this.changeLayouts(label, (list) => list.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  }
+  updateViewport(layoutId, vpId, patch, label = "Viewport") {
+    const lo = this.layouts.find((l) => l.id === layoutId), vp = lo?.viewports.find((v) => v.id === vpId);
+    if (!vp) return "That viewport no longer exists.";
+    const next = { ...vp, ...patch };
+    const err = L.viewportError(next);
+    if (err) return err;
+    return this.changeLayouts(label, (list) => list.map((l) => (l.id === layoutId ? { ...l, viewports: l.viewports.map((v) => (v.id === vpId ? next : v)) } : l)));
+  }
+  removeViewport(layoutId, vpId) {
+    return this.changeLayouts("Delete viewport", (list) => list.map((l) => (l.id === layoutId ? { ...l, viewports: l.viewports.filter((v) => v.id !== vpId) } : l)));
+  }
+
   // ------------------------------------------------------------------ canvases
   attach(base, overlay) { this.baseCanvas = base; this.overlayCanvas = overlay; this.redraw(); }
   detach() { this.baseCanvas = null; this.overlayCanvas = null; cancelAnimationFrame(this._raf); this._raf = 0; }
@@ -148,11 +226,13 @@ export class TabController {
   resize(w, h) {
     const first = this.view.w <= 1;
     this.view.w = w; this.view.h = h;   // the view keeps its centre and scale when the window resizes
-    if (!this.fitted || first) { this.zoomExtents(false); this.fitted = true; }
+    this.paperView.w = w; this.paperView.h = h;
+    if (!this.fitted || first) { this.view.fit(this.drawing.extents()); this.fitted = true; }
+    if (this.layout && !this.paperFitted.has(this.layout.id)) { this.fitPaper(); this.paperFitted.add(this.layout.id); }
     this.redraw();
   }
   zoomExtents(redraw = true) {
-    this.view.fit(this.drawing.extents());
+    if (this.layout) this.fitPaper(); else this.view.fit(this.drawing.extents());
     if (redraw) this.redraw();
   }
   redraw() { this._needBase = true; this._needOverlay = true; this._schedule(); }
@@ -162,6 +242,13 @@ export class TabController {
     this._raf = requestAnimationFrame(() => {
       this._raf = 0;
       const p = this.env.prefs();
+      let lo = this.layout;
+      if (lo && this._panPreview) { const pp = this._panPreview; lo = { ...lo, viewports: lo.viewports.map((v) => (v.id === pp.id ? pp : v)) }; }
+      if (lo) {
+        if (this._needBase && this.baseCanvas) { drawPaperView(this.baseCanvas, { drawing: this.drawing, layout: lo, view: this.paperView, selected: this.paperSel, themeName: p.theme }); this._needBase = false; }
+        if (this._needOverlay && this.overlayCanvas) { drawOverlay(this.overlayCanvas, this.paperView, this.paperOverlayState(), p.theme); this._needOverlay = false; }
+        return;
+      }
       if (this._needBase && this.baseCanvas) {
         drawBase(this.baseCanvas, { drawing: this.drawing, view: this.view, selection: this.selection, themeName: p.theme, grid: p.grid, lwt: p.lwt, gridBase: this.drawing.doc.settings.grid || 100 });
         this._needBase = false;
@@ -190,6 +277,59 @@ export class TabController {
       hover: picking && !this.press ? this.hover : null, crosshair: true, picking, cursorSize: this.env.prefs().cursorSize ?? 100,
       guides: this.guides, acquired: this.wantsPoint() ? this.acquired : null,
     };
+  }
+
+  paperOverlayState() {
+    const req = this.engine.request, pr = this.press;
+    let preview = req && this.cursorWorld ? this.engine.preview(this.cursorWorld) : [];
+    if (pr?.mode === "vpmove" && pr.next) {
+      const v = pr.next;
+      preview = [{ type: "polyline", pts: [{ x: v.x, y: v.y }, { x: v.x + v.w, y: v.y }, { x: v.x + v.w, y: v.y + v.h }, { x: v.x, y: v.y + v.h }], closed: true }];
+    }
+    return { cursor: this.cursor, cursorWorld: this.cursorWorld, base: req?.base || null, preview, crosshair: true, picking: !req, cursorSize: this.env.prefs().cursorSize ?? 100,
+      tip: pr?.mode === "vppan" ? "Panning the drawing inside the viewport" : pr?.mode === "vpmove" ? "Moving the viewport" : null };
+  }
+  // paper space mouse: pan / zoom the sheet, pick points for MVIEW, select a viewport, drag it (move) or Ctrl+drag (pan inside)
+  paperMove(s) {
+    this.cursor = s;
+    const pr = this.press;
+    this.cursorWorld = this.paperView.toWorld(s);
+    if (pr?.mode === "pan") { this.paperView.panPixels(s.x - pr.last.x, s.y - pr.last.y); pr.last = s; this.redraw(); return; }
+    if (pr && (pr.mode === "vp-pending" || pr.mode === "vpmove" || pr.mode === "vppan")) {
+      if (pr.mode === "vp-pending" && Math.hypot(s.x - pr.start.x, s.y - pr.start.y) > DRAG_PX && !this.readOnly) pr.mode = pr.ctrl ? "vppan" : "vpmove";
+      const dx = (s.x - pr.start.x) / this.paperView.scale, dy = -(s.y - pr.start.y) / this.paperView.scale;
+      if (pr.mode === "vpmove") pr.next = { ...pr.vp, x: Math.round(pr.vp.x + dx), y: Math.round(pr.vp.y + dy) };
+      if (pr.mode === "vppan") { pr.next = { ...pr.vp, cx: pr.vp.cx - dx * pr.vp.scale, cy: pr.vp.cy - dy * pr.vp.scale }; this._panPreview = pr.next; this.redraw(); }
+    }
+    this.redrawOverlay();
+    this.emit();
+  }
+  paperDown(btn, s, { ctrl = false } = {}) {
+    this.cursor = s;
+    if (btn === 1) { this.press = { btn, start: s, last: s, mode: "pan" }; return; }
+    if (btn !== 0) return;
+    if (this.wantsPoint()) { this.press = { btn, start: s, mode: "point" }; return; }
+    const lo = this.layout, vp = lo && viewportAt(lo, this.paperView.toWorld(s), 3 / this.paperView.scale);
+    this.paperSel = vp ? vp.id : null;
+    this.press = vp ? { btn, start: s, mode: "vp-pending", vp: { ...vp }, ctrl } : null;
+    this.redraw(); this.emit();
+  }
+  paperUp(btn, s) {
+    const pr = this.press;
+    this.press = null;
+    this._panPreview = null;
+    if (!pr) return;
+    if (pr.mode === "point") {
+      // a point picked on the sheet: to 0.1 mm (paper sizes are typed and read in tenths of a millimetre)
+      const p = this.paperView.toWorld(s), r = (v) => Math.round(v * 10) / 10;
+      this.engine.submitPoint({ x: r(p.x), y: r(p.y) }, null); this.redraw(); this.emit(); return;
+    }
+    if ((pr.mode === "vpmove" || pr.mode === "vppan") && pr.next) {
+      const lo = this.layout;
+      const err = lo && this.updateViewport(lo.id, pr.vp.id, pr.mode === "vpmove" ? { x: pr.next.x, y: pr.next.y } : { cx: pr.next.cx, cy: pr.next.cy }, pr.mode === "vpmove" ? "Move viewport" : "Pan viewport");
+      if (err) this.engine.log(err);
+    }
+    this.redraw(); this.emit();
   }
 
   // ------------------------------------------------------------------ pointer input
@@ -236,6 +376,7 @@ export class TabController {
     else { this.acquired.push({ point: snap.point, type: snap.type }); if (this.acquired.length > MAX_ACQUIRED) this.acquired.shift(); }
   }
   pointerMove(s) {
+    if (this.layout) { this.paperMove(s); return; }
     this.cursor = s;
     const press = this.press;
     if (press && press.mode === "pending" && Math.hypot(s.x - press.start.x, s.y - press.start.y) > DRAG_PX) {
@@ -280,7 +421,8 @@ export class TabController {
     }
     return null;
   }
-  pointerDown(btn, s, { shift = false } = {}) {
+  pointerDown(btn, s, { shift = false, ctrl = false } = {}) {
+    if (this.layout) { this.paperDown(btn, s, { ctrl }); return; }
     this.cursor = s;
     if (btn === 1) { this.press = { btn, start: s, last: s, mode: "pan" }; return; }
     if (btn !== 0) return;
@@ -288,6 +430,7 @@ export class TabController {
     this.press = { btn, start: s, mode: "pending", shift, grip: this.gripAt(s) };
   }
   pointerUp(btn, s) {
+    if (this.layout) { this.paperUp(btn, s); return; }
     const press = this.press;
     this.press = null;
     if (!press) return;
@@ -330,7 +473,7 @@ export class TabController {
   }
   wheel(s, deltaY) {
     const k = Math.pow(1.0015, -deltaY);
-    this.view.zoomAt(s, Math.min(4, Math.max(0.25, k)));
+    this.activeView.zoomAt(s, Math.min(4, Math.max(0.25, k)));
     this.redraw();
     if (this.cursor) this.pointerMove(this.cursor);
   }
@@ -339,6 +482,7 @@ export class TabController {
   escape() {
     if (this.press) { this.cancelPress(); return; }
     if (this.engine.active) { this.engine.cancel(); this.cmdSelection = null; this.redraw(); this.emit(); return; }
+    if (this.layout && this.paperSel) { this.paperSel = null; this.redraw(); this.emit(); return; }
     if (this.selection.length) this.setSelection([]);
   }
   /** Direction from the base point to the cursor (for direct distance entry). */

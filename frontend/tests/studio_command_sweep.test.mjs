@@ -11,7 +11,9 @@ function setup() {
   let selection = [];
   let clip = [];
   const log = [], view = [], host = [];
+  let space = null;   // like the screen: the layout shown (LAYOUT / MVIEW)
   const eng = new CommandEngine({
+    space: { layout: () => (drawing.doc.layouts || []).find((l) => l.id === space) || null, set: (id) => { space = id; }, select: () => {}, defaults: () => ({}) },
     drawing, units: () => ({ format: "mm", precision: 2 }),
     view: { pickTolerance: () => 2, zoomExtents: () => view.push("zoomExtents"), zoomBy: () => view.push("zoomBy"), zoomWindow: () => view.push("zoomWindow"), panBy: () => view.push("panBy") },
     selection: () => selection, setSelection: (ids) => { selection = ids; },

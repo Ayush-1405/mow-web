@@ -5,6 +5,7 @@ import * as E from "./entities.js";
 import { afterEdit } from "./depend.js";
 import { bboxUnion } from "./geom.js";
 import { DEFAULT_UNIT_SETTINGS } from "./units.js";
+import { sanitizeLayouts } from "./layout.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -81,6 +82,7 @@ export function validateDocument(raw) {
   for (const [id, e] of Object.entries(doc.entities || {})) if (!seen.has(id)) doc.unreadable.push(e);
   doc.entities = entities;
   doc.order = order;
+  if (doc.layouts !== undefined) doc.layouts = sanitizeLayouts(doc.layouts);     // paper layouts: bad values repaired
   doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };
 }

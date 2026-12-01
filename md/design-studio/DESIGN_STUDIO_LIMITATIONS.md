@@ -5,7 +5,8 @@ The full feature register (with status per feature) is in the app: Help › Feat
 ## Not built yet (shown disabled in the menus and ribbon, with their phase)
 - Trim, extend, offset, fillet, chamfer, arrays, stretch, join, break, explode, ellipse, spline, polygon, hatch (Phase 3).
 - Text, dimensions, leaders, tables, blocks, constraints, polar tracking, object tracking, dynamic input (Phase 3).
-- DXF import/export, reference images, paper layouts (Layout1/Layout2 tabs are disabled), plotting/PDF, named views (Phase 4).
+- Reference images and named views (Phase 4). (DXF import/export, paper layouts and vector PDF plotting are built — see DXF_COMPATIBILITY_REPORT.md and PLOT_PDF_REPORT.md.)
+- Layouts: no drawing on the sheet itself, no per-viewport layer freeze, standard title block only (the company's own title block needs its file), Helvetica only in PDFs.
 - Walls/rooms/doors/windows (5), 3D (6), furniture engineering (7), cutting lists/BOM (8), business workflow links (9),
   rendering (10), AI (11).
 - DWG: the Studio has its own DWG reader (Owner decision 2026-12-01: no outside converter). It imports AutoCAD 2004 / 2010 / 2013 / 2018
@@ -19,7 +20,7 @@ The full feature register (with status per feature) is in the app: Help › Feat
   and the person confirms before importing.
 
 ## Behaviour to know
-- Linetype dash patterns are drawn at a fixed screen size (not scaled to paper); plotting rules come with layouts.
+- On screen, linetype dash patterns are drawn at a fixed screen size. In plots they are measured on paper (PLOT_PDF_REPORT.md).
 - Lineweight display (LWT) approximates 96 dpi on screen.
 - The drafting workspace is desktop-first: it needs a mouse, keyboard and a wide screen. The launcher list works on phones.
 - Grip editing is drag-to-move (click-hot-grip-then-click is not implemented).

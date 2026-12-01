@@ -4,10 +4,10 @@
     "referenceCommands": 290,
     "applicable": 274,
     "excluded": 16,
-    "verified": 67,
+    "verified": 72,
     "implementedUnverified": 2,
-    "notStarted": 205,
-    "verifiedCoveragePercent": 24.5,
+    "notStarted": 200,
+    "verifiedCoveragePercent": 26.3,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -35,6 +35,7 @@
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
+          "dev/e2e_layout.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -130,6 +131,7 @@
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
+          "dev/e2e_layout.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -479,6 +481,7 @@
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
+          "dev/e2e_layout.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -4400,18 +4403,25 @@
       "autocadAliases": [
         "LO"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "LAYOUT",
+      "studioAliases": [
+        "LO"
+      ],
       "category": "Paper space",
       "specSection": 28,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Paper layouts (sheets to plot): New, Copy, Rename, Delete, Set (show a layout or Model), ? (list).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_plot.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -4419,18 +4429,26 @@
       "autocadAliases": [
         "MV"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "MVIEW",
+      "studioAliases": [
+        "MV"
+      ],
       "category": "Paper space",
       "specSection": 28,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Add a viewport to the current layout: pick two corners on the sheet (or Fit = the free area). It shows the whole drawing at a standard scale.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_plot.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_layout.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -4474,18 +4492,22 @@
     {
       "command": "PAGESETUP",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "PAGESETUP",
       "studioAliases": [],
       "category": "Paper space",
       "specSection": 28,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Page setup of the current layout: paper size, orientation, plot style, title block and viewports.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -4493,35 +4515,46 @@
       "autocadAliases": [
         "PRINT"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "PLOT",
+      "studioAliases": [
+        "PRINT"
+      ],
       "category": "Paper space",
       "specSection": 28,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Plot to a vector PDF at true scale: the current layout, or model space (extents) on a chosen paper size.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "PUBLISH",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "PUBLISH",
       "studioAliases": [],
       "category": "Paper space",
       "specSection": 28,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Batch plot: several layouts into one multi-page PDF.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_layout.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
