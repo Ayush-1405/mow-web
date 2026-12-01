@@ -33,7 +33,8 @@ test("T3 units: 8' 6\" = 2590.8 mm and the other accepted forms", () => {
   ];
   for (const [s, mm] of cases) { const r = parseLength(s); assert.ok(r.ok, s); close(r.mm, mm, 1e-9, s); }
   close(parseLength("10", "in").mm, 254);       // bare number in the drawing unit
-  for (const bad of ["", "abc", "1/0", "5 parsecs", "2+2", "1e999", "alert(1)"]) assert.equal(parseLength(bad).ok, false, bad);
+  for (const bad of ["", "abc", "1/0", "5 parsecs", "1e999", "alert(1)", "2+", "2 m * 2 m"]) assert.equal(parseLength(bad).ok, false, bad);
+  close(parseLength("2+2").mm, 4);              // calculations are accepted since the calculator (spec §15); still no eval
   assert.equal(MM_PER.in, 25.4); assert.equal(MM_PER.ft, 304.8); assert.equal(MM_PER.m, 1000);
 });
 

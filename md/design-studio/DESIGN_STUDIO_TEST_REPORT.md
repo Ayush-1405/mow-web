@@ -192,3 +192,18 @@ detach, delete; constraints parallel / horizontal / equal / coincident / fix, im
 updated: a polyline with an arc segment is now kept whole (length (5π + 10 + 10√2) × 25.4). Full suite 176/176.
 Browser (`dev/e2e_phase3d.mjs`, real mouse): associative DIMLINEAR by clicking wall ends, the dimension follows the wall's end grip
 dragged to 5000, Parallel from the Parametric ribbon (sin of the angle between = 9e-17), PLINE arc, FILLET P — 5/5.
+
+## 14. Phase 4 batch "P4a": calculator, LENGTHEN, CHAMFER A/P, §44 dataset, command sweep (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_calc_lengthen.test.mjs` (calculator, prompts, LENGTHEN line/arc/polyline, reversePolyline, CHAMFER P and A) | 9 / 9 pass |
+| `tests/studio_math_dataset.test.mjs` (spec §44, rows 1–20) | 15 pass, 5 TODO (3D, furniture, walls, materials not built) |
+| `tests/studio_command_sweep.test.mjs` (every built command by full name; completeness check) | 67 / 67 pass |
+| All node tests (`npm test`) | 270: 265 pass, 5 TODO, 0 fail |
+| `dev/e2e_phase4a.mjs` (real browser: typed calculation, LENGTHEN and CHAMFER from the ribbon by mouse, CHAMFER P + Ctrl+Z, Calculator) | 6 / 6 pass |
+| `dev/e2e_command_sweep.mjs` (real browser, real keyboard: 66 commands by full name, fresh page each) | 66 / 66 pass (ZOOM, PAN, REGEN only show that they run: their effect is not visible to the test, and they are not counted as browser evidence) |
+| Earlier browser suites re-run on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5: all pass |
+
+Changed expectation: `parseLength("2+2")` used to be refused. Since the calculator (spec §15) it gives 4. Code (`alert(1)`)
+and invalid input are still refused.

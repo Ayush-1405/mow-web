@@ -349,6 +349,128 @@ export function filletPolyline(e, r) {
   return { update: { ...e, pts, b, closed: !!e.closed }, filleted: done, skipped };
 }
 
+/**
+ * CHAMFER every corner between two straight segments of a polyline: d1 along the incoming segment, d2 along the
+ * outgoing one. A segment gives at most half its length to the chamfer at either end.
+ */
+export function chamferPolyline(e, d1, d2) {
+  if (e.type !== "polyline") return { error: "Select a polyline." };
+  if (!(d1 >= 0 && d2 >= 0) || (d1 === 0 && d2 === 0)) return { error: "Set chamfer distances greater than zero first (D)." };
+  const m = e.pts.length, closed = !!e.closed && m > 2;
+  const pts = [], b = [];
+  let done = 0, skipped = 0;
+  for (let i = 0; i < m; i++) {
+    const P = e.pts[i];
+    const prevI = (i - 1 + m) % m;
+    const straight = (closed || (i > 0 && i < m - 1)) && Math.abs(bulgeAt(e, prevI)) < 1e-12 && Math.abs(bulgeAt(e, i)) < 1e-12;
+    if (straight) {
+      const A = e.pts[prevI], B = e.pts[(i + 1) % m];
+      const u1 = G.normalize(G.sub(A, P)), u2 = G.normalize(G.sub(B, P));
+      if (Math.abs(G.cross(u1, u2)) > 1e-9) {
+        if (d1 <= G.dist(A, P) / 2 + 1e-9 && d2 <= G.dist(B, P) / 2 + 1e-9) {
+          pts.push(G.add(P, G.mul(u1, d1))); b.push(0);
+          pts.push(G.add(P, G.mul(u2, d2))); b.push(0);
+          done++;
+          continue;
+        }
+        skipped++;
+      }
+    }
+    pts.push(P); b.push(bulgeAt(e, i));
+  }
+  if (!done) return { error: skipped ? "The distances are too large for these corners." : "There are no corners between straight segments to chamfer." };
+  const out = { ...e, pts, closed: !!e.closed };
+  if (b.some((x) => Math.abs(x) > 1e-12)) out.b = b; else delete out.b;
+  return { update: out, chamfered: done, skipped };
+}
+
+/** Second chamfer distance for the angle method: d along the first line, the cut at angle ang (radians) to it. */
+export function chamferDistanceFromAngle(l1, p1, l2, p2, d, ang) {
+  const c = corner(l1, p1, l2, p2);
+  if (c.error) return c;
+  const theta = Math.acos(Math.max(-1, Math.min(1, G.dot(c.s1.u, c.s2.u))));   // corner angle at X
+  const third = Math.PI - theta - ang;                                          // angle at the second cut point
+  if (!(ang > 0) || third <= 1e-9) return { error: "That angle never meets the second line." };
+  return { d2: (d * Math.sin(ang)) / Math.sin(third) };                         // law of sines in triangle X, T1, T2
+}
+
+// ------------------------------------------------------------------ LENGTHEN
+/** Length of a line, arc or open polyline (null for others). */
+export function curveLength(e) {
+  if (e.type === "line" || e.type === "arc" || (e.type === "polyline" && !e.closed)) return E.entityLength(e);
+  return null;
+}
+/**
+ * Change the length of a line, arc or open polyline at the end nearer to `pick`.
+ * mode: "delta" (value = mm to add, negative shortens), "deltaAngle" (arcs: radians to add), "percent" (value = % of now),
+ * "total" (value = new total length), "totalAngle" (arcs: new included angle), "dynamic" (value = a point: the end goes there).
+ */
+export function lengthen(e, pick, mode, value) {
+  const L = curveLength(e);
+  if (L === null) return { error: "Only lines, arcs and open polylines can be lengthened." };
+  if (e.type !== "arc" && (mode === "deltaAngle" || mode === "totalAngle")) return { error: "An angle can only be given for arcs." };
+  const atEnd = (s, t) => G.dist(pick, t) <= G.dist(pick, s);
+  let newL;
+  if (mode === "delta") newL = L + value;
+  else if (mode === "percent") { if (!(value > 0)) return { error: "The percentage must be above zero." }; newL = (L * value) / 100; }
+  else if (mode === "total") newL = value;
+  else if (mode === "deltaAngle") newL = L + e.r * value;
+  else if (mode === "totalAngle") newL = e.r * value;
+  else if (mode !== "dynamic") return { error: "Unknown LENGTHEN method." };
+
+  if (e.type === "line") {
+    const end = atEnd(e.a, e.b), fixed = end ? e.a : e.b, moving = end ? e.b : e.a;
+    const u = G.normalize(G.sub(moving, fixed));
+    if (mode === "dynamic") newL = G.dot(G.sub(value, fixed), u);
+    if (!(newL > G.TOL.zeroLength)) return { error: "That would shorten the line to nothing." };
+    const p = G.add(fixed, G.mul(u, newL));
+    return { update: end ? { ...e, b: p } : { ...e, a: p } };
+  }
+  if (e.type === "arc") {
+    const s = G.arcPoint(e.c, e.r, e.a0), t = G.arcPoint(e.c, e.r, e.a1), end = atEnd(s, t);
+    let sweep;
+    if (mode === "dynamic") sweep = end ? G.ccwSweep(e.a0, G.angleOf(e.c, value)) : G.ccwSweep(G.angleOf(e.c, value), e.a1);
+    else sweep = newL / e.r;
+    if (!(sweep * e.r > G.TOL.zeroLength)) return { error: "That would shorten the arc to nothing." };
+    if (sweep >= G.TAU - 1e-9) return { error: "That would make the arc a full circle or more." };
+    return { update: end ? { ...e, a1: G.normAngle(e.a0 + sweep) } : { ...e, a0: G.normAngle(e.a1 - sweep) } };
+  }
+  // open polyline: the end segment changes (straight: longer / shorter; arc: same radius, new sweep)
+  const n = e.pts.length;
+  const end = atEnd(e.pts[0], e.pts[n - 1]);
+  let pl = e;
+  if (!end) pl = reversePolyline(e);                             // work on the last segment, then turn back
+  const i = n - 2, A = pl.pts[i], B = pl.pts[n - 1], bu = bulgeAt(pl, i);
+  const segL = Math.abs(bu) < 1e-12 ? G.dist(A, B) : Math.abs(4 * Math.atan(bu)) * G.bulgeArc(A, B, bu).r;
+  let out;
+  if (Math.abs(bu) < 1e-12) {
+    const u = G.normalize(G.sub(B, A));
+    const nl = mode === "dynamic" ? G.dot(G.sub(value, A), u) : segL + (newL - L);
+    if (!(nl > G.TOL.zeroLength)) return { error: "That would shorten the end segment to nothing (use a smaller value or BREAK)." };
+    out = { ...pl, pts: [...pl.pts.slice(0, -1), G.add(A, G.mul(u, nl))] };
+  } else {
+    const arc = G.bulgeArc(A, B, bu), ccw = bu > 0, sA = G.angleOf(arc.c, A);
+    let th;
+    if (mode === "dynamic") th = ccw ? G.ccwSweep(sA, G.angleOf(arc.c, value)) : G.ccwSweep(G.angleOf(arc.c, value), sA);
+    else th = (segL + (newL - L)) / arc.r;
+    if (!(th * arc.r > G.TOL.zeroLength)) return { error: "That would shorten the end segment to nothing." };
+    if (th >= G.TAU - 1e-9) return { error: "That would turn the end arc into a full circle." };
+    const nb = [...(pl.b || new Array(n).fill(0))];
+    nb[i] = (ccw ? 1 : -1) * Math.tan(th / 4);
+    out = { ...pl, pts: [...pl.pts.slice(0, -1), G.arcPoint(arc.c, arc.r, sA + (ccw ? th : -th))], b: nb };
+  }
+  return { update: end ? out : { ...reversePolyline(out), id: e.id } };
+}
+/** The same open polyline run the other way (bulges move one place and change sign). */
+export function reversePolyline(e) {
+  const n = e.pts.length, pts = [...e.pts].reverse();
+  if (!e.b) return { ...e, pts };
+  const b = new Array(n).fill(0);
+  for (let k = 0; k < n - 1; k++) b[k] = -(e.b[n - 2 - k] || 0);
+  if (e.closed) b[n - 1] = -(e.b[n - 1] || 0);
+  return { ...e, pts, b };
+}
+
 // ------------------------------------------------------------------ FILLET / CHAMFER (two lines)
 function corner(l1, p1, l2, p2) {
   if (l1.type !== "line" || l2.type !== "line") return { error: "Pick two lines (explode a polyline first with X)." };

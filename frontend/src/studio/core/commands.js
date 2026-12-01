@@ -11,6 +11,7 @@ import * as M from "./modify.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { snapRef } from "./depend.js";
+import { evaluate } from "./expr.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 
@@ -23,6 +24,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   EL: "ELLIPSE", SPL: "SPLINE", H: "HATCH", BH: "HATCH", MT: "MTEXT", DRA: "DIMRADIUS", DDI: "DIMDIAMETER", DAN: "DIMANGULAR",
   LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
   GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
+  QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE",
 });
 
@@ -304,7 +306,7 @@ export function dimProps(ctx) {
   const h = st.textHeight > 0 ? st.textHeight : niceHeight(14 * worldPerPx);
   return { h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize } : {}) };
 }
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -417,24 +419,104 @@ def("FILLET", "Round (or square up, radius 0) the corner between two lines; P = 
   }
 });
 
-def("CHAMFER", "Cut the corner between two lines at two distances.", function* (ctx) {
+def("CHAMFER", "Cut the corner between two lines at two distances (D) or a distance and an angle (A); P = every corner of a polyline.", function* (ctx) {
   for (;;) {
-    ctx.message(`Chamfer distances = ${formatLength(LAST.chamferA, ctx.units())}, ${formatLength(LAST.chamferB, ctx.units())}`);
-    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("D", "Distance")], what: "a line" });
+    const u = ctx.units();
+    ctx.message(LAST.chamferMethod === "A"
+      ? `Chamfer length = ${formatLength(LAST.chamferA, u)}, angle = ${formatAngle(LAST.chamferAngle, u)}`
+      : `Chamfer distances = ${formatLength(LAST.chamferA, u)}, ${formatLength(LAST.chamferB, u)}`);
+    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("D", "Distance"), opt("A", "Angle"), opt("P", "Polyline")], what: "a line" });
     if (a.option?.key === "D") {
-      const v1 = yield { want: "value", kind: "length", prompt: "Specify first chamfer distance", defaultText: formatLength(LAST.chamferA, ctx.units()), allowNone: true };
+      const v1 = yield { want: "value", kind: "length", prompt: "Specify first chamfer distance", defaultText: formatLength(LAST.chamferA, u), allowNone: true };
       if (!v1.none) LAST.chamferA = Math.max(0, v1.value);
-      const v2 = yield { want: "value", kind: "length", prompt: "Specify second chamfer distance", defaultText: formatLength(LAST.chamferA, ctx.units()), allowNone: true };
+      const v2 = yield { want: "value", kind: "length", prompt: "Specify second chamfer distance", defaultText: formatLength(LAST.chamferA, u), allowNone: true };
       LAST.chamferB = v2.none ? LAST.chamferA : Math.max(0, v2.value);
+      LAST.chamferMethod = "D";
       continue;
+    }
+    if (a.option?.key === "A") {
+      const v1 = yield { want: "value", kind: "length", prompt: "Specify chamfer length on the first line", defaultText: formatLength(LAST.chamferA, u), allowNone: true };
+      if (!v1.none) LAST.chamferA = Math.max(0, v1.value);
+      const v2 = yield { want: "value", kind: "angle", prompt: "Specify chamfer angle from the first line", defaultText: formatAngle(LAST.chamferAngle, u), allowNone: true };
+      if (!v2.none) { if (v2.value > 0 && v2.value < Math.PI) LAST.chamferAngle = v2.value; else ctx.message("The angle must be between 0° and 180°."); }
+      LAST.chamferMethod = "A";
+      continue;
+    }
+    if (a.option?.key === "P") {
+      if (LAST.chamferMethod === "A") { ctx.message("Polyline chamfers use two distances: set them with D first."); continue; }
+      const s2 = yield* pickObject(ctx, "Select 2D polyline", { types: ["polyline"], allowNone: false, what: "a polyline" });
+      if (!s2.e) return;
+      const res = M.chamferPolyline(s2.e, LAST.chamferA, LAST.chamferB);
+      if (applyResult(ctx, "Chamfer polyline", res)) ctx.message(`${res.chamfered} corner${res.chamfered === 1 ? " was" : "s were"} chamfered${res.skipped ? `; ${res.skipped} too short for these distances` : ""}.`);
+      return;
     }
     if (!a.e) return;
     ctx.setSelection([a.e.id]);
     const b = yield* pickObject(ctx, "Select second line", { types: ["line"], what: "a line" });
     ctx.setSelection([]);
     if (!b.e) return;
-    applyResult(ctx, "Chamfer", M.chamfer(a.e, a.point, b.e, b.point, LAST.chamferA, LAST.chamferB));
+    let d2 = LAST.chamferB;
+    if (LAST.chamferMethod === "A") {
+      const r = M.chamferDistanceFromAngle(a.e, a.point, b.e, b.point, LAST.chamferA, LAST.chamferAngle);
+      if (r.error) { ctx.message(r.error); return; }
+      d2 = r.d2;
+    }
+    applyResult(ctx, "Chamfer", M.chamfer(a.e, a.point, b.e, b.point, LAST.chamferA, d2));
     return;
+  }
+});
+
+def("LENGTHEN", "Change the length of lines, arcs and open polylines: DElta (add / remove), Percent, Total (new length) or DYnamic (drag the end).", function* (ctx) {
+  const u = () => ctx.units();
+  const L = LAST.lengthen;
+  const OPTS = [opt("DE", "DElta"), opt("P", "Percent"), opt("T", "Total"), opt("DY", "DYnamic")];
+  const describe = () => (L.mode === "delta" ? `Delta = ${formatLength(L.value, u())}` : L.mode === "deltaAngle" ? `Delta angle = ${formatAngle(L.value, u())}`
+    : L.mode === "percent" ? `Percent = ${L.value}%` : L.mode === "total" ? `Total length = ${formatLength(L.value, u())}`
+    : L.mode === "totalAngle" ? `Total angle = ${formatAngle(L.value, u())}` : "Dynamic");
+  for (;;) {
+    const r = yield* pickObject(ctx, "Select an object to measure", { options: OPTS, types: ["line", "arc", "polyline"], what: "a line, arc or polyline" });
+    if (r.none) return;
+    if (r.e) {
+      const len = M.curveLength(r.e);
+      if (len === null) { ctx.message("A closed polyline has no ends to lengthen."); continue; }
+      ctx.message(`Current length: ${formatLength(len, u())}${r.e.type === "arc" ? `, included angle: ${formatAngle(G.ccwSweep(r.e.a0, r.e.a1), u())}` : ""}`);
+      continue;
+    }
+    const k = r.option.key;
+    if (k === "DE") {
+      const v = yield { want: "value", kind: "length", prompt: "Enter delta length (negative shortens)", options: [opt("A", "Angle")], defaultText: L.mode === "delta" ? formatLength(L.value, u()) : undefined, allowNone: true };
+      if (v.option?.key === "A") {
+        const a = yield { want: "value", kind: "angle", prompt: "Enter delta angle", allowNone: false };
+        if (a.none) continue; L.mode = "deltaAngle"; L.value = a.value;
+      } else if (!v.none) { L.mode = "delta"; L.value = v.value; }
+      else if (L.mode !== "delta") continue;
+    } else if (k === "P") {
+      const v = yield { want: "value", kind: "number", prompt: "Enter percentage length", allowNone: true };
+      if (v.none) continue;
+      if (!(v.value > 0)) { ctx.message("The percentage must be above zero."); continue; }
+      L.mode = "percent"; L.value = v.value;
+    } else if (k === "T") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify total length", options: [opt("A", "Angle")], allowNone: true };
+      if (v.option?.key === "A") {
+        const a = yield { want: "value", kind: "angle", prompt: "Specify total angle", allowNone: false };
+        if (a.none) continue; L.mode = "totalAngle"; L.value = a.value;
+      } else if (v.none) continue;
+      else { if (!(v.value > 0)) { ctx.message("The total length must be above zero."); continue; } L.mode = "total"; L.value = v.value; }
+    } else if (k === "DY") L.mode = "dynamic";
+    ctx.message(describe());
+    // change objects until Enter
+    for (;;) {
+      const t = yield* pickObject(ctx, "Select an object to change (click near the end to change)", { types: ["line", "arc", "polyline"], what: "a line, arc or polyline" });
+      if (t.none || !t.e) return;
+      if (L.mode === "dynamic") {
+        const e = t.e;
+        ctx.setSelection([e.id]);
+        const p = yield { want: "point", prompt: "Specify new end point", preview: (c) => { const x = M.lengthen(e, t.point, "dynamic", c); return x.error ? [] : [ghost(x.update)]; } };
+        ctx.setSelection([]);
+        if (!p.point) return;
+        applyResult(ctx, "Lengthen", M.lengthen(e, t.point, "dynamic", p.point));
+      } else applyResult(ctx, "Lengthen", M.lengthen(t.e, t.point, L.mode, L.value));
+    }
   }
 });
 
@@ -987,6 +1069,25 @@ def("DELCON", "Remove all constraints from the selected objects.", function* (ct
   ctx.drawing.transact("Delete constraints", (tx) => tx.set("constraints", keep));
   ctx.setSelection([]);
   ctx.message(`Removed ${list.length - keep.length} constraint(s).`);
+});
+
+// ------------------------------------------------------------------ calculator
+/** Text for a calculator result: plain number, length, area or volume, in the drawing's units and in mm. */
+export function calcResultText(r, units) {
+  const n = (v) => String(Number(v.toPrecision(12)));
+  if (r.dim === 0) return n(r.value);
+  if (r.dim === 1) return `${formatLength(r.value, units)}  (${n(r.value)} mm)`;
+  if (r.dim === 2) return `${formatArea(r.value, units)}  (${n(r.value)} mm²)`;
+  if (r.dim === 3) return `${n(r.value / 1e9)} m³  (${n(r.value)} mm³)`;
+  return `${n(r.value)} mm^${r.dim}`;
+}
+def("CAL", "Calculator: + - * / ^ ( ), sqrt, sin/cos/tan (degrees), pi, and units (8 ft + 6 in). The same calculations can be typed wherever a length or number is asked for.", function* (ctx) {
+  for (;;) {
+    const t = yield { want: "value", kind: "text", prompt: "Calculation (Enter to finish)", allowNone: true };
+    if (!t || t.none || !String(t.value || "").trim()) return;
+    const r = evaluate(t.value);
+    ctx.message(r.ok ? `= ${calcResultText(r, ctx.units())}` : r.error);
+  }
 });
 
 def("DIST", "Measure the distance and angle between two points.", function* (ctx) {

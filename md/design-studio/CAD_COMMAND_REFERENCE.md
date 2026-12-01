@@ -104,3 +104,11 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 | GCPARALLEL / GCPERPENDICULAR | GCPA / GCPE | Keep the second line parallel / at 90° to the first (it turns about its middle). |
 | GCEQUAL / GCCOINCIDENT / GCFIX | GCE / GCC / GCF | Same length; ends kept together (click near the ends); line fixed in place. |
 | DELCON | | Remove all constraints from the selected objects. |
+
+### Phase 4 batch "P4a" (2026-12-01)
+
+| Command | Alias | Notes |
+|---|---|---|
+| CAL | QC, QUICKCALC | Calculator: `+ - * / ^ ( )`, `²`, `sqrt`, `sin/cos/tan` (degrees), `asin/acos/atan/atan2`, `abs/round/floor/ceil/min/max/hypot`, `ln/log/exp`, `pi`, and units (`8 ft + 6 in`, `2.4m`). Shows lengths, areas (m²) and volumes. **The same calculations can be typed at any prompt** that asks for a length, number or angle, e.g. `@2400-2*18,0` or circle radius `(1800-3*18)/2`. A length plus a plain number (`8 ft + 6`) is refused: write the unit on both. |
+| LENGTHEN | LEN | Click an object to see its length. DElta (negative shortens; `A` for an angle on arcs), Percent, Total (`A` = total arc angle), DYnamic (pick the new end). Then click objects near the end to change; Enter to finish. Lines, arcs, open polylines (straight or arc end segment). Each change is one undo step. |
+| CHAMFER | CHA | Added: **A**ngle (length on the first line + angle from it); **P**olyline (cuts every straight corner with the two distances, each segment gives at most half its length; one undo step). |
