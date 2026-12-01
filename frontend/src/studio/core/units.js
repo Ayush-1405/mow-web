@@ -3,6 +3,8 @@
 // Display units are only a view setting: the geometry is never rounded to the display precision.
 // Exact conversions: 1 in = 25.4 mm, 1 ft = 304.8 mm, 1 m = 1000 mm.
 
+import { evaluate, looksLikeExpression } from "./expr.js";
+
 export const MM_PER = Object.freeze({ mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 });
 
 export const UNIT_FORMATS = Object.freeze([
@@ -57,6 +59,26 @@ function parseMagnitude(s) {
  * Never evaluates arbitrary expressions.
  */
 export function parseLength(text, defaultUnit = "mm") {
+  const r = parseLengthValue(text, defaultUnit);
+  if (r.ok || !looksLikeExpression(text)) return r;
+  // a calculation: 2400 - 2*18, (1800 - 3*18)/2, 8 ft + 6 in, sqrt(3000² + 4000²)
+  const c = evaluate(text);
+  if (!c.ok) return { ok: false, error: c.error };
+  if (c.dim === 0) return finish(c.value * (MM_PER[defaultUnit] || 1));
+  if (c.dim === 1) return finish(c.value);
+  return { ok: false, error: `That calculation gives ${c.dim === 2 ? "an area" : "a volume or other quantity"}, not a length.` };
+}
+
+/** Calculation result that must be a plain number (scale factors, counts, angles in degrees). */
+function plain(text, simple) {
+  if (simple.ok || !looksLikeExpression(text)) return simple;
+  const c = evaluate(text);
+  if (!c.ok) return { ok: false, error: c.error };
+  if (c.dim !== 0) return { ok: false, error: "A plain number is needed here, not a length." };
+  return { ok: true, value: c.value };
+}
+
+function parseLengthValue(text, defaultUnit) {
   if (text === null || text === undefined) return { ok: false, error: "Enter a length." };
   let s = String(text).trim().toLowerCase().replace(/[″]/g, '"').replace(/[′]/g, "'");
   if (!s) return { ok: false, error: "Enter a length." };
@@ -96,6 +118,12 @@ function finish(mm) {
 
 /** Parse an angle in degrees ("45", "45d", "-30", "90°"). Returns { ok, rad }. */
 export function parseAngle(text) {
+  const simple = parseAngleValue(text);
+  if (simple.ok) return simple;
+  const r = plain(text, simple);
+  return r.ok ? { ok: true, rad: (r.value * Math.PI) / 180, deg: r.value } : r;
+}
+function parseAngleValue(text) {
   const s = String(text ?? "").trim().toLowerCase().replace(/(°|d|deg|degrees?)$/, "").trim();
   if (!new RegExp(`^${NUM}$`).test(s)) return { ok: false, error: `"${text}" is not a valid angle.` };
   const deg = Number(s);
@@ -106,7 +134,7 @@ export function parseAngle(text) {
 /** Parse a plain number (scale factor, count). */
 export function parseNumber(text) {
   const s = String(text ?? "").trim();
-  if (!new RegExp(`^${NUM}$`).test(s)) return { ok: false, error: `"${text}" is not a number.` };
+  if (!new RegExp(`^${NUM}$`).test(s)) return plain(text, { ok: false, error: `"${text}" is not a number.` });
   return { ok: true, value: Number(s) };
 }
 
