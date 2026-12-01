@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as G from "../../studio/core/geom.js";
 import * as E from "../../studio/core/entities.js";
+import * as C from "../../studio/core/curves.js";
+import * as H from "../../studio/core/hatch.js";
 import { newLayer } from "../../studio/core/document.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
 import { SNAP_TYPES } from "../../studio/core/snap.js";
@@ -176,16 +178,60 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
         <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
         <RO label="Alignment" text={`${e.hAlign || "left"} / ${e.vAlign || "baseline"}`} />
+        <Row label="Box width"><EditField readOnly={ro} text={e.width > 0 ? fl(e.width) : ""} parse={(t) => (String(t).trim() === "" ? { ok: true, value: 0 } : pl(t))}
+          onCommit={(v) => upd({ width: v > 0 ? v : undefined })} /></Row>
       </>);
     } else if (e.type === "dim") {
       const g = E.dimGeometry(e, units);
       geom = (<>
-        <RO label="Type" text={e.kind === "aligned" ? "Aligned" : Math.abs(Math.sin(g.rot)) > 0.5 ? "Linear (vertical)" : "Linear (horizontal)"} />
-        <RO label="Measurement" text={E.dimText(g.len, units)} />
+        <RO label="Type" text={({ aligned: "Aligned", radius: "Radius", diameter: "Diameter", angular: "Angular" })[e.kind] || (Math.abs(Math.sin(g.rot)) > 0.5 ? "Linear (vertical)" : "Linear (horizontal)")} />
+        <RO label="Measurement" text={g.measure} />
         <Row label="Text override"><EditField readOnly={ro} text={e.text || ""}
           parse={(t) => (String(t).length <= 200 ? { ok: true, value: String(t).trim() } : { ok: false })}
           onCommit={(v) => upd({ text: v || undefined })} /></Row>
         <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+      </>);
+    }
+  }
+
+  if (one && !geom) {
+    const e = one;
+    if (e.type === "ellipse") {
+      const A = G.len(e.ax);
+      geom = (<>
+        <Row label="Center X"><EditField readOnly={ro} text={fl(e.c.x)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, x: v } })} /></Row>
+        <Row label="Center Y"><EditField readOnly={ro} text={fl(e.c.y)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, y: v } })} /></Row>
+        <Row label="Major radius"><EditField readOnly={ro} text={fl(A)} parse={pl} onCommit={(v) => (v >= A * e.ratio ? upd({ ax: G.mul(e.ax, v / A), ratio: (A * e.ratio) / v }) : (setErr("The major radius cannot be smaller than the minor radius."), "x"))} /></Row>
+        <Row label="Minor radius"><EditField readOnly={ro} text={fl(A * e.ratio)} parse={pl} onCommit={(v) => (v > 0 && v <= A ? upd({ ratio: v / A }) : (setErr("The minor radius must be above zero and not more than the major radius."), "x"))} /></Row>
+        <Row label="Rotation"><EditField readOnly={ro} text={fa(Math.atan2(e.ax.y, e.ax.x))} parse={pa} onCommit={(v) => upd({ ax: { x: A * Math.cos(v), y: A * Math.sin(v) } })} /></Row>
+        <RO label="Length" text={fl(E.entityLength(e))} />
+        {C.isFullEllipse(e) && <RO label="Area" text={formatArea(E.entityArea(e), units)} />}
+      </>);
+    } else if (e.type === "spline") {
+      geom = (<>
+        <RO label="Degree" text={String(e.deg)} />
+        <RO label={e.fit ? "Fit points" : "Control points"} text={String((e.fit || e.ctrl).length)} />
+        <RO label="Length" text={fl(E.entityLength(e))} />
+      </>);
+    } else if (e.type === "hatch") {
+      geom = (<>
+        <Row label="Pattern"><span className="v"><select disabled={ro} value={e.pattern} onChange={(ev) => upd({ pattern: ev.target.value })}>
+          {H.PATTERN_NAMES.map((n) => <option key={n} value={n}>{H.PATTERNS[n].label}</option>)}
+        </select></span></Row>
+        <Row label="Scale"><EditField readOnly={ro} text={String(e.scale)} parse={(t) => { const v = Number(t); return v > 0 ? { ok: true, value: v } : { ok: false }; }}
+          onCommit={(v) => (H.hatchSegments({ ...e, scale: v }).tooDense && e.pattern !== "SOLID" ? (setErr("That scale makes the pattern too dense."), "x") : upd({ scale: v }))} /></Row>
+        <Row label="Angle"><EditField readOnly={ro} text={fa(e.angle || 0)} parse={pa} onCommit={(v) => upd({ angle: G.normAngle(v) })} /></Row>
+        <RO label="Islands" text={String(e.loops.length - 1)} />
+        <RO label="Area" text={formatArea(E.entityArea(e), units)} />
+        <RO label="Perimeter" text={fl(E.entityLength(e))} />
+      </>);
+    } else if (e.type === "leader") {
+      geom = (<>
+        <Row label="Note"><EditField readOnly={ro} text={e.text.replace(/\n/g, " ⏎ ")}
+          parse={(t) => { const v = String(t).replace(/ ?⏎ ?/g, "\n").trim(); return v.length <= 2000 ? { ok: true, value: v } : { ok: false }; }}
+          onCommit={(v) => upd({ text: v })} /></Row>
+        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+        <RO label="Points" text={String(e.pts.length)} />
       </>);
     }
   }

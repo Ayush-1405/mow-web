@@ -17,7 +17,7 @@ export function nearEntities(drawing, p, tol, opts = {}) {
     if (exclude && exclude.has(e.id)) continue;
     if (editableOnly && !drawing.isEditable(e)) continue;
     if (!G.bboxContainsPoint(drawing.bbox(e.id), p, tol)) continue;
-    let d = E.hitDistance(e, p);
+    let d = E.hitDistance(e, p, tol);
     // circles and arcs are also "near" when the cursor is at their centre (centre snap without touching the curve)
     if (d > tol && opts.centers && (e.type === "circle" || e.type === "arc") && Math.hypot(e.c.x - p.x, e.c.y - p.y) <= tol / 1.5) d = tol;
     if (d <= tol) out.push({ e, d });
@@ -70,7 +70,7 @@ export function pickAt(drawing, p, tol) {
     const e = drawing.doc.entities[order[i]];
     if (!e || !drawing.isEditable(e)) continue;
     if (!G.bboxContainsPoint(drawing.bbox(e.id), p, tol)) continue;
-    const d = E.hitDistance(e, p);
+    const d = E.hitDistance(e, p, tol);
     if (d <= tol && (!best || d < best.d - tol * 0.25)) best = { id: e.id, d };
   }
   return best?.id ?? null;

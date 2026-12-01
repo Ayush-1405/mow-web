@@ -149,3 +149,15 @@ commands typed through the real command engine incl. undo — 11/11. Full suite 
 Browser (`dev/e2e_phase3.mjs`, headless Edge, real mouse): TRIM by clicking, OFFSET by clicking object + side, FILLET R300 by
 clicking two walls (centre 300,3300), TEXT with a space, DIMLINEAR, ribbon button, Ctrl+Z — 8/8. Existing workspace test 26/26.
 Not tested yet: designers using these tools on real work.
+
+## 10. Phase 3, batch 2 (added 2026-12-01)
+`frontend/tests/studio_draft2.test.mjs` — 16 tests with hand-worked values: ellipse (point, extents, area 5000π, perimeter 484.4224,
+rotation, mirrored arc), splines through their fit points exactly, boundary detection (two rooms with overshooting walls: left room
+7,500,000 − column 160,000 = 7,340,000 mm²; right room 4,500,000; round island within 0.1 %), hatch pattern spacing / clipping /
+dashes, hatch picking (a wall under the cursor wins), MTEXT wrapping and explode, R500 / Ø1000 / 90° / 270° / 60° / 120°
+dimensions, leader landing, STRETCH (arc re-fitted: centre 500,−500, r 1581.139), save / load with nothing set aside. Full suite 153/153.
+
+Browser (`dev/e2e_phase3b.mjs`, headless Edge, real mouse): ribbon tools enabled, HATCH by clicking inside the room (7,340,000 mm²),
+selecting the hatch shows 7.34 m² in Properties, DIMRADIUS by clicking a circle (R300), ELLIPSE, MTEXT, LEADER, STRETCH by crossing
+window, Ctrl+Z — 9/9. Batch 1 browser test 8/8, workspace test 26/26.
+Not tested yet: designers using these tools on real work.

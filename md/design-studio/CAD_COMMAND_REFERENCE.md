@@ -69,3 +69,15 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 | TEXT | DT, T | Start point, height, rotation, then type lines (spaces allowed); Enter on an empty line ends. |
 | DIMLINEAR | DLI, DIM | Two points, then the dimension line location (above/below = horizontal, left/right = vertical; H / V force it; T = text height). |
 | DIMALIGNED | DAL | Two points and the location; measures along the two points. |
+
+## Phase 3 batch 2 (2026-12-01)
+| Command | Alias | What it does |
+|---|---|---|
+| ELLIPSE | EL | Two axis ends + distance to the other axis; C = centre first; A = elliptical arc (start / end angle from the major axis). |
+| SPLINE | SPL | Smooth curve through the points you pick (fit points); Enter finishes. |
+| HATCH | H, BH | Click inside a closed area: the boundary is found (overshooting wall ends ignored) and islands such as columns are left out. S = select closed objects, P = pattern, SC = scale, A = angle. The area is reported. |
+| MTEXT | T, MT | Two corners of a box, then the lines; words wrap to the box width. H = height. |
+| DIMRADIUS / DIMDIAMETER | DRA / DDI | Click the arc or circle, then where the text goes. |
+| DIMANGULAR | DAN | Two lines (the side you place it on picks the angle), an arc, or Enter for vertex + two points. |
+| LEADER | LE, QLEADER, MLEADER | Arrow point, bend, landing, then the note. |
+| STRETCH | S | Two corners of a crossing window, base point, second point. Points inside move; arcs keep their angle. |
