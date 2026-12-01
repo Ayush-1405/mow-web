@@ -1,0 +1,104 @@
+// Mood Design Studio — the office drawing standard (read from the company's own AutoCAD drawings, see
+// md/design-studio/OFFICE_STYLE_REFERENCE.md). One place for: the office layers, the office dimension style and the
+// settings a new office drawing starts with. Lengths are millimetres (the Studio's canonical unit).
+import { aciHex } from "../io/acad.js";
+import { createDocument, newLayer } from "./document.js";
+
+const IN = 25.4;
+
+/**
+ * The office layers: [name, AutoCAD colour number, lineweight mm, linetype, plots]. Names and colours as the office
+ * drawings use them (dim red 1, text magenta 6, walls dark grey 250, furniture orange 30, wood 26, hatch grey 8).
+ */
+export const OFFICE_LAYERS = Object.freeze([
+  ["0", 7, 0.25, "continuous", true],
+  ["WALL", 250, 0.3, "continuous", true],
+  ["Furniture", 30, 0.2, "continuous", true],
+  ["wood", 26, 0.18, "continuous", true],
+  ["DOOR WINDOW", 5, 0.15, "continuous", true],
+  ["ELEVATION", 1, 0.18, "continuous", true],
+  ["ELECTRIC POINT", 1, 0.13, "continuous", true],
+  ["PLUMBING", 3, 0.18, "continuous", true],
+  ["HATCH", 8, 0.09, "continuous", true],
+  ["dim", 1, 0.13, "continuous", true],
+  ["TEXT", 6, 0.25, "continuous", true],
+  ["TITLE BLOCK", 7, 0.3, "continuous", true],
+  ["Defpoints", 7, 0.25, "continuous", false],
+]);
+
+/**
+ * The office dimension style (the dimensions in the office drawings): dashed thin dimension and extension lines,
+ * filled dots, 3" text, whole inches with ½" fractions written stacked (81½"), on layer "dim".
+ */
+export const OFFICE_DIM_STYLE = Object.freeze({
+  textHeight: 3 * IN,
+  arrow: "dot",
+  arrowSize: 1.25 * IN,
+  fmt: { kind: "frac", den: 2, rnd: 0, stack: true },
+  linetype: "dashed",
+  lineweight: 0.13,
+  layer: "dim",
+});
+
+/** Units of an office drawing: inches (the office draws and dimensions in inches). Grid 12". */
+export const OFFICE_UNITS = Object.freeze({ format: "in", precision: 2, fraction: 16, anglePrecision: 2 });
+export const OFFICE_GRID = 12 * IN;
+
+/** The office layers as Studio layers (ids L0, L1, …). */
+export function officeLayers() {
+  return OFFICE_LAYERS.map(([name, aci, lw, lt, plot], i) => ({ ...newLayer(`L${i}`, name, aciHex(aci)), lineweight: lw, linetype: lt, plot }));
+}
+
+/** A new, empty drawing on the office standard: office layers, inches, the office dimension style; current layer 0. */
+export function createOfficeDocument() {
+  const doc = createDocument({ withTemplate: false });
+  doc.layers = officeLayers();
+  doc.layerSeq = doc.layers.length;
+  doc.currentLayer = "L0";
+  doc.settings = { ...doc.settings, units: { ...OFFICE_UNITS }, grid: OFFICE_GRID, dimStyle: JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)) };
+  return doc;
+}
+
+/** Inside a transaction: add the office layers the drawing does not have (by name, any letter case). Returns their names. */
+export function addOfficeLayers(drawing, tx) {
+  const added = [];
+  for (const [name, aci, lw, lt, plot] of OFFICE_LAYERS) {
+    if (drawing.layerByName(name)) continue;
+    tx.addLayer({ ...newLayer(drawing.newLayerId(), name, aciHex(aci)), lineweight: lw, linetype: lt, plot });
+    added.push(name);
+  }
+  return added;
+}
+
+/**
+ * Bring a drawing up to the office standard in one undo step: adds the office layers it does not have yet (a layer with
+ * the same name, in any letter case, is left exactly as it is) and sets the office dimension style. With
+ * `restyleDims`, the existing dimensions take the office look too (their own text overrides are kept).
+ * Returns { layersAdded: [names], dimsChanged }.
+ */
+export function applyOfficeStandard(drawing, { restyleDims = false } = {}) {
+  const added = [];
+  let dimsChanged = 0;
+  drawing.transact("Office standard", (tx) => {
+    added.push(...addOfficeLayers(drawing, tx));
+    tx.set("settings.dimStyle", JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)));
+    if (restyleDims) {
+      for (const e of Object.values(drawing.doc.entities)) {
+        if (e.type !== "dim") continue;
+        tx.update(officeDim(e, drawing));
+        dimsChanged++;
+      }
+    }
+  });
+  return { layersAdded: added, dimsChanged };
+}
+
+/** A dimension with the office look (geometry, measured points and any typed text kept). */
+export function officeDim(e, drawing) {
+  const st = OFFICE_DIM_STYLE;
+  const layer = drawing.layerByName(st.layer);
+  const out = { ...e, h: st.textHeight, arrow: st.arrow, as: st.arrowSize, linetype: st.linetype, lineweight: st.lineweight };
+  if (e.kind !== "angular") out.fmt = { ...st.fmt };
+  if (layer) out.layer = layer.id;
+  return out;
+}

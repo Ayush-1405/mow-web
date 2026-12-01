@@ -76,7 +76,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 |---|---|---|---|---|---|
 | LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_layout.mjs, e2e_command_sweep.mjs |
 | PLINE | PL, POLYLINE | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_dxf.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3d.mjs, e2e_command_sweep.mjs |
-| RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_dxf.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_command_sweep.mjs |
+| RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_dxf.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_office.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_command_sweep.mjs |
 | CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_layout.mjs, e2e_command_sweep.mjs |
 | ARC | A | Draw | 8 | VERIFIED_WORKING | unit: studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ELLIPSE | EL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
@@ -194,7 +194,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | CONSTRAINTBAR |  | Constraints | 18 | NOT_STARTED |  |
 | PARAMETERS |  | Constraints | 18 | NOT_STARTED |  |
 | DIM |  | Annotation | 19 | NOT_STARTED |  |
-| DIMLINEAR | DLI, DIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_dimstyle.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_phase3.mjs, e2e_phase3d.mjs, e2e_command_sweep.mjs |
+| DIMLINEAR | DLI, DIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_dimstyle.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_office_standard.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_office.mjs, e2e_phase3.mjs, e2e_phase3d.mjs, e2e_command_sweep.mjs |
 | DIMALIGNED | DAL | Annotation | 19 | VERIFIED_WORKING | unit: studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | DIMANGULAR | DAN | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | DIMRADIUS | DRA | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
@@ -220,7 +220,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | TABLESTYLE |  | Annotation | 19 | NOT_STARTED |  |
 | FIELD |  | Annotation | 19 | NOT_STARTED |  |
 | TEXTEDIT |  | Annotation | 19 | NOT_STARTED | equivalent: Properties panel edits text |
-| LAYER | LA | Layers | 20 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_studio.mjs, e2e_command_sweep.mjs, e2e_studio.mjs |
+| LAYER | LA | Layers | 20 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_office.mjs, e2e_studio.mjs, e2e_command_sweep.mjs, e2e_studio.mjs |
 | LAYISO |  | Layers | 20 | NOT_STARTED |  |
 | LAYUNISO |  | Layers | 20 | NOT_STARTED |  |
 | LAYOFF |  | Layers | 20 | NOT_STARTED |  |
@@ -251,7 +251,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | BATTMAN |  | Blocks | 21 | NOT_STARTED |  |
 | ATTSYNC |  | Blocks | 21 | NOT_STARTED |  |
 | REFEDIT |  | Blocks | 21 | NOT_STARTED |  |
-| ZOOM | Z | View | 23 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs |
+| ZOOM | Z | View | 23 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_office.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs |
 | PAN | P | View | 23 | IMPLEMENTED_UNVERIFIED | unit: studio_command_sweep.test.mjs; browser: — |
 | REGEN | RE | View | 23 | IMPLEMENTED_UNVERIFIED | unit: studio_command_sweep.test.mjs; browser: — |
 | REGENALL |  | View | 23 | NOT_STARTED |  |

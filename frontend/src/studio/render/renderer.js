@@ -7,6 +7,7 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as H from "../core/hatch.js";
 import { CONSTRAINT_LABEL } from "../core/depend.js";
+import { fillTextLine } from "./textline.js";
 
 export const THEMES = {
   light: { bg: "#ffffff", grid: "#eef0f3", gridMajor: "#d9dde3", axisX: "#e5484d", axisY: "#30a46c", ink: "#000000", sel: "#1a73e8", grip: "#1a73e8", gripHot: "#e5484d", preview: "#1a73e8", cross: "#3a3f47", snap: "#d97706", hover: "#1a73e8" },
@@ -88,7 +89,7 @@ function addPath(ctx, view, e) {
   } else if (e.type === "dim") {
     const g = E.dimGeometry(e);
     traceSegs(ctx, view, g.segments);
-    for (const a of g.arcs) { const c = view.toScreen(a.c); const sw = G.ccwSweep(a.a0, a.a1) || G.TAU; ctx.moveTo(c.x + a.r * view.scale * Math.cos(-a.a0), c.y + a.r * view.scale * Math.sin(-a.a0)); ctx.arc(c.x, c.y, Math.max(0.5, a.r * view.scale), -a.a0, -(a.a0 + sw), true); }
+    traceArcs(ctx, view, g.arcs);
   } else if (e.type === "leader") {
     traceSegs(ctx, view, E.leaderGeometry(e).segments);
   } else if (e.type === "ellipse") {
@@ -112,6 +113,9 @@ function polySeg(ctx, view, e, i, a, b) {
     const arc = G.bulgeArc(a, b, bu), c = view.toScreen(arc.c), sA = G.angleOf(arc.c, a), th = 4 * Math.atan(bu);
     ctx.arc(c.x, c.y, Math.max(0.5, arc.r * view.scale), -sA, -(sA + th), th > 0);
   } else { const s = view.toScreen(b); ctx.lineTo(s.x, s.y); }
+}
+function traceArcs(ctx, view, arcs) {
+  for (const a of arcs) { const c = view.toScreen(a.c); const sw = G.ccwSweep(a.a0, a.a1) || G.TAU; ctx.moveTo(c.x + a.r * view.scale * Math.cos(-a.a0), c.y + a.r * view.scale * Math.sin(-a.a0)); ctx.arc(c.x, c.y, Math.max(0.5, a.r * view.scale), -a.a0, -(a.a0 + sw), true); }
 }
 function traceSegs(ctx, view, segs) {
   for (const [a, b] of segs) { const p = view.toScreen(a), q = view.toScreen(b); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
@@ -153,14 +157,15 @@ function drawText(ctx, view, e, color) {
   ctx.translate(s.x, s.y);
   ctx.rotate(-(e.rot || 0));
   if (e.wf && e.wf !== 1) ctx.scale(e.wf, 1);
-  ctx.font = `${px.toFixed(1)}px "Segoe UI", Arial, sans-serif`;
+  const family = '"Segoe UI", Arial, sans-serif';
+  ctx.font = `${px.toFixed(1)}px ${family}`;
   ctx.textAlign = e.hAlign === "center" ? "center" : e.hAlign === "right" ? "right" : "left";
   ctx.textBaseline = V_BASE[e.vAlign] || "alphabetic";
   const step = px * E.TEXT_LINE_SPACING;
   // multi-line text grows downwards from the anchor (top / baseline) or around it (middle / bottom)
   const n = lines.length;
   const y0 = e.vAlign === "middle" ? -((n - 1) * step) / 2 : e.vAlign === "bottom" ? -(n - 1) * step : 0;
-  lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * step));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, +px.toFixed(1), family, !!e.stack));
   ctx.restore();
 }
 
@@ -209,11 +214,22 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     if (e.type === "insert") { if (depth < 16) for (const c of E.insertChildren(e)) drawEnt(c, depth + 1); return; }
     if (e.type === "text") { drawText(ctx, view, e, ink); return; }
     if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
-    if (e.type === "dim" || e.type === "leader") {
+    if (e.type === "dim") {
+      // dimension and extension lines in the dimension's linetype (the office draws them dashed); end marks solid
+      const g = E.dimGeometry(e, units);
+      ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1; ctx.strokeStyle = ink;
+      ctx.setLineDash(DASH[lt] || []);
+      ctx.beginPath(); traceSegs(ctx, view, g.segments.slice(0, g.lineCount)); traceArcs(ctx, view, g.arcs.filter((a) => a.a0 !== a.a1)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); traceSegs(ctx, view, g.segments.slice(g.lineCount)); ctx.stroke();
+      if (e.arrow === "dot") { ctx.fillStyle = ink; for (const a of g.arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(1, a.r * view.scale), 0, G.TAU); ctx.fill(); } }
+      if (g.text) drawText(ctx, view, g.text, ink);
+      return;
+    }
+    if (e.type === "leader") {
       ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
       tracePath(ctx, view, e); ctx.stroke();
-      if (e.arrow === "dot") { ctx.fillStyle = ink; for (const a of E.dimGeometry(e).arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(1, a.r * view.scale), 0, G.TAU); ctx.fill(); } }
-      const t = e.type === "dim" ? E.dimGeometry(e, units).text : E.leaderGeometry(e).text;
+      const t = E.leaderGeometry(e).text;
       if (t) drawText(ctx, view, t, ink);
       return;
     }

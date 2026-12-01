@@ -6,7 +6,8 @@
 //         den: fraction denominator 1 | 2 | 4 | 8 | 16 | 32 | 64 (frac, arch),
 //         rnd: round to this step first, in the unit (0 = no extra rounding),
 //         mark: text after the number (dec: e.g. "" or "\""),
-//         sep: between feet and inches (arch, usually "-"), zeroFt: write 0' when under a foot (arch) }
+//         sep: between feet and inches (arch, usually "-"), zeroFt: write 0' when under a foot (arch),
+//         stack: draw the fractions stacked, ½ as a small 1 over 2 (frac, arch; the text value stays "81 1/2\"") }
 // Examples: 2020.02 mm → "2020" (dec mm, prec 0); 81.5" → "81 1/2\"" (frac, den 2); 102" → "8'-6\"" (arch, den 2).
 // On import the format is worked out from what AutoCAD printed on the dimensions (inferDimFormat).
 
@@ -33,6 +34,7 @@ export function validDimFormat(f) {
   if (f.kind === "dec" && (!MM_PER_UNIT[f.unit] || !(f.prec >= 0 && f.prec <= 8))) return false;
   if (f.kind !== "dec" && !DENS.includes(f.den)) return false;
   if (f.rnd !== undefined && !(Number.isFinite(f.rnd) && f.rnd >= 0)) return false;
+  if (f.stack !== undefined && typeof f.stack !== "boolean") return false;
   return true;
 }
 

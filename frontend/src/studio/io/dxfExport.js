@@ -101,13 +101,15 @@ export function documentToDxf(doc, { unit = null } = {}) {
   }
   function writeText(t, owner, base, preset = null) {
     // t in export units; single line → TEXT, several lines or a box width → MTEXT
-    const multi = t.width > 0 || /\n/.test(t.value) || !!preset;
+    const multi = t.width > 0 || /\n/.test(t.value) || !!preset || !!t.stack;
     if (multi) {
       common("MTEXT", owner, base, "AcDbMText", preset);
       xy(10, t.p); w(40, t.h); w(41, t.width > 0 ? t.width : 0);
       const v = { top: 1, middle: 4, bottom: 7, baseline: 7 }[t.vAlign || "top"] ?? 1;
       wi(71, v + ({ left: 0, center: 1, right: 2 }[t.hAlign || "left"] ?? 0)); wi(72, 1);
-      const s = mtextString(t.value);
+      let s = mtextString(t.value);
+      // stacked fractions as AutoCAD writes them: 81\S1/2;" (no space between the whole number and the fraction)
+      if (t.stack) s = s.replace(/(\d) (\d+)\/(\d+)/g, "$1\\S$2/$3;").replace(/(^|[^\dS])(\d+)\/(\d+)(?!;)/g, "$1\\S$2/$3;");
       for (let i = 0; i + 250 < s.length; i += 250) w(3, s.slice(i, i + 250));
       w(1, s.slice(Math.floor(Math.max(0, s.length - 1) / 250) * 250));
       w(7, "Standard"); w(11, Math.cos(t.rot || 0)); w(21, Math.sin(t.rot || 0)); w(31, 0);
@@ -218,14 +220,16 @@ export function documentToDxf(doc, { unit = null } = {}) {
           const plain = new Set(E.dimGeometry({ ...e, arrow: "dot" }, doc.settings?.units).segments.map(([a, b]) => `${a.x},${a.y},${b.x},${b.y}`));
           ticks = new Set(g.segments.filter(([a, b]) => !plain.has(`${a.x},${a.y},${b.x},${b.y}`)));
         }
-        for (const sg of g.segments) {
+        // dimension / extension lines carry the dimension's linetype and lineweight, as AutoCAD draws them (DIMLTYPE)
+        const look = { linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
+        g.segments.forEach((sg, i) => {
           const [a, b] = sg;
           if (ticks.has(sg)) { arrowBlocks.add("_ARCHTICK"); ents.push({ type: "_arrow", layer: e.layer, block: "_ARCHTICK", p: G.mid(a, b), s: G.dist(a, b) / Math.SQRT2, rot: G.angleOf(a, b) - Math.PI / 4 }); }
-          else ents.push({ type: "line", layer: e.layer, color: null, a, b });
-        }
+          else ents.push({ type: "line", layer: e.layer, color: null, a, b, ...(i < g.lineCount ? look : {}) });
+        });
         for (const ar of g.arcs) {
           if (Math.abs(ar.a1 - ar.a0) < 1e-12) { arrowBlocks.add("_DOT"); ents.push({ type: "_arrow", layer: e.layer, block: "_DOT", p: ar.c, s: ar.r / 0.25, rot: 0 }); }
-          else ents.push({ type: "arc", layer: e.layer, color: null, c: ar.c, r: ar.r, a0: ar.a0, a1: ar.a1 });
+          else ents.push({ type: "arc", layer: e.layer, color: null, c: ar.c, r: ar.r, a0: ar.a0, a1: ar.a1, ...look });
         }
         if (g.text) ents.push({ type: "text", layer: e.layer, color: null, ...g.text });
         anon.push({ name, ents });

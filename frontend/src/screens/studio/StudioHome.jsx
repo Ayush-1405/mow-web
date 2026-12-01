@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as api from "../../studio/api.js";
 import { createDocument } from "../../studio/core/document.js";
+import { createOfficeDocument } from "../../studio/core/office.js";
 import { friendlyError } from "../../lib/friendlyError";
 import DwgImport from "./DwgImport.jsx";
 
@@ -15,7 +16,7 @@ export default function StudioHome({ lang }) {
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState(false);
   const [err, setErr] = useState(null);
-  const [form, setForm] = useState(null); // { name, projectId }
+  const [form, setForm] = useState(null); // { name, projectId, start: office | blank }
   const [projects, setProjects] = useState([]);
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(null);
@@ -32,7 +33,7 @@ export default function StudioHome({ lang }) {
   const create = async () => {
     if (!form.name.trim()) { setErr(new Error(L(lang, "Give the drawing a name.", "ડ્રોઇંગનું નામ આપો."))); return; }
     setBusy(true); setErr(null);
-    try { const r = await api.createDrawing(form.name.trim(), form.projectId || null, createDocument()); open(r.id); }
+    try { const r = await api.createDrawing(form.name.trim(), form.projectId || null, form.start === "blank" ? createDocument() : createOfficeDocument()); open(r.id); }
     catch (e) { setErr(e); setBusy(false); }
   };
   const archive = async (id) => {
@@ -49,7 +50,7 @@ export default function StudioHome({ lang }) {
           <div className="sub">{L(lang, "Professional 2D drafting for working drawings — saved on the server, linked to Staff Pilot projects.", "વર્કિંગ ડ્રોઇંગ માટે 2D ડ્રાફ્ટિંગ — સર્વર પર સાચવેલ, પ્રોજેક્ટ સાથે જોડાયેલ.")}</div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: 0 }} onClick={() => { setImporting(false); setForm({ name: "", projectId: "" }); }}>＋ {L(lang, "New drawing", "નવું ડ્રોઇંગ")}</button>
+          <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: 0 }} onClick={() => { setImporting(false); setForm({ name: "", projectId: "", start: "office" }); }}>＋ {L(lang, "New drawing", "નવું ડ્રોઇંગ")}</button>
           <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => { setForm(null); setImporting(true); }}>⇪ {L(lang, "Import DWG / DXF", "DWG / DXF આયાત")}</button>
           <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => navigate("/design-studio/w")}>{L(lang, "Open workspace", "વર્કસ્પેસ ખોલો")}</button>
         </div>
@@ -69,6 +70,12 @@ export default function StudioHome({ lang }) {
               <select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
                 <option value="">{L(lang, "No project (department / product design)", "પ્રોજેક્ટ વગર")}</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.project_code} — {p.customer}</option>)}
+              </select>
+            </label>
+            <label className="filter-date-label">{L(lang, "Start from", "શરૂઆત")}
+              <select aria-label="Start from" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })}>
+                <option value="office">{L(lang, "Office standard — inches, office layers and dimension style", "ઓફિસ સ્ટાન્ડર્ડ — ઇંચ, ઓફિસ લેયર અને ડાયમેન્શન સ્ટાઇલ")}</option>
+                <option value="blank">{L(lang, "Plain — millimetres, basic layers", "સાદું — મિલીમીટર, મૂળ લેયર")}</option>
               </select>
             </label>
             <div style={{ display: "flex", gap: 6, alignItems: "end" }}>

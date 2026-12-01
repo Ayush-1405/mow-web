@@ -11,6 +11,7 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as L from "../core/layout.js";
 import { hatchLines } from "./renderer.js";
+import { fillTextLine } from "./textline.js";
 import { PdfDocument, textWidth, winAnsi } from "../io/pdf.js";
 
 /** Linetype dash patterns on paper (mm). "dot" = zero-length dashes drawn with round caps. */
@@ -100,7 +101,8 @@ function drawText(ctx, view, t, ink) {
   ctx.textAlign = t.hAlign === "center" ? "center" : t.hAlign === "right" ? "right" : "left";
   ctx.textBaseline = V_BASE[t.vAlign] || "alphabetic";
   const y0 = t.vAlign === "middle" ? -((n - 1) * step) / 2 : t.vAlign === "bottom" ? -(n - 1) * step : 0;
-  lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * step));
+  ctx.setLineDash([]);
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, FONT, !!t.stack));
   ctx.restore();
 }
 
@@ -116,9 +118,15 @@ function drawEntity(ctx, view, e, env, depth = 0) {
   if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
   ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.lineJoin = "round";
   if (e.type === "dim" || e.type === "leader") {
-    ctx.setLineDash([]);
     const g = e.type === "dim" ? E.dimGeometry(e, env.units) : E.leaderGeometry(e);
-    ctx.beginPath(); segsPath(ctx, view, g.segments); if (g.arcs) arcsPath(ctx, view, g.arcs); ctx.stroke();
+    if (e.type === "dim") {
+      // dimension / extension lines (and an angle's arc) in the linetype; end marks solid
+      const lt = e.linetype || layer?.linetype || "continuous";
+      ctx.setLineDash((PLOT_DASH_MM[lt] || []).map((v) => v * env.k));
+      ctx.beginPath(); segsPath(ctx, view, g.segments.slice(0, g.lineCount)); arcsPath(ctx, view, g.arcs.filter((a) => a.a0 !== a.a1)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); segsPath(ctx, view, g.segments.slice(g.lineCount)); ctx.stroke();
+    } else { ctx.setLineDash([]); ctx.beginPath(); segsPath(ctx, view, g.segments); if (g.arcs) arcsPath(ctx, view, g.arcs); ctx.stroke(); }
     if (e.arrow === "dot" && g.arcs) for (const a of g.arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, a.r * view.scale, 0, G.TAU); ctx.fill(); }
     if (g.text) drawText(ctx, view, g.text, ink);
     return;
