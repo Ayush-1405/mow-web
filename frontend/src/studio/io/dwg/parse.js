@@ -213,6 +213,8 @@ const ENT = {
     for (let i = 0; i < nFit; i++) o.fit.push(r.BD3());
     return o;
   },
+  LEADER(r) { return leaderData(r); },
+  MULTILEADER(r, s) { return mleaderData(r, s); },
   DIMENSION_LINEAR(r, s) { const o = dimCommon(r, s); o.p13 = r.BD3(); o.p14 = r.BD3(); o.p10 = r.BD3(); o.extRot = r.BD(); o.dimRot = r.BD(); return o; },
   DIMENSION_ALIGNED(r, s) { const o = dimCommon(r, s); o.p13 = r.BD3(); o.p14 = r.BD3(); o.p10 = r.BD3(); o.extRot = r.BD(); return o; },
   DIMENSION_RADIUS(r, s) { const o = dimCommon(r, s); o.p10 = r.BD3(); o.p15 = r.BD3(); o.leaderLen = r.BD(); return o; },
@@ -221,6 +223,93 @@ const ENT = {
   DIMENSION_ANG2LN(r, s) { const o = dimCommon(r, s); o.p16 = r.RD2(); o.p13 = r.BD3(); o.p14 = r.BD3(); o.p15 = r.BD3(); o.p10 = r.BD3(); return o; },
   DIMENSION_ORDINATE(r, s) { const o = dimCommon(r, s); o.p10 = r.BD3(); o.p13 = r.BD3(); o.p14 = r.BD3(); o.flags2 = r.RC(); return o; },
 };
+
+// LEADER and MULTILEADER (R2010+ layout). Where published descriptions disagree, the layout below is the one that reads
+// every real object bit-exactly (25 LEADERs, 17 MULTILEADERs in the company drawings; tests/studio_dwg_fidelity).
+// VARIANT.trace: set to an array to log every value read (debugging only).
+export const VARIANT = { trace: null };
+/** Debug aid (tests only): log every value read, with its bit position. */
+function traced(r) {
+  if (!VARIANT.trace) return r;
+  const log = VARIANT.trace;
+  return new Proxy(r, { get(t, k) {
+    const v = t[k];
+    if (typeof v !== "function" || !/^(B|BB|BS|BL|BD|RC|RD|BD3|RD2|BLL)$/.test(k)) return typeof v === "function" ? v.bind(t) : v;
+    return (...a) => { const at = t.pos; const out = v.apply(t, a); log.push(`${at}	${t.end - at}	${k}	${JSON.stringify(out)}`); return out; };
+  } });
+}
+function leaderData(r0) {
+  if (VARIANT.trace) VARIANT.trace.push("=== LEADER");
+  const r = traced(r0);
+  const o = {};
+  r.B();                                   // unknown
+  o.annotType = r.BS(); o.pathType = r.BS();
+  const n = r.BL();
+  if (n > 10000) throw new DwgError("leader has too many points");
+  o.pts = []; for (let i = 0; i < n; i++) o.pts.push(r.BD3());
+  o.origin = r.BD3(); o.extrusion = r.BD3(); o.xdir = r.BD3(); o.insOffset = r.BD3();
+  // R2010+: no "end point projection" here
+  o.boxHeight = r.BD(); o.boxWidth = r.BD(); o.hookDir = r.B(); o.arrow = r.B();
+  r.B(); r.B(); r.BS(); r.B(); r.B();      // hookline on, unknown, R2000+ unknown short and bits
+  return o;
+}
+function mleaderData(r0, s) {
+  if (VARIANT.trace) VARIANT.trace.push("=== MULTILEADER");
+  const r = traced(r0);
+  const o = { classVersion: r.BS(), leaders: [] };
+  if (o.classVersion > 10) throw new DwgError("unexpected multileader version");
+  const nL = r.BL();
+  if (nL > 1000) throw new DwgError("too many leaders");
+  for (let i = 0; i < nL; i++) {
+    const L = { lines: [] };
+    L.hasLast = r.B(); L.hasDogleg = r.B();
+    L.last = r.BD3(); L.doglegDir = r.BD3();   // always present (the flags only say whether they are meaningful)
+    const nb = r.BL(); if (nb > 1000) throw new DwgError("too many breaks");
+    for (let k = 0; k < nb; k++) { r.BD3(); r.BD3(); }
+    L.index = r.BL(); L.doglegLen = r.BD();
+    const nLines = r.BL(); if (nLines > 1000) throw new DwgError("too many leader lines");
+    for (let k = 0; k < nLines; k++) {
+      const np = r.BL(); if (np > 100000) throw new DwgError("too many leader points");
+      const pts = []; for (let q = 0; q < np; q++) pts.push(r.BD3());
+      const nbr = r.BL(); if (nbr > 1000) throw new DwgError("too many breaks");
+      for (let q = 0; q < nbr; q++) { r.BL(); r.BD3(); r.BD3(); }
+      const line = { pts, index: r.BL(), type: r.BS(), color: readCMC(r, s), lineweight: r.BL(), arrowSize: r.BD(), flags: r.BL() };
+      L.lines.push(line);
+    }
+    L.attachDir = r.BS();
+    o.leaders.push(L);
+  }
+  o.scale = r.BD(); o.contentBase = r.BD3(); o.textHeight = r.BD(); o.arrowSize = r.BD(); o.landingGap = r.BD();
+  o.textLeft = r.BS(); o.textRight = r.BS(); o.textAlign = r.BS(); o.attachType = r.BS();
+  o.hasText = r.B();
+  if (o.hasText) {
+    const t = { text: s.TU(), normal: r.BD3(), location: r.BD3(), dir: r.BD3(), rotation: r.BD(), width: r.BD(), height: r.BD(),
+      lineSpacing: r.BD(), lineSpacingStyle: r.BS(), color: readCMC(r, s), align: r.BS(), flow: r.BS(), bgColor: readCMC(r, s), bgScale: r.BD(),
+      bgTransparency: r.BL(), bgFill: r.B(), bgMask: r.B(), colType: r.BS(), autoHeight: r.B(), colWidth: r.BD(), colGutter: r.BD(), colReversed: r.B() };
+    const nc = r.BL(); if (nc > 1000) throw new DwgError("too many columns");
+    for (let q = 0; q < nc; q++) r.BD();
+    r.B(); r.B();                          // word break, unknown
+    o.text = t;
+  }
+  if (!o.hasText) {                        // block content only when there is no text
+    o.hasBlock = r.B();
+    if (o.hasBlock) { o.block = { normal: r.BD3(), location: r.BD3(), scale: r.BD3(), rotation: r.BD(), color: readCMC(r, s) }; for (let q = 0; q < 16; q++) r.BD(); }
+  }
+  o.base = r.BD3(); o.baseDir = r.BD3(); o.baseVert = r.BD3(); o.normalReversed = r.B();
+  o.textTop = r.BS(); o.textBottom = r.BS();
+  // the multileader's own properties (after the context data)
+  o.flags = r.BL(); o.leaderType = r.BS(); o.lineColor = readCMC(r, s); o.lineweight = r.BL(); o.hasLanding = r.B(); o.hasDogleg = r.B(); o.landingDist = r.BD();
+  o.arrowSize2 = r.BD(); o.styleContent = r.BS(); o.textLeft2 = r.BS(); o.textRight2 = r.BS(); o.textAngleType = r.BS(); o.textAlign2 = r.BS();
+  o.textColor = readCMC(r, s); o.textFrame = r.B(); o.blockColor = readCMC(r, s); o.blockScale = r.BD3(); o.blockRot = r.BD(); o.styleAttach = r.BS(); o.annotative = r.B();
+  // R2018 files carry ONE count here (worked out bit by bit on real files); its entries are not decoded yet, so a
+  // multileader that has any is reported as unreadable rather than guessed
+  const nExtra = r.BL();
+  if (nExtra) throw new DwgError("multileader with block attribute labels (not supported yet)");
+  o.negTextDir = r.B(); o.ipeAlign = r.BS(); o.justify = r.BS(); o.scale2 = r.BD();
+  o.attachDir = r.BS(); o.attachTop = r.BS(); o.attachBottom = r.BS();
+  o.textExtended = r.B();
+  return o;
+}
 
 function textData(r, s) {
   const df = r.RC();
@@ -364,6 +453,7 @@ function hatchData(r, s) {
 const ENT_HANDLES = {
   TEXT(h, o, self) { o.style = h.H(self); },
   ATTRIB(h, o, self) { o.style = h.H(self); },
+  LEADER(h, o, self) { o.annotation = h.H(self); o.dimstyle = h.H(self); },
   ATTDEF(h, o, self) { o.style = h.H(self); },
   MTEXT(h, o, self) { o.style = h.H(self); },
   INSERT(h, o, self) {

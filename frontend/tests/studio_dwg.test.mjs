@@ -134,13 +134,14 @@ function synthetic() {
   };
 }
 
-test("Import: blocks, ByBlock colour, layer 0 inheritance, mirrored OCS arcs, bulges, dimensions, hatches, units", () => {
+test("Import: blocks kept as blocks with AutoCAD's layer-0 and ByBlock rules, mirrored OCS arcs, bulges, dimensions, hatches, units", () => {
   const { doc, report } = dwgToDocument(synthetic(), { unitsMm: 25.4 });
   const all = doc.order.map((id) => doc.entities[id]);
   const layerByName = Object.fromEntries(doc.layers.map((l) => [l.name, l]));
   assert.equal(layerByName["HIDDEN-LAYER"].visible, false);
   assert.equal(doc.settings.units.format, "in", "an inch drawing is shown in inches");
   assert.equal(layerByName["HIDDEN-LAYER"].color, "#ff8000");
+  assert.equal(report.format, "DWG");
 
   // 1 inch = 25.4 mm
   const first = all[0];
@@ -151,13 +152,20 @@ test("Import: blocks, ByBlock colour, layer 0 inheritance, mirrored OCS arcs, bu
   close(arc.c.x, -254); close(arc.c.y, 0);
   close(arc.a0, Math.PI / 2); close(arc.a1, Math.PI);
 
-  // the chair line: block (5,5)->(15,5), base (5,5) -> local (0,0)->(10,0), x2, rotate 90° -> (0,0)->(0,20), + (100,100)
-  const chairLine = all.find((e) => e.type === "line" && e.layer === layerByName.FURNITURE.id);
+  // the chair stays ONE block reference; what it draws: block (5,5)->(15,5), base (5,5) -> local (0,0)->(10,0), x2,
+  // rotate 90° -> (0,0)->(0,20), + (100,100)
+  const ins = all.find((e) => e.type === "insert");
+  assert.ok(ins, "the chair is a block reference");
+  assert.equal(ins.layer, layerByName.FURNITURE.id); assert.equal(ins.color, "#ff0000");
+  assert.equal(E.getBlock(ins.block).name, "CHAIR");
+  const kids = E.insertChildren(ins);
+  const chairLine = kids.find((e) => e.type === "line");
   close(chairLine.a.x, 100 * 25.4); close(chairLine.a.y, 100 * 25.4);
   close(chairLine.b.x, 100 * 25.4); close(chairLine.b.y, 120 * 25.4);
-  assert.equal(chairLine.color, null, "ByLayer entity in a block keeps ByLayer");
-  const chairCircle = all.find((e) => e.type === "circle");
-  assert.equal(chairCircle.layer, layerByName.FURNITURE.id, "layer 0 inside a block takes the reference's layer");
+  assert.equal(chairLine.layer, layerByName.FURNITURE.id, "layer 0 inside a block is drawn on the reference's layer");
+  assert.equal(chairLine.color, null, "a ByLayer part keeps ByLayer (the reference's colour does not spill onto it)");
+  const chairCircle = kids.find((e) => e.type === "circle");
+  assert.equal(chairCircle.layer, layerByName.FURNITURE.id);
   assert.equal(chairCircle.color, "#ff0000", "ByBlock takes the reference's colour");
   close(chairCircle.r, 4 * 25.4);
 
@@ -169,16 +177,17 @@ test("Import: blocks, ByBlock colour, layer 0 inheritance, mirrored OCS arcs, bu
   close(semi.c.x, 5 * 25.4); close(semi.c.y, 0); close(semi.r, 5 * 25.4);
   close(E.entityLength(poly), (Math.PI * 5 + 10 + 10 * Math.SQRT2) * 25.4, 1e-6);
 
+  // a dimension with no usable points: drawn from its own block (lines and the text AutoCAD wrote)
   const dimText = all.find((e) => e.type === "text" && e.value === "100\"");
   assert.ok(dimText, "dimension text comes from the dimension's drawn block");
   assert.equal(dimText.vAlign, "bottom"); assert.equal(dimText.hAlign, "center");
   assert.ok(all.some((e) => e.type === "text" && e.value === "Ø25"));
 
-  const fills = all.filter((e) => e.type === "polyline" && e.fill);
-  assert.equal(fills.length, 1);
-  assert.equal(report.skipped["pattern hatches (pattern fill comes with hatch support, Phase 3)"], 1);
-  assert.equal(report.skipped.points, 1);
-  assert.ok(report.approximated["dimensions (as lines and text, not yet associative)"] >= 1);
+  const solid = all.filter((e) => e.type === "hatch" && e.pattern === "SOLID");
+  assert.equal(solid.length, 1, "the solid hatch stays a hatch");
+  assert.equal(report.skipped["hatches without a readable boundary"], 1);
+  assert.equal(report.skipped["points (no point objects in the Studio yet)"], 1);
+  assert.ok(report.approximated["ordinate / unusual dimensions (as lines and text)"] >= 1);
   assert.equal(validateDocument(JSON.parse(JSON.stringify(doc))).ok, true);
 });
 

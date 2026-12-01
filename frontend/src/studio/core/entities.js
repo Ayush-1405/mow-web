@@ -20,6 +20,7 @@
 //   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
 // Block definitions live in doc.blocks[id] = { id, name, base, ents: [entities], rev }. Entity functions find them through the
 // registry below (block ids are unique across drawings, so every open drawing can share it).
+import { formatDimValue, validDimFormat } from "./dimformat.js";
 import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
@@ -52,7 +53,15 @@ export function insertChildren(e) {
   for (const k of def.ents) {
     if (!T[k.type]) continue;
     let child = { ...T[k.type].transform(k, m), id: `${e.id}/${k.id}` };
-    if (child.color == null && e.color) child.color = e.color;      // uncoloured parts take the insert's colour
+    if (def.acad) {
+      // blocks from AutoCAD follow AutoCAD's rules: parts on layer 0 are drawn on the reference's layer; ByBlock colour,
+      // line type and line weight come from the reference; ByLayer parts keep their own layer's look
+      if (k.layer0) child.layer = e.layer;
+      if (k.bb?.color) child.color = e.color ?? null;
+      if (k.bb?.linetype) child.linetype = e.linetype ?? null;
+      if (k.bb?.lineweight) child.lineweight = e.lineweight ?? null;
+      delete child.layer0; delete child.bb;
+    } else if (child.color == null && e.color) child.color = e.color;      // Studio blocks: uncoloured parts take the insert's colour
     if (child.type === "attdef") {
       if (child.hidden) continue;
       const v = e.attrs?.[k.tag] ?? k.value ?? "";
@@ -201,6 +210,8 @@ export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
   if (s === "-0") s = "0";
   return s + ({ mm: "", cm: " cm", m: " m", in: "\"", ft: "'" })[f];
 }
+/** A dimension's own format (fmt, see core/dimformat.js) when it has one, otherwise the drawing's units. */
+const dimValue = (e, mm, units) => (e.fmt ? formatDimValue(mm, e.fmt) : dimText(mm, units));
 /** Angle shown on angular dimensions: degrees, trailing zeros removed (90°, 22.5°). */
 export function angleText(rad, units = DEFAULT_UNIT_SETTINGS) {
   const p = Math.max(0, Math.min(4, (units?.anglePrecision ?? 2) | 0));
@@ -250,7 +261,7 @@ export function dimGeometry(e, units) {
     const toward = G.dist(c, e.at) > 1e-9 ? e.at : e.p2;
     const u = G.normalize(G.sub(toward, c));
     const q = G.add(c, G.mul(u, r));
-    const measure = (e.kind === "radius" ? "R" : "\u00d8") + dimText(e.kind === "radius" ? r : 2 * r, units);
+    const measure = (e.kind === "radius" ? "R" : "\u00d8") + dimValue(e, e.kind === "radius" ? r : 2 * r, units);
     const value = e.text || measure;
     const outside = G.dist(c, e.at) > r + 1e-9;
     let text;
@@ -313,7 +324,7 @@ export function dimGeometry(e, units) {
     endMark(segs, arcs, d1, u, e);
     endMark(segs, arcs, d2, G.mul(u, -1), e);
   }
-  const measure = dimText(len, units);
+  const measure = dimValue(e, len, units);
   return { rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) };
 }
 /** Arcs as short segments (for picking and window selection). */
@@ -327,9 +338,35 @@ const dimSegs = (g) => [...g.segments, ...g.arcs.flatMap((a) => arcSegs(a))];
 const dimPieces = (e) => dimSegs(dimGeometry(e)).map(([a, b]) => ({ k: "seg", a, b }));
 
 // ---- leaders
+/**
+ * A curved leader (AutoCAD's "spline" leader): a smooth curve through the points that leaves the arrow along the first
+ * chord and arrives level with the landing (towards the text side), sampled finely. Cubic Hermite pieces.
+ */
+function leaderCurve(pts, hasText) {
+  const n = pts.length, last = pts[n - 1], prev = pts[n - 2];
+  const tan = pts.map((p, i) => {
+    if (i === 0) return G.sub(pts[1], pts[0]);
+    if (i < n - 1) return G.mul(G.sub(pts[i + 1], pts[i - 1]), 0.5);
+    const L = G.dist(prev, last);
+    return hasText ? { x: (last.x >= prev.x - 1e-9 ? 1 : -1) * L, y: 0 } : G.sub(last, prev);
+  });
+  const segs = [];
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i], ta = tan[i - 1], tb = tan[i];
+    let q = a;
+    for (let k = 1; k <= 16; k++) {
+      const t = k / 16, t2 = t * t, t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+      const p = { x: h00 * a.x + h10 * ta.x + h01 * b.x + h11 * tb.x, y: h00 * a.y + h10 * ta.y + h01 * b.y + h11 * tb.y };
+      segs.push([q, p]); q = p;
+    }
+  }
+  return { segs, start: tan[0] };
+}
 export function leaderGeometry(e) {
   const segs = [];
-  for (let i = 1; i < e.pts.length; i++) segs.push([e.pts[i - 1], e.pts[i]]);
+  if (e.spline && e.pts.length >= 2) segs.push(...leaderCurve(e.pts, !!e.text).segs);
+  else for (let i = 1; i < e.pts.length; i++) segs.push([e.pts[i - 1], e.pts[i]]);
   const u = G.normalize(G.sub(e.pts[1], e.pts[0]));
   arrow(segs, e.pts[0], u, e.h, e.h * 0.35);
   const last = e.pts[e.pts.length - 1], prev = e.pts[e.pts.length - 2];
@@ -483,6 +520,7 @@ const T = {
     valid: (e) => DIM_KINDS.includes(e.kind) && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
       && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
       && (e.arrow === undefined || ARROW_TYPES.includes(e.arrow)) && (e.as === undefined || (fin(e.as) && e.as > 0))
+      && (e.fmt === undefined || validDimFormat(e.fmt))
       && (e.assoc === undefined || (e.assoc && typeof e.assoc === "object" && Object.values(e.assoc).every((r) => r && typeof r.id === "string" && Number.isInteger(r.i))))
       && (e.kind === "angular"
         ? finPt(e.c) && G.dist(e.c, e.p1) >= G.TOL.zeroLength && G.dist(e.c, e.p2) >= G.TOL.zeroLength
@@ -541,13 +579,17 @@ const T = {
     moveGrip: (e, i, p) => { const c = hatchCenter(e), d = G.sub(p, c); return { ...e, loops: e.loops.map((L) => L.map((q) => G.add(q, d))) }; },
     transform: (e, m) => {
       const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.angle || 0), y: Math.sin(e.angle || 0) });
-      return { ...e, loops: e.loops.map((L) => L.map((p) => G.mApply(m, p))), angle: G.normAngle(G.angleOf(o, dir)), scale: e.scale * G.mUniformScale(m) };
+      const out = { ...e, loops: e.loops.map((L) => L.map((p) => G.mApply(m, p))), angle: G.normAngle(G.angleOf(o, dir)), scale: e.scale * G.mUniformScale(m) };
+      if (e.o) out.o = G.mApply(m, e.o);                  // a hatch with its own pattern origin carries it along
+      return out;
     },
     length: (e) => e.loops.reduce((s, L) => s + G.polylineLength(L, true), 0),
     area: (e) => H.hatchArea(e),
     valid: (e) => Array.isArray(e.loops) && e.loops.length >= 1 && e.loops.length <= 2000
       && e.loops.every((L) => Array.isArray(L) && L.length >= 3 && L.every(finPt)) && e.loops.reduce((n, L) => n + L.length, 0) <= 200000
-      && Object.prototype.hasOwnProperty.call(H.PATTERNS, e.pattern) && fin(e.scale) && e.scale > 0 && fin(e.angle ?? 0)
+      && typeof e.pattern === "string" && e.pattern.length <= 64
+      && (e.def === undefined ? Object.prototype.hasOwnProperty.call(H.PATTERNS, e.pattern) : e.pattern !== "SOLID" && H.validPatternDef(e.def))
+      && (e.o === undefined || finPt(e.o)) && fin(e.scale) && e.scale > 0 && fin(e.angle ?? 0)
       && G.polygonArea(e.loops[0]) > 1e-9,
   },
   leader: {
@@ -561,7 +603,7 @@ const T = {
     transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), h: e.h * G.mUniformScale(m) }),
     length: (e) => G.polylineLength(e.pts),
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100 && e.pts.every(finPt) && G.dist(e.pts[0], e.pts[1]) >= G.TOL.zeroLength
-      && fin(e.h) && e.h > 0 && typeof e.text === "string" && e.text.length <= 2000,
+      && fin(e.h) && e.h > 0 && typeof e.text === "string" && e.text.length <= 2000 && (e.spline === undefined || typeof e.spline === "boolean"),
   },
   insert: {
     label: "Block",

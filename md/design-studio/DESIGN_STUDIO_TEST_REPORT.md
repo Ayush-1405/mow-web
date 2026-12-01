@@ -235,3 +235,19 @@ installed. See DXF_COMPATIBILITY_REPORT.md, "Not verified yet".
 | Downloaded PDF opened in Microsoft Edge's PDF viewer (separate renderer) | Looked at: drawn correctly (by eye, not automated) |
 
 Not verified: a printed sheet measured with a scale rule (needs a printer and someone to measure).
+
+## 17. Faithful DWG import: notes, curved leaders, file hatch patterns, dimension numbers (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dwg_fidelity.test.mjs`: stacked fractions in text, dimension number formats (decimal / fractions / feet-inches, half-up rounding), live dimensions keep the format when edited, hatch patterns kept from the file with their origin, AutoCAD block rules (layer 0 and ByBlock parts), curved leaders through DXF, the real drawings (LEADER 25 and MULTILEADER 17 read bit-exact; blocks kept; formats reproduce every dimension; no ANSI31 stand-in; notes count equals the file's non-empty multileader notes; curved leaders stay curved), DXF round trip in mm and inches (dot / tick ends, texts, pattern definitions) | 9 / 9 pass |
+| `tests/studio_dwg.test.mjs` (synthetic DWG rewritten for kept blocks) | 11 / 11 pass |
+| All node tests | 310: 305 pass, 5 TODO, 0 fail |
+| `dev/e2e_dwg_import.mjs` on the 4 sample drawings (real browser) | 11 / 11 each, all 4 pass |
+| Earlier browser suites re-run on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, command_sweep 73, layout 24: all pass |
+| Lint, production build | Clean / builds |
+| The view in the Owner's reference video, plotted from the Studio | Looked at by eye (not automated): curved leaders with their notes, herringbone arch, dimensions `26 1/2"`, `21"`, `38"`, `88"` as AutoCAD prints them |
+
+Old import (main) against the new one on the 4 samples: geometry totals within 1–2 %; dimension numbers identical to AutoCAD's on 297/297, 467/467 and 378/378 dimensions (samples 2–4).
+
+Not verified: the exported DXF opened in AutoCAD itself (needs AutoCAD).

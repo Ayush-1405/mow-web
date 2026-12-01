@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-01**. Branch `studio-layout` (worktree `wt-layout`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-01**. Branch `studio-dwg-fidelity` (worktree `wt-dwgfid`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF and this batch (layouts and PDF).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, and this batch (faithful DWG import).
 
 ## Honest position
 
@@ -71,6 +71,25 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | Own vector PDF writer (`io/pdf.js`) and plot engine (`render/plot.js`), shared with the screen; title block; mono / colour; line weights; PLOT (layout or model fit / scale); PUBLISH | **5000 mm at 1:50 measured 100.0000 mm** in node and in the browser download; pdf-lib opens every file; Edge's PDF viewer shows it correctly; the 4 real drawings plotted |
 | Totals | Node: 301 tests, 296 pass, 5 TODO, 0 fail. Browser: 10 suites, 182 checks, all pass (sweep 73/73, layout 24/24) — see TEST_REPORT §16. |
 
+## Batch "Office style, piece 1: faithful DWG import" (2026-12-01)
+
+The Owner sent a reference video of the office's AutoCAD drawing style and asked for "that kind of thing … font and styles
+and lines". The agreed order:
+1. faithful import (this batch);
+2. office standard (dimension style, layer template, line look);
+3. text styles and fonts.
+
+What the office uses is recorded in OFFICE_STYLE_REFERENCE.md.
+
+| Item | Evidence |
+|---|---|
+| DWG goes through the DXF converter (`io/dwgAsDxf.js`): blocks kept, AutoCAD's layer-0 / ByBlock rules on imported blocks | `tests/studio_dwg_fidelity.test.mjs`, `tests/studio_dwg.test.mjs` |
+| LEADER and MULTILEADER decoded from DWG, bit-exact on every one in the samples (25 + 17); notes kept, curved leaders curved | Same |
+| Dimension number formats (`core/dimformat.js`): inch fractions, feet-inches, decimals, rounding, worked out from what AutoCAD printed | Every dimension of the samples reads exactly as in AutoCAD (297/297, 467/467, 378/378) |
+| Hatch patterns the Studio lacks drawn from the file's own pattern lines (AR-HBONE …) | Same; DXF round trip keeps them |
+| Fixed: stacked fractions (`261/2"` → `26 1/2"`); DXF export in inches wrote wrong dimension numbers; dot / tick ends lost through DXF | Same |
+| Totals | Node: 310 tests, 305 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §17). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -93,6 +112,11 @@ Each of those is a multi-month effort. They are built in the order below, and ea
   (drawing on the sheet itself comes later).
 - **Plots use the PDF's standard Helvetica font**; characters it cannot show print as "?" and are counted in the dialog.
 - **The title block is a standard Studio one with editable fields** until the Owner supplies the company's own title block file.
+- **One converter for DWG and DXF.** The old DWG converter, which exploded blocks, is removed.
+- **Dimension numbers follow what AutoCAD printed**, worked out per dimension style. This is needed because DWG dimension
+  styles are not decoded yet.
+- **Curved leaders use the Studio's own smooth curve** through AutoCAD's points, arriving level with the landing. The shape is
+  close to AutoCAD's but not its exact spline (reported on import).
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 

@@ -19,6 +19,13 @@ export const PATTERNS = Object.freeze({
   PLANK: { label: "PLANK — wood flooring 1200 × 150 at scale 1", lines: [[0, 0, 0, 0, 150], [90, 0, 0, 150, 600, 150, -150]] },
 });
 export const PATTERN_NAMES = Object.keys(PATTERNS);
+/** Line families of a hatch: its own definition (patterns read from an AutoCAD file) or a built-in pattern. */
+export const patternLines = (e) => (Array.isArray(e.def) ? e.def : PATTERNS[e.pattern]?.lines || []);
+/** A pattern definition carried by a hatch: up to 64 families of [angle°, x, y, shift, spacing, dash…] (mm at scale 1). */
+export function validPatternDef(def) {
+  return Array.isArray(def) && def.length >= 1 && def.length <= 64
+    && def.every((l) => Array.isArray(l) && l.length >= 5 && l.length <= 5 + 32 && l.every((v) => Number.isFinite(v)) && Math.abs(l[4]) > 1e-9);
+}
 export const MAX_HATCH_LINES = 20000;
 
 const loopPieces = (loops) => loops.flatMap((L) => L.map((p, i) => [p, L[(i + 1) % L.length]]));
@@ -45,8 +52,9 @@ export function insideHatch(e, p) {
  * Segments of zero length are dots.
  */
 export function hatchSegments(e) {
-  const pat = PATTERNS[e.pattern];
-  if (!pat || !pat.lines.length) return { segments: [], tooDense: false };
+  if (e.pattern === "SOLID") return { segments: [], tooDense: false };
+  const lines0 = patternLines(e);
+  if (!lines0.length) return { segments: [], tooDense: false };
   const k = e.scale || 1;
   const edges = loopPieces(e.loops);
   const pts = e.loops.flat();
@@ -54,12 +62,13 @@ export function hatchSegments(e) {
   const corners = G.bboxCorners(b);
   const segments = [];
   let lines = 0;
-  for (const [angDeg, ox, oy, shift, spacing, ...dash] of pat.lines) {
+  const org = e.o || { x: 0, y: 0 };                    // pattern origin (moves with blocks; world 0,0 by default)
+  for (const [angDeg, ox, oy, shift, spacing, ...dash] of lines0) {
     const ang = ((angDeg * Math.PI) / 180) + (e.angle || 0);
     const u = { x: Math.cos(ang), y: Math.sin(ang) }, n = { x: -u.y, y: u.x };
     // the family's origin rotates with the hatch angle
     const ca = Math.cos(e.angle || 0), sa = Math.sin(e.angle || 0);
-    const O = { x: (ox * ca - oy * sa) * k, y: (ox * sa + oy * ca) * k };
+    const O = { x: org.x + (ox * ca - oy * sa) * k, y: org.y + (ox * sa + oy * ca) * k };
     const dy = spacing * k, dx = shift * k;
     if (!(Math.abs(dy) > 1e-9)) continue;
     const ds = dash.map((v) => v * k);

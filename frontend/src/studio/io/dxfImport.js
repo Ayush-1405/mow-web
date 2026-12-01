@@ -7,7 +7,8 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as H from "../core/hatch.js";
 import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../core/document.js";
-import { aciHex, cleanText, mtextPlain } from "./dwgImport.js";
+import { aciHex, cleanText, mtextPlain } from "./acad.js";
+import { formatDimValue, inferDimFormats } from "../core/dimformat.js";
 
 export const DXF_VERSIONS = { AC1009: "R12", AC1012: "R13", AC1014: "R14", AC1015: "2000", AC1018: "2004", AC1021: "2007", AC1024: "2010", AC1027: "2013", AC1032: "2018" };
 /** $INSUNITS → mm per drawing unit. */
@@ -194,6 +195,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     return id;
   };
   addLayer("0", dxf.layers.get("0") || null);
+  const zeroIdOf = () => layerIds.get("0");
   for (const [name, L] of [...dxf.layers.entries()].sort((a, b) => a[0].localeCompare(b[0]))) addLayer(name, L);
   const zeroId = layerIds.get("0");
 
@@ -202,10 +204,15 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     let color = null;
     if (e.trueColor !== null) color = hex6(e.trueColor);
     else if (e.color >= 1 && e.color <= 255) color = aciHex(e.color);
-    else if (e.color === 0) bump("approximated", "ByBlock colours (shown in the layer colour)");
     const linetype = e.linetype ? studioLinetype(e.linetype) ?? (/^continuous$/i.test(e.linetype) ? "continuous" : null) : null;
     const lineweight = lineweightMm(e.lineweight);
-    return { layer, color, linetype, lineweight };
+    // AutoCAD's block rules, kept on block parts (see E.insertChildren): layer 0 → the reference's layer; ByBlock colour,
+    // line type, line weight → the reference's. Removed again for objects placed directly in the drawing.
+    const bb = {};
+    if (e.color === 0) bb.color = true;
+    if (/^byblock$/i.test(e.linetype || "")) bb.linetype = true;
+    if (e.lineweight === -2) bb.lineweight = true;
+    return { layer, color, linetype, lineweight, _l0: layer === zeroIdOf(), _bb: Object.keys(bb).length ? bb : null };
   }
 
   // ---------------------------------------------------------------- dimension style sizes (drawing units)
@@ -221,8 +228,21 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
 
   // ---------------------------------------------------------------- output sinks
   let seq = 0;
+  /** Block part: keep the AutoCAD block rules as layer0 / bb; anything else: drop the markers. */
+  function blockPart(ent) {
+    if (ent._l0) ent.layer0 = true;
+    if (ent._bb) ent.bb = ent._bb;
+    delete ent._l0; delete ent._bb;
+    return ent;
+  }
+  function placed(ent) {
+    if (ent._bb?.color) bump("approximated", "ByBlock colours outside blocks (shown in the layer colour)");
+    delete ent._l0; delete ent._bb;
+    return ent;
+  }
   function sinkDoc(kind) {
     return (ent) => {
+      placed(ent);
       if (doc.order.length >= maxEntities) { report.truncated = true; return false; }
       seq += 1;
       ent.id = `e${seq.toString(36)}`;
@@ -249,6 +269,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     const ents = [];
     let n = 0;
     const sink = (ent) => {
+      blockPart(ent);
       if (ents.length >= MAX_BLOCK_OBJECTS) { bump("skipped", "objects beyond the per-block limit"); return false; }
       ent.id = `k${++n}`;
       if (!E.isValid(ent)) { bump("skipped", "invalid or zero-size geometry (in blocks)"); return false; }
@@ -257,7 +278,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     };
     for (const e of b.entities) convert(e, ROOT, sink, 1, new Set([key]));
     const id = `B${(++blockSeq).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-    const def = { id, name: b.name.slice(0, 255), base: G.mApply(ROOT, b.base), rev: 1, ents };
+    const def = { id, name: b.name.slice(0, 255), base: G.mApply(ROOT, b.base), rev: 1, ents, acad: true };
     doc.blocks[id] = def;
     E.registerBlock(def);
     blockIds.set(key, id);
@@ -440,13 +461,19 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         return;
       }
       case "DIMENSION": {
-        const st = dimStyle(d.style);
+        const drawn = drawnDim(d);
+        const st = drawn ? { ...dimStyle(d.style), ...drawn } : dimStyle(d.style);
         const native = dimEntity(d, p, st);
         if (native) {
           const fixed = native._fixedText;
           delete native._fixedText;
           const ent = E.transform(native, M);
-          if (E.isValid({ id: "x", ...ent })) { put(ent); if (fixed) bump("approximated", "dimension texts with added words (kept as written; they no longer update)"); return; }
+          if (E.isValid({ id: "x", ...ent })) {
+            put(ent);
+            if (fixed === "words") bump("approximated", "dimension texts with added words (kept as written; they no longer update)");
+            else if (fixed === "drawn") bump("approximated", "dimension texts no format reproduces (kept as AutoCAD wrote them; they no longer update)");
+            return;
+          }
         }
         // ordinate dimensions and anything else: the drawn lines, arrows and text from the dimension's block
         const b = dxf.blocks.get(String(d.block).toUpperCase());
@@ -461,7 +488,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         const pts = d.pts.slice(0, 100);
         // the leader's note is a separate MTEXT that the leader points to (group 340): it becomes the leader's text
         const note = d.annotation ? annotations.get(d.annotation) : null;
-        const l = { type: "leader", ...p, pts, text: note ? mtextPlain(decodeU(note.data.text)).slice(0, 2000) : "", h: note?.data.h > 0 ? note.data.h : st.h };
+        const l = { type: "leader", ...p, pts, text: note ? mtextPlain(decodeU(note.data.text)).slice(0, 2000) : "", h: note?.data.h > 0 ? note.data.h : d.textH > 0 ? d.textH : st.h };
+        if (d.spline) { l.spline = true; bump("approximated", "curved (spline) leaders (the Studio draws its own smooth curve through the same points)"); }
+        if (d.fromMultileader && note) bump("approximated", "multileaders (leader + note; the note sits at the end of the landing)");
         put(E.transform(l, M));
         return;
       }
@@ -504,10 +533,20 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         let pattern = String(d.pattern || "").toUpperCase();
         if (d.solid || d.gradient) pattern = "SOLID";
         if (d.gradient) bump("approximated", "gradient hatches (shown as solid colour)");
-        if (!Object.prototype.hasOwnProperty.call(H.PATTERNS, pattern)) { bump("approximated", `hatch pattern ${pattern || "(none)"} (shown as ANSI31)`); pattern = "ANSI31"; }
         // the outer boundary must come first and enclose an area
         loops.sort((a, b) => G.polygonArea(b) - G.polygonArea(a));
-        const h = { type: "hatch", ...p, loops, pattern, scale: hatchScale(d, pattern, MM), angle: G.normAngle((d.angle || 0) * D2R) };
+        let h;
+        const own = pattern !== "SOLID" && !Object.prototype.hasOwnProperty.call(H.PATTERNS, pattern) ? ownPattern(d) : null;
+        if (own) {
+          // a pattern the Studio does not have: drawn from the line families written in the file (exactly as AutoCAD)
+          const sc = G.mUniformScale(MM), rot = Math.atan2(MM[1], MM[0]);
+          h = { type: "hatch", ...p, loops, pattern: (pattern || "CUSTOM").slice(0, 64), def: own, scale: sc, angle: G.normAngle(rot), o: G.mApply(MM, { x: 0, y: 0 }) };
+          bump("imported", "hatch patterns kept from the file (not in the Studio's list)");
+        } else {
+          if (pattern !== "SOLID" && !Object.prototype.hasOwnProperty.call(H.PATTERNS, pattern)) { bump("approximated", `hatch pattern ${pattern || "(none)"} (shown as ANSI31)`); pattern = "ANSI31"; }
+          h = { type: "hatch", ...p, loops, pattern, scale: hatchScale(d, pattern, MM), angle: G.normAngle((d.angle || 0) * D2R) };
+          if (depth > 0 && pattern !== "SOLID") h.o = G.mApply(MM, { x: 0, y: 0 });   // inside a block: the pattern moves with the block
+        }
         if (!E.isValid({ id: "x", ...h }) && pattern === "SOLID") {
           // a sliver too thin to be a hatch: kept as filled outlines instead of being dropped
           bump("approximated", "very thin solid hatches (kept as filled outlines)");
@@ -545,6 +584,23 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   }
 
   /**
+   * The file's own pattern lines as a Studio definition: [angle°, x, y, shift along, spacing across, dashes…] in drawing
+   * units at hatch angle 0 (the file's lines are already scaled and turned). null when the file has none.
+   */
+  function ownPattern(d) {
+    const L = (d.patternLines || []).filter((l) => l.length >= 5);
+    if (!L.length || L.length > 64) return null;
+    const def = [];
+    for (const [a, bx, by, ox, oy, ...dash] of L) {
+      const r = a * D2R, u = { x: Math.cos(r), y: Math.sin(r) }, n = { x: -u.y, y: u.x };
+      const shift = ox * u.x + oy * u.y, spacing = ox * n.x + oy * n.y;
+      if (!(Math.abs(spacing) > 1e-9)) continue;
+      def.push([a, bx, by, shift, spacing, ...dash.slice(0, 32)]);
+    }
+    return def.length ? def : null;
+  }
+
+  /**
    * Studio pattern scale (pattern numbers × scale = mm). Exact from the pattern lines written in the file (the spacing of
    * the first line family); otherwise from AutoCAD's own pattern files: acad.pat (inch numbers) when $MEASUREMENT = 0,
    * acadiso.pat (mm numbers, the same as the Studio's) when 1.
@@ -562,6 +618,53 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     return ((d.scale || 1) * base * sc) / 3.175;
   }
 
+  // ---------------------------------------------------------------- dimension formats (what AutoCAD printed)
+  // Each dimension's block holds the text AutoCAD drew. Per dimension style, the format that reproduces the most of those
+  // texts is found (core/dimformat.js); dimensions it reproduces stay live, the others keep AutoCAD's text as written.
+  const PREFIX = /^(?:R|\u00d8|%%[cC])\s*/;
+  const drawnText = (d) => {
+    const b = dxf.blocks.get(String(d.block || "").toUpperCase());
+    const t = b?.entities.find((x) => (x.type === "MTEXT" || x.type === "TEXT") && x.data);
+    if (!t) return null;
+    const v = t.type === "MTEXT" ? mtextPlain(decodeU(t.data.text)) : cleanText(decodeU(t.data.text));
+    return v.replace(/\n/g, " ").replace(PREFIX, "").trim();
+  };
+  const overridden = (d) => !!d.text && d.text !== "<>" && d.text !== " ";
+  /** Text height and end marks exactly as drawn in a dimension's block (AutoCAD's arrow blocks or a filled SOLID). */
+  const ARROW_BLOCKS = { _DOT: "dot", _DOTSMALL: "dot", _DOTBLANK: "dot", _ARCHTICK: "tick", _OBLIQUE: "tick", _INTEGRAL: "tick" };
+  const drawnDim = (d) => {
+    const b = dxf.blocks.get(String(d.block || "").toUpperCase());
+    if (!b) return null;
+    let h = 0, arrow = null, as = 0;
+    for (const x of b.entities) {
+      if (!h && (x.type === "MTEXT" || x.type === "TEXT") && x.data?.h > 0) h = x.data.h;
+      if (!arrow && x.type === "INSERT" && x.data) {
+        const kind = ARROW_BLOCKS[String(x.data.block).toUpperCase()];
+        const s = Math.abs(x.data.sx || 1);
+        if (kind) { arrow = kind; as = kind === "dot" ? s * 1.25 : kind === "tick" ? s * Math.SQRT2 : s; }
+      }
+      if (!arrow && x.type === "SOLID") arrow = "arrow";
+    }
+    return h > 0 || arrow ? { ...(h > 0 ? { h } : {}), ...(arrow ? { arrow } : {}), ...(as > 0 ? { as } : {}) } : null;
+  };
+  const dimSamples = new Map();
+  const collect = (ents) => { for (const e of ents) if (e.type === "DIMENSION" && e.data && [0, 1, 3, 4].includes(e.data.dimType) && !overridden(e.data) && Number.isFinite(e.data.measure)) {
+    const text = drawnText(e.data);
+    if (!text) continue;
+    const key = String(e.data.style || "");
+    if (!dimSamples.has(key)) dimSamples.set(key, []);
+    if (dimSamples.get(key).length < 2000) dimSamples.get(key).push({ mm: e.data.measure * k, text });
+  } };
+  collect(dxf.entities);
+  for (const b of dxf.blocks.values()) collect(b.entities);
+  const dimFormats = new Map();                     // style → [{ fmt, matched }] (most used first)
+  report.dimensionFormats = [];
+  for (const [key, samples] of dimSamples) {
+    const list = inferDimFormats(samples, k);
+    if (list.length) dimFormats.set(key, list);
+    report.dimensionFormats.push({ style: key, total: samples.length, formats: list });
+  }
+
   /** DXF DIMENSION → Studio dimension (drawing units), or null when the Studio has no such kind. */
   function dimEntity(d, p, st) {
     let text;
@@ -572,7 +675,18 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       else text = plain;
     }
     const base = { type: "dim", ...p, h: st.h, ...(st.as ? { as: st.as } : {}), ...(st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(text ? { text: text.slice(0, 200) } : {}) };
-    const fixed = !!text && raw.includes("<>");
+    let fixed = !!text && raw.includes("<>") ? "words" : false;
+    if (!text && d.dimType !== 2 && d.dimType !== 5) {
+      const list = dimFormats.get(String(d.style || "")) || [];
+      const drawn = drawnText(d);
+      const same = (f) => formatDimValue(d.measure * k, f.fmt).replace(/\s+/g, " ") === drawn.replace(/\s+/g, " ");
+      const f = !drawn || !Number.isFinite(d.measure) ? list[0] : list.find(same);
+      if (f) base.fmt = f.fmt;
+      else if (drawn && list.length) {
+        base.text = (d.dimType === 4 ? "R" : d.dimType === 3 ? "\u00d8" : "") + drawn.slice(0, 190);
+        fixed = "drawn";
+      }
+    }
     switch (d.dimType) {
       case 0: return { ...base, kind: "linear", p1: d.p13, p2: d.p14, at: d.p10, rot: G.normAngle((d.rot || 0) * D2R), _fixedText: fixed };
       case 1: return { ...base, kind: "aligned", p1: d.p13, p2: d.p14, at: d.p10, _fixedText: fixed };
@@ -594,8 +708,10 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   const stack = new Set();
   // leader notes: MTEXT objects a LEADER points to
   const annotations = new Map(), usedNotes = new Set();
-  for (const e of dxf.entities) if (e.type === "MTEXT" && e.handle) annotations.set(e.handle, e);
-  for (const e of dxf.entities) if (e.type === "LEADER" && e.data?.annotation && annotations.has(e.data.annotation)) usedNotes.add(e.data.annotation);
+  // (in the drawing and inside blocks: a block's leader shows its note the same way)
+  const everywhere = [...dxf.entities, ...[...dxf.blocks.values()].flatMap((b) => b.entities)];
+  for (const e of everywhere) if (e.type === "MTEXT" && e.handle) annotations.set(e.handle, e);
+  for (const e of everywhere) if (e.type === "LEADER" && e.data?.annotation && annotations.has(e.data.annotation)) usedNotes.add(e.data.annotation);
   for (const e of dxf.entities) {
     if (report.truncated) break;
     convert(e, ROOT, docSink, 0, stack);

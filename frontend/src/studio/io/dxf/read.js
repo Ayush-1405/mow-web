@@ -148,7 +148,8 @@ const PARSE = {
   LEADER(g, f) {
     const pts = [];
     for (const [c, v] of g) { if (c === 10) pts.push({ x: num(v), y: 0 }); else if (c === 20 && pts.length) pts[pts.length - 1].y = num(v); }
-    return { pts, arrow: f.has(71) ? int(f.get(71)) === 1 : true, style: f.get(3) || "", annotation: f.get(340) || null, textH: f.has(40) ? num(f.get(40)) : 0 };
+    return { pts, arrow: f.has(71) ? int(f.get(71)) === 1 : true, style: f.get(3) || "", annotation: f.get(340) || null, textH: f.has(40) ? num(f.get(40)) : 0,
+      spline: int(f.get(72)) === 1 };
   },
   DIMENSION(g, f) {
     return {
