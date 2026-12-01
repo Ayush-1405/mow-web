@@ -1,0 +1,367 @@
+# Mood Design Studio — Feature compatibility matrix
+
+Audit against the Owner's activation specification (*Mood Design Studio Pro — complete feature activation*, 54 sections).
+Last audited **2026-12-01** on branch `studio-p4` (built on local `main` 8a4e9ff).
+
+**Statuses:** NOT_STARTED · PARTIALLY_IMPLEMENTED · IMPLEMENTED_UNVERIFIED · VERIFIED_WORKING · FAILED_TESTING · BLOCKED ·
+NOT_APPLICABLE · DEFERRED_WITH_OWNER_APPROVAL. A visible tool is not proof: **VERIFIED_WORKING** needs a passing automated
+unit test *and* a passing real-browser test. Unbuilt tools are disabled in the menus and ribbon and show their phase.
+
+Machine-readable command register: [`cad-command-registry.json`](cad-command-registry.json). Its statuses are not set by
+hand. `frontend/dev/build_command_registry.mjs` computes them from the engine's real command list and the test files. To
+refresh this table and the JSON, run `node dev/build_command_registry.mjs` from `frontend/`.
+
+## 1. Coverage figures (measured, not estimated)
+
+| Measure | Numerator / denominator | % | How measured |
+|---|---|---|---|
+| Commands (§4) | **65 / 274** applicable | **23.7 %** | Registry. 16 more commands are excluded (desktop-only or proprietary services; reasons listed). PAN and REGEN are built, but no browser test can see their effect. |
+| Spec §44 math dataset | **15 / 20** rows pass (§44 numbers 1–14 and 16; 3 and 4 are one test, 7 and 8 are one test) | 75 % | `tests/studio_math_dataset.test.mjs`. Rows 15, 17, 18, 19 and 20 are reported as TODO because 3D, furniture rules, walls and materials do not exist yet. |
+| §6 shortcut table (30 rows) | **13 / 30** working | 43 % | F3, F7, F8, F9, F10, Ctrl+N, O, S, Z, Y, A, C, V. See §6 below. |
+| §24 system variables | 0 / 57 named | 0 % | No SETVAR or variable registry yet. Settings exist as dialog preferences (snaps, polar, grid, units, dimension style). |
+| File formats (§26) | 1 import (DWG, own reader) / 0 export | — | DWG import verified on 4 company drawings. DXF, PDF, SVG, OBJ, STL, glTF and STEP are not started. |
+| 3D (§30–32), furniture (§35–37), Staff Pilot flow (§39–40), rendering (§38) | 0 | 0 % | Not started. |
+
+## 2. Specification sections
+
+| § | Area | Status | Evidence / what exists | Gaps (next work) |
+|---|---|---|---|---|
+| 1–2 | Product scope, research | PARTIALLY_IMPLEMENTED | AutoCAD behaviour is followed command by command (see CAD_COMMAND_REFERENCE.md). No proprietary code or icons are used. | Per-command research record (§2 list) exists only for built commands. |
+| 3 | Audit | VERIFIED_WORKING | This file and the registry. Statuses are computed, not claimed. | Re-run the generator after each batch. |
+| 4 | Command register | VERIFIED_WORKING | `cad-command-registry.json`: 290 commands; status, aliases, evidence and exclusion reasons. | Per-command options and system variables in the JSON. |
+| 5 | Workspace | PARTIALLY_IMPLEMENTED | Header, menu bar, ribbon, drawing tabs, properties panel, command line and history, Model/Layout tabs (layouts disabled), status bar, dark/light canvas, crosshair size, unsaved indicator, a separate undo stack per drawing. Browser-tested. | Dockable or floating palettes, clean-screen mode, customisable toolbars, grip/pickbox size settings, tool palettes, navigation cube. |
+| 6 | Shortcuts | PARTIALLY_IMPLEMENTED | Typing goes to the command line and fields are respected. Esc cancels or clears; Enter/Space confirms or repeats; Del erases. F3, F7, F8, F9, F10 work. Ctrl+N, O, S, Z, Y, A, C, V work. | F1, F2, F4, F5, F6, F11 (browser fullscreen key: needs a substitute), F12; Ctrl+P, X, Shift+S, Shift+C, Shift+V, Tab, 0–9; arrow-key command history; Tab field cycling; configurable profiles with conflict detection; searchable reference. |
+| 7 | Command line | VERIFIED_WORKING (core) | State-machine engine (generators): aliases, options, prompts, history, repeat, cancel, preview. Toolbar, menu and typed input all use the same commands; there is no eval. The command sweep covers every built command by name. | Transparent commands ('ZOOM inside a command), autocomplete list, temporary snap overrides typed at a prompt (END, MID…). |
+| 8 | Draw commands | PARTIALLY_IMPLEMENTED | Verified: LINE, PLINE (incl. arcs), RECTANG, CIRCLE (C/R, D, 2P, 3P), ARC (3P, centre), ELLIPSE (incl. arc), SPLINE (fit), POLYGON, HATCH, TEXT, MTEXT. | POINT, XLINE, RAY, MLINE, DONUT, REGION, BOUNDARY, GRADIENT, WIPEOUT, REVCLOUD, TABLE, DIVIDE, MEASURE, HELIX. Missing options: circle TTR; arc start-end-radius; rectangle chamfer/fillet/rotation; polyline width. |
+| 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies). | ALIGN, ARRAYPATH and associative arrays, PEDIT, SPLINEDIT, HATCHEDIT, MATCHPROP, OVERKILL, REVERSE, DRAWORDER, GROUP, COPYBASE, PASTEBLOCK, PASTEORIG, BREAKATPOINT. Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
+| 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove, ALL; grips on line ends, vertices, centres and dimensions (drag). Browser-tested. | Polygon window, fence, lasso, previous/last, cycling, select similar, quick filters, groups; multifunction grips (rotate, scale, mirror, add vertex). |
+| 11 | Snaps and tracking | PARTIALLY_IMPLEMENTED | Endpoint, midpoint, centre, quadrant, intersection, insertion, perpendicular, tangent, nearest; polar and object snap tracking. Browser-tested. | Geometric centre, node, apparent intersection, extension, parallel, none; mid-between-2-points; FROM; per-pick override typed at a prompt. |
+| 12 | Grid, ortho, polar, dynamic input | PARTIALLY_IMPLEMENTED | Grid, grid snap, ortho, polar (5–90°). | Isometric snap, extra polar angles, dynamic input (pointer and dimension fields, Tab). |
+| 13 | Coordinates | PARTIALLY_IMPLEMENTED | Absolute, relative, polar, `#` absolute, direct distance, units in every value; Z refused until 3D exists. | UCS (origin, rotation, named), plan view, dynamic UCS, cylindrical/spherical input. |
+| 14 | Units | VERIFIED_WORKING (2D) | mm/cm/m/in/ft/ft-in with fractions; exact factors; display never rounds geometry. | Separate insertion and manufacturing units, angular formats (deg/min/sec, grads), scientific/engineering display. |
+| 15 | Calculator | VERIFIED_WORKING | `core/expr.js`: safe parser that tracks units. CAL / QC, plus calculations at every length, number or angle prompt. Unit tests and a browser test. | Point/vector functions and property references (e.g. the length of a picked line). |
+| 16 | Geometry engine | PARTIALLY_IMPLEMENTED | 2D: distance, projection, intersections (line, arc, circle), bulge arcs, ellipse, B-spline, polygon area/centroid/holes, transforms. Tolerances are documented. | Booleans (union/difference of regions), ellipse and spline intersections, quaternions and 3D (Phase 8). |
+| 17 | Construction algorithms | PARTIALLY_IMPLEMENTED | Offset (incl. arcs), fillet and chamfer (lines, polylines), trim/extend, join, arrays. | Fillet between a line and an arc or two arcs; offset of self-intersecting results; tangent circles (TTR); angle bisector. |
+| 18 | Constraints | PARTIALLY_IMPLEMENTED | Horizontal, vertical, parallel, perpendicular, equal, coincident, fix on lines. Impossible combinations are refused. | Collinear, concentric, tangent, symmetric; dimensional constraints, parameters and expressions; DOF display. Arcs and polylines. |
+| 19 | Dimensions and annotation | PARTIALLY_IMPLEMENTED | Linear, aligned, angular, radius, diameter; associative; DIMSTYLE (height, arrows, size); TEXT, MTEXT, LEADER. | Ordinate, arc, baseline, continue, centre mark, DIMEDIT, overrides, tolerances, alternate units, annotative scale, MLEADER styles, TABLE, FIELD, FIND; Gujarati font check. |
+| 20 | Layers and properties | PARTIALLY_IMPLEMENTED | Layer manager (create, rename, colour, linetype, lineweight, on/off, lock, plot, current, delete empty); entity colour, linetype and lineweight. | Freeze, filters, states, LAYISO family; transparency; linetype scale; custom linetypes. |
+| 21 | Blocks | PARTIALLY_IMPLEMENTED | BLOCK, INSERT, redefine, nesting with cycle check, ATTDEF, ATTEDIT, explode, copy between drawings. | BEDIT window, WBLOCK, BATTMAN, ATTSYNC, dynamic blocks, symbol libraries. |
+| 22 | Hatching | PARTIALLY_IMPLEMENTED | Boundary by pick or objects, islands, 11 patterns, area. | Associative hatch, HATCHEDIT, gradients, REGION/BOUNDARY commands, gap tolerance. |
+| 23 | Navigation | PARTIALLY_IMPLEMENTED | Wheel zoom at the cursor, middle-button pan, double-click extents, zoom window/extents/in/out. | Zoom previous/centre/scale, named views, multiple viewports, 3D orbit. |
+| 24 | System variables | NOT_STARTED | — | Typed registry and SETVAR. |
+| 25 | Files and recovery | PARTIALLY_IMPLEMENTED | Server save with conflict check, autosave, local recovery copy, revisions, audit trail, save status. | SAVEAS, CLOSEALL, AUDIT/RECOVER report, PURGE, drawing comparison. |
+| 26 | Import/export | PARTIALLY_IMPLEMENTED | DWG import (own reader, 4 real drawings, import report). | DXF import and export (round trip), PDF/SVG/image export, OBJ/STL/glTF/STEP. |
+| 27 | References | NOT_STARTED | — | XREF, image and PDF underlays, clipping, pinned revisions. |
+| 28 | Layouts and plotting | NOT_STARTED | Only the paper-scale formula (`paperLength`) is tested. | Layouts, viewports, page setup, title blocks, vector PDF, batch plot. |
+| 29 | Architecture | NOT_STARTED | — | Walls, openings, rooms, areas. |
+| 30–33 | 3D, surfaces, 3D calculations, linked 2D/3D | NOT_STARTED | — | Needs a CAD kernel evaluation (licence, size, WebAssembly) before any work. |
+| 34–37 | Interior, furniture, formulas, nesting | NOT_STARTED / BLOCKED | — | Blocked on approved Mood of Wood construction rules and real factory examples (spec §36 "require real factory examples before release"). |
+| 38 | Rendering | NOT_STARTED | — | Own GPU/worker rendering. |
+| 39–40 | Staff Pilot flow, procurement/PO | NOT_STARTED (in Studio) | Staff Pilot already has projects, procurement, inventory and factory job cards. The Studio links to projects only. | Requirement drafts from designs, approvals, PO amendment rules. |
+| 41 | Optional AI | NOT_STARTED | — | Mood AI through the same command engine. |
+| 42 | Productivity | PARTIALLY_IMPLEMENTED | Recent drawings, revisions, clipboard between drawings, measurement. | Isolate/hide, select similar, named selections, markups, cleanup, restricted scripts. |
+| 43 | Performance | PARTIALLY_IMPLEMENTED | Bounding-box cache, curve and hatch caches; a 56,199-object DWG opens. | Spatial index; benchmark at 1k/10k/50k/100k with recorded results. |
+| 44 | Math dataset | 15 / 20 | See §1. | Rows 15 and 17–20 come with 3D, walls and furniture. |
+| 45–46 | Testing, acceptance | PARTIALLY_IMPLEMENTED | 270 node tests: 265 pass, 5 TODO, 0 fail. 8 browser suites, 134 checks, all passing (re-run 2026-12-01 on `studio-p4`). The DWG-import browser test (4 drawings) last passed on main before this branch and was not re-run. | Designer acceptance scenarios A–G with real people. |
+| 47 | Phases | see MASTER_IMPLEMENTATION_STATUS.md | | |
+| 50 | Security | PARTIALLY_IMPLEMENTED | Every object is validated when a drawing opens; DWG reader limits; no eval; project permissions in the database. | Formal SECURITY_REVIEW.md, import resource limits for DXF. |
+
+## 3. Command register (generated)
+
+<!-- COMMANDS:START -->
+<!-- generated by frontend/dev/build_command_registry.mjs — do not edit by hand -->
+**Verified command coverage: 65 / 274 applicable commands = 23.7%** (reference list 290; excluded 16; implemented but not fully verified 2; not started 207).
+
+| Command | Aliases (ours) | Category | § | Status | Evidence / note |
+|---|---|---|---|---|---|
+| LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| PLINE | PL, POLYLINE | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3d.mjs, e2e_command_sweep.mjs |
+| RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_command_sweep.mjs |
+| CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ARC | A | Draw | 8 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ELLIPSE | EL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
+| SPLINE | SPL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| POLYGON | POL | Draw | 8 | VERIFIED_WORKING | unit: studio_modify.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| POINT |  | Draw | 8 | NOT_STARTED |  |
+| XLINE |  | Draw | 8 | NOT_STARTED |  |
+| RAY |  | Draw | 8 | NOT_STARTED |  |
+| MLINE |  | Draw | 8 | NOT_STARTED |  |
+| DONUT |  | Draw | 8 | NOT_STARTED |  |
+| REGION |  | Draw | 8 | NOT_STARTED |  |
+| BOUNDARY |  | Draw | 8 | NOT_STARTED |  |
+| HATCH | H, BH | Draw | 8 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
+| GRADIENT |  | Draw | 8 | NOT_STARTED |  |
+| WIPEOUT |  | Draw | 8 | NOT_STARTED |  |
+| REVCLOUD |  | Draw | 8 | NOT_STARTED |  |
+| TEXT | DT | Annotation | 19 | VERIFIED_WORKING | unit: studio_modify.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3.mjs, e2e_command_sweep.mjs |
+| MTEXT | T, MT | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| TABLE |  | Annotation | 19 | NOT_STARTED |  |
+| SKETCH |  | Draw | 8 | NOT_STARTED |  |
+| DIVIDE |  | Draw | 8 | NOT_STARTED |  |
+| MEASURE |  | Draw | 8 | NOT_STARTED |  |
+| HELIX |  | Draw | 8 | NOT_STARTED |  |
+| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ROTATE | RO | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| SCALE | SC | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| MIRROR | MI | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| OFFSET | O | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| TRIM | TR | Modify | 9 | VERIFIED_WORKING | unit: studio_modify.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3.mjs, e2e_command_sweep.mjs |
+| EXTEND | EX | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| FILLET | F | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| CHAMFER | CHA | Modify | 9 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase4a.mjs, e2e_command_sweep.mjs |
+| STRETCH | S | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| LENGTHEN | LEN | Modify | 9 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase4a.mjs, e2e_command_sweep.mjs |
+| BREAK | BR | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| BREAKATPOINT |  | Modify | 9 | NOT_STARTED |  |
+| JOIN | J | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| EXPLODE | X | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ERASE | E, DEL, DELETE | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ALIGN |  | Modify | 9 | NOT_STARTED |  |
+| ARRAY | AR | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ARRAYRECT |  | Modify | 9 | NOT_STARTED |  |
+| ARRAYPOLAR |  | Modify | 9 | NOT_STARTED |  |
+| ARRAYPATH |  | Modify | 9 | NOT_STARTED |  |
+| ARRAYEDIT |  | Modify | 9 | NOT_STARTED |  |
+| PEDIT |  | Modify | 9 | NOT_STARTED |  |
+| SPLINEDIT |  | Modify | 9 | NOT_STARTED |  |
+| HATCHEDIT |  | Modify | 9 | NOT_STARTED |  |
+| MATCHPROP |  | Modify | 9 | NOT_STARTED |  |
+| CHPROP |  | Modify | 9 | NOT_STARTED |  |
+| CHANGE |  | Modify | 9 | NOT_STARTED |  |
+| OVERKILL |  | Modify | 9 | NOT_STARTED |  |
+| REVERSE |  | Modify | 9 | NOT_STARTED |  |
+| DRAWORDER |  | Modify | 9 | NOT_STARTED |  |
+| GROUP |  | Modify | 9 | NOT_STARTED |  |
+| UNGROUP |  | Modify | 9 | NOT_STARTED |  |
+| GROUPEDIT |  | Modify | 9 | NOT_STARTED |  |
+| COPYBASE |  | Clipboard | 9 | NOT_STARTED |  |
+| COPYCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_commands.test.mjs, studio_command_sweep.test.mjs, studio_blocks.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| CUTCLIP |  | Clipboard | 9 | NOT_STARTED |  |
+| PASTECLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| PASTEBLOCK |  | Clipboard | 9 | NOT_STARTED |  |
+| PASTEORIG |  | Clipboard | 9 | NOT_STARTED |  |
+| UNDO | U | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_phase4a.mjs, e2e_studio.mjs |
+| REDO |  | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| OOPS |  | Edit | 9 | NOT_STARTED |  |
+| SELECT |  | Selection | 10 | NOT_STARTED |  |
+| QSELECT |  | Selection | 10 | NOT_STARTED |  |
+| SELECTSIMILAR |  | Selection | 10 | NOT_STARTED |  |
+| SELECTALL |  | Selection | 10 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| ISOLATEOBJECTS |  | Selection | 42 | NOT_STARTED |  |
+| HIDEOBJECTS |  | Selection | 42 | NOT_STARTED |  |
+| UNISOLATEOBJECTS |  | Selection | 42 | NOT_STARTED |  |
+| OSNAP | OS | Precision | 11 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_draft2.test.mjs; browser: e2e_dimstyle.mjs, e2e_command_sweep.mjs, e2e_phase3b.mjs |
+| DSETTINGS |  | Precision | 12 | NOT_STARTED | equivalent: OSNAP — Drafting settings dialog |
+| ORTHO |  | Precision | 12 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GRID |  | Precision | 12 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| SNAP |  | Precision | 12 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| UCS |  | Precision | 13 | NOT_STARTED |  |
+| UCSMAN |  | Precision | 13 | NOT_STARTED |  |
+| PLAN |  | View | 23 | NOT_STARTED |  |
+| UNITS | UN | Precision | 14 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| CAL | QC, QUICKCALC | Inquiry | 15 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase4a.mjs, e2e_command_sweep.mjs |
+| QUICKCALC |  | Inquiry | 15 | NOT_STARTED |  |
+| DIST | DI | Inquiry | 16 | VERIFIED_WORKING | unit: studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| AREA | AA | Inquiry | 16 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ID |  | Inquiry | 16 | NOT_STARTED |  |
+| LIST |  | Inquiry | 16 | NOT_STARTED |  |
+| MASSPROP |  | Inquiry | 32 | NOT_STARTED |  |
+| MEASUREGEOM |  | Inquiry | 16 | NOT_STARTED |  |
+| GEOMCONSTRAINT |  | Constraints | 18 | NOT_STARTED |  |
+| GCHORIZONTAL | GCH | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCVERTICAL | GCV | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCPARALLEL | GCPA | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3d.mjs, e2e_command_sweep.mjs |
+| GCPERPENDICULAR | GCPE | Constraints | 18 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCEQUAL | GCE | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCCOINCIDENT | GCC | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCFIX | GCF | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| GCTANGENT |  | Constraints | 18 | NOT_STARTED |  |
+| GCCOLLINEAR |  | Constraints | 18 | NOT_STARTED |  |
+| GCCONCENTRIC |  | Constraints | 18 | NOT_STARTED |  |
+| GCSYMMETRIC |  | Constraints | 18 | NOT_STARTED |  |
+| GCSMOOTH |  | Constraints | 18 | NOT_STARTED |  |
+| AUTOCONSTRAIN |  | Constraints | 18 | NOT_STARTED |  |
+| DIMCONSTRAINT |  | Constraints | 18 | NOT_STARTED |  |
+| DCLINEAR |  | Constraints | 18 | NOT_STARTED |  |
+| DCHORIZONTAL |  | Constraints | 18 | NOT_STARTED |  |
+| DCVERTICAL |  | Constraints | 18 | NOT_STARTED |  |
+| DCALIGNED |  | Constraints | 18 | NOT_STARTED |  |
+| DCANGULAR |  | Constraints | 18 | NOT_STARTED |  |
+| DCRADIUS |  | Constraints | 18 | NOT_STARTED |  |
+| DCDIAMETER |  | Constraints | 18 | NOT_STARTED |  |
+| DELCONSTRAINT |  | Constraints | 18 | VERIFIED_WORKING | unit: studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| CONSTRAINTBAR |  | Constraints | 18 | NOT_STARTED |  |
+| PARAMETERS |  | Constraints | 18 | NOT_STARTED |  |
+| DIM |  | Annotation | 19 | NOT_STARTED |  |
+| DIMLINEAR | DLI, DIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_dimstyle.test.mjs, studio_modify.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_phase3.mjs, e2e_phase3d.mjs, e2e_command_sweep.mjs |
+| DIMALIGNED | DAL | Annotation | 19 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| DIMANGULAR | DAN | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| DIMRADIUS | DRA | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
+| DIMDIAMETER | DDI | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| DIMORDINATE |  | Annotation | 19 | NOT_STARTED |  |
+| DIMARC |  | Annotation | 19 | NOT_STARTED |  |
+| DIMJOGGED |  | Annotation | 19 | NOT_STARTED |  |
+| DIMBASELINE |  | Annotation | 19 | NOT_STARTED |  |
+| DIMCONTINUE |  | Annotation | 19 | NOT_STARTED |  |
+| DIMCENTER |  | Annotation | 19 | NOT_STARTED |  |
+| CENTERMARK |  | Annotation | 19 | NOT_STARTED |  |
+| CENTERLINE |  | Annotation | 19 | NOT_STARTED |  |
+| DIMEDIT |  | Annotation | 19 | NOT_STARTED |  |
+| DIMTEDIT |  | Annotation | 19 | NOT_STARTED |  |
+| DIMSTYLE | D, DST, DDIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| DIMOVERRIDE |  | Annotation | 19 | NOT_STARTED |  |
+| DIMREASSOCIATE |  | Annotation | 19 | NOT_STARTED |  |
+| STYLE |  | Annotation | 19 | NOT_STARTED |  |
+| FIND |  | Annotation | 19 | NOT_STARTED |  |
+| LEADER | LE, QLEADER, MLD, MLEADER | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
+| MLEADER |  | Annotation | 19 | NOT_STARTED |  |
+| MLEADERSTYLE |  | Annotation | 19 | NOT_STARTED |  |
+| TABLESTYLE |  | Annotation | 19 | NOT_STARTED |  |
+| FIELD |  | Annotation | 19 | NOT_STARTED |  |
+| TEXTEDIT |  | Annotation | 19 | NOT_STARTED | equivalent: Properties panel edits text |
+| LAYER | LA | Layers | 20 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_studio.mjs, e2e_command_sweep.mjs, e2e_studio.mjs |
+| LAYISO |  | Layers | 20 | NOT_STARTED |  |
+| LAYUNISO |  | Layers | 20 | NOT_STARTED |  |
+| LAYOFF |  | Layers | 20 | NOT_STARTED |  |
+| LAYON |  | Layers | 20 | NOT_STARTED |  |
+| LAYFRZ |  | Layers | 20 | NOT_STARTED |  |
+| LAYTHW |  | Layers | 20 | NOT_STARTED |  |
+| LAYLCK |  | Layers | 20 | NOT_STARTED |  |
+| LAYULK |  | Layers | 20 | NOT_STARTED |  |
+| LAYCUR |  | Layers | 20 | NOT_STARTED |  |
+| LAYMCH |  | Layers | 20 | NOT_STARTED |  |
+| LAYMRG |  | Layers | 20 | NOT_STARTED |  |
+| LAYWALK |  | Layers | 20 | NOT_STARTED |  |
+| LAYERSTATE |  | Layers | 20 | NOT_STARTED |  |
+| LINETYPE |  | Layers | 20 | NOT_STARTED | equivalent: Layer manager / Properties linetype |
+| LTSCALE |  | Layers | 20 | NOT_STARTED |  |
+| LWEIGHT |  | Layers | 20 | NOT_STARTED | equivalent: Layer manager / Properties lineweight |
+| COLOR |  | Layers | 20 | NOT_STARTED | equivalent: Properties panel colour |
+| PROPERTIES |  | Layers | 20 | NOT_STARTED | equivalent: Properties panel (Ctrl+1) |
+| BLOCK | B | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
+| INSERT | I | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
+| BEDIT |  | Blocks | 21 | NOT_STARTED |  |
+| BSAVE |  | Blocks | 21 | NOT_STARTED |  |
+| BCLOSE |  | Blocks | 21 | NOT_STARTED |  |
+| WBLOCK |  | Blocks | 21 | NOT_STARTED |  |
+| ATTDEF | ATT | Blocks | 21 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ATTEDIT | ATE | Blocks | 21 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| EATTEDIT |  | Blocks | 21 | NOT_STARTED |  |
+| BATTMAN |  | Blocks | 21 | NOT_STARTED |  |
+| ATTSYNC |  | Blocks | 21 | NOT_STARTED |  |
+| REFEDIT |  | Blocks | 21 | NOT_STARTED |  |
+| ZOOM | Z | View | 23 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs |
+| PAN | P | View | 23 | IMPLEMENTED_UNVERIFIED | unit: studio_command_sweep.test.mjs; browser: — |
+| REGEN | RE | View | 23 | IMPLEMENTED_UNVERIFIED | unit: studio_command_sweep.test.mjs; browser: — |
+| REGENALL |  | View | 23 | NOT_STARTED |  |
+| VIEW |  | View | 23 | NOT_STARTED |  |
+| VPOINT |  | View | 23 | NOT_STARTED |  |
+| 3DORBIT |  | View | 23 | NOT_STARTED |  |
+| NAVVCUBE |  | View | 23 | NOT_STARTED |  |
+| VPORTS |  | View | 23 | NOT_STARTED |  |
+| CLEANSCREENON |  | View | 5 | NOT_STARTED |  |
+| SETVAR |  | Settings | 24 | NOT_STARTED |  |
+| OPTIONS |  | Settings | 5 | NOT_STARTED |  |
+| NEW |  | File | 25 | NOT_STARTED |  |
+| QNEW |  | File | 25 | NOT_STARTED |  |
+| OPEN |  | File | 25 | NOT_STARTED |  |
+| SAVE | QSAVE | File | 25 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, every |
+| QSAVE | QSAVE | File | 25 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, every |
+| SAVEAS |  | File | 25 | NOT_STARTED |  |
+| CLOSE |  | File | 25 | NOT_STARTED |  |
+| CLOSEALL |  | File | 25 | NOT_STARTED |  |
+| RECOVER |  | File | 25 | NOT_STARTED |  |
+| AUDIT |  | File | 25 | NOT_STARTED |  |
+| PURGE |  | File | 25 | NOT_STARTED |  |
+| DWGPROPS |  | File | 25 | NOT_STARTED |  |
+| COMPARE |  | File | 25 | NOT_STARTED |  |
+| DXFIN |  | Import/export | 26 | NOT_STARTED |  |
+| DXFOUT |  | Import/export | 26 | NOT_STARTED |  |
+| IMPORT |  | Import/export | 26 | NOT_STARTED |  |
+| EXPORT |  | Import/export | 26 | NOT_STARTED |  |
+| XREF |  | References | 27 | NOT_STARTED |  |
+| EXTERNALREFERENCES |  | References | 27 | NOT_STARTED |  |
+| XATTACH |  | References | 27 | NOT_STARTED |  |
+| XCLIP |  | References | 27 | NOT_STARTED |  |
+| IMAGEATTACH |  | References | 27 | NOT_STARTED |  |
+| IMAGECLIP |  | References | 27 | NOT_STARTED |  |
+| PDFATTACH |  | References | 27 | NOT_STARTED |  |
+| PDFCLIP |  | References | 27 | NOT_STARTED |  |
+| LAYOUT |  | Paper space | 28 | NOT_STARTED |  |
+| MVIEW |  | Paper space | 28 | NOT_STARTED |  |
+| MSPACE |  | Paper space | 28 | NOT_STARTED |  |
+| PSPACE |  | Paper space | 28 | NOT_STARTED |  |
+| PAGESETUP |  | Paper space | 28 | NOT_STARTED |  |
+| PLOT |  | Paper space | 28 | NOT_STARTED |  |
+| PUBLISH |  | Paper space | 28 | NOT_STARTED |  |
+| PREVIEW |  | Paper space | 28 | NOT_STARTED |  |
+| EXPORTPDF |  | Paper space | 28 | NOT_STARTED |  |
+| SHEETSET |  | Paper space | 28 | NOT_STARTED |  |
+| BOX |  | 3D solids | 30 | NOT_STARTED |  |
+| CYLINDER |  | 3D solids | 30 | NOT_STARTED |  |
+| SPHERE |  | 3D solids | 30 | NOT_STARTED |  |
+| CONE |  | 3D solids | 30 | NOT_STARTED |  |
+| WEDGE |  | 3D solids | 30 | NOT_STARTED |  |
+| TORUS |  | 3D solids | 30 | NOT_STARTED |  |
+| PYRAMID |  | 3D solids | 30 | NOT_STARTED |  |
+| EXTRUDE |  | 3D solids | 30 | NOT_STARTED |  |
+| PRESSPULL |  | 3D solids | 30 | NOT_STARTED |  |
+| REVOLVE |  | 3D solids | 30 | NOT_STARTED |  |
+| SWEEP |  | 3D solids | 30 | NOT_STARTED |  |
+| LOFT |  | 3D solids | 30 | NOT_STARTED |  |
+| UNION |  | 3D solids | 30 | NOT_STARTED |  |
+| SUBTRACT |  | 3D solids | 30 | NOT_STARTED |  |
+| INTERSECT |  | 3D solids | 30 | NOT_STARTED |  |
+| SLICE |  | 3D solids | 30 | NOT_STARTED |  |
+| SECTION |  | 3D solids | 30 | NOT_STARTED |  |
+| SECTIONPLANE |  | 3D solids | 30 | NOT_STARTED |  |
+| FILLETEDGE |  | 3D solids | 30 | NOT_STARTED |  |
+| CHAMFEREDGE |  | 3D solids | 30 | NOT_STARTED |  |
+| SHELL |  | 3D solids | 30 | NOT_STARTED |  |
+| THICKEN |  | 3D solids | 30 | NOT_STARTED |  |
+| SOLIDEDIT |  | 3D solids | 30 | NOT_STARTED |  |
+| 3DMOVE |  | 3D solids | 30 | NOT_STARTED |  |
+| 3DROTATE |  | 3D solids | 30 | NOT_STARTED |  |
+| 3DSCALE |  | 3D solids | 30 | NOT_STARTED |  |
+| 3DALIGN |  | 3D solids | 30 | NOT_STARTED |  |
+| MIRROR3D |  | 3D solids | 30 | NOT_STARTED |  |
+| 3DARRAY |  | 3D solids | 30 | NOT_STARTED |  |
+| PLANESURF |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| NETWORKSRF |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| SURFBLEND |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| SURFPATCH |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| SURFOFFSET |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| SURFTRIM |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| SURFEXTEND |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| MESH |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| MESHSMOOTHMORE |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| MESHSPLIT |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| MESHEXTRUDE |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| CONVTOSOLID |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| CONVTOSURFACE |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| CONVTOMESH |  | Surfaces & meshes | 31 | NOT_STARTED |  |
+| VISUALSTYLES |  | Rendering | 38 | NOT_STARTED |  |
+| MATERIALS |  | Rendering | 38 | NOT_STARTED |  |
+| LIGHT |  | Rendering | 38 | NOT_STARTED |  |
+| CAMERA |  | Rendering | 38 | NOT_STARTED |  |
+| RENDER |  | Rendering | 38 | NOT_STARTED |  |
+| HELP | ? | Help | 6 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| COMMANDLINE |  | Workspace | 7 | NOT_STARTED | equivalent: always-visible command line |
+| APPLOAD |  | Excluded |  | NOT_APPLICABLE | loads desktop plug-in binaries; no third-party code runs in the browser workspace |
+| ARX |  | Excluded |  | NOT_APPLICABLE | ObjectARX C++ plug-ins are desktop-only |
+| NETLOAD |  | Excluded |  | NOT_APPLICABLE | .NET assemblies are desktop-only |
+| VBAIDE |  | Excluded |  | NOT_APPLICABLE | VBA is desktop-only and would be arbitrary code |
+| VBARUN |  | Excluded |  | NOT_APPLICABLE | VBA is desktop-only and would be arbitrary code |
+| VLISP |  | Excluded |  | NOT_APPLICABLE | AutoLISP editor; arbitrary code is not allowed (spec §7, §42) |
+| SHELL |  | Excluded |  | NOT_APPLICABLE | operating-system shell access is not allowed (spec §7) |
+| SCRIPT |  | Excluded |  | NOT_APPLICABLE | free-form scripts are excluded; a restricted command script is planned under §42 instead |
+| CUI |  | Excluded |  | NOT_APPLICABLE | desktop interface customisation file; replaced by in-app shortcut / alias profiles (§6) |
+| ACTRECORD |  | Excluded |  | NOT_APPLICABLE | desktop action macro recorder (arbitrary replay); not planned |
+| SHAREVIEW |  | Excluded |  | NOT_APPLICABLE | Autodesk cloud service |
+| TRACE |  | Excluded |  | NOT_APPLICABLE | Autodesk cloud collaboration service |
+| PUSHTODOCS |  | Excluded |  | NOT_APPLICABLE | Autodesk Docs service |
+| GEOGRAPHICLOCATION |  | Excluded |  | NOT_APPLICABLE | needs an online map service (no external paid APIs) |
+| 3DPRINT |  | Excluded |  | NOT_APPLICABLE | sends to an online printing service |
+| ONLINEDESIGNSHARE |  | Excluded |  | NOT_APPLICABLE | Autodesk online service |
+<!-- COMMANDS:END -->

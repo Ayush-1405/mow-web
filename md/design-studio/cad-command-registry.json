@@ -1,0 +1,5729 @@
+{
+  "summary": {
+    "generated": "2026-12-01",
+    "referenceCommands": 290,
+    "applicable": 274,
+    "excluded": 16,
+    "verified": 65,
+    "implementedUnverified": 2,
+    "notStarted": 207,
+    "verifiedCoveragePercent": 23.7,
+    "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
+  },
+  "commands": [
+    {
+      "command": "LINE",
+      "autocadAliases": [
+        "L"
+      ],
+      "studioCommand": "LINE",
+      "studioAliases": [
+        "L"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw straight line segments.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "PLINE",
+      "autocadAliases": [
+        "PL"
+      ],
+      "studioCommand": "PLINE",
+      "studioAliases": [
+        "PL",
+        "POLYLINE"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a connected polyline (one object). A = arc segments (tangent), L = back to lines.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3d.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "RECTANG",
+      "autocadAliases": [
+        "REC"
+      ],
+      "studioCommand": "RECTANG",
+      "studioAliases": [
+        "REC",
+        "RECTANGLE"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a rectangle from two corners (type @width,height for the second).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_calc_lengthen.test.mjs",
+          "tests/studio_commands.test.mjs",
+          "tests/studio_math_dataset.test.mjs",
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_dimstyle.mjs",
+          "dev/e2e_phase3b.mjs",
+          "dev/e2e_phase3c.mjs",
+          "dev/e2e_phase3d.mjs",
+          "dev/e2e_phase4a.mjs",
+          "dev/e2e_studio.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CIRCLE",
+      "autocadAliases": [
+        "C"
+      ],
+      "studioCommand": "CIRCLE",
+      "studioAliases": [
+        "C"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a circle: centre and radius, or 2P / 3P.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ARC",
+      "autocadAliases": [
+        "A"
+      ],
+      "studioCommand": "ARC",
+      "studioAliases": [
+        "A"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw an arc through three points, or Center / start / end (counter-clockwise).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ELLIPSE",
+      "autocadAliases": [
+        "EL"
+      ],
+      "studioCommand": "ELLIPSE",
+      "studioAliases": [
+        "EL"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw an ellipse by its axes (or Center), or an elliptical Arc.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3b.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SPLINE",
+      "autocadAliases": [
+        "SPL"
+      ],
+      "studioCommand": "SPLINE",
+      "studioAliases": [
+        "SPL"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a smooth curve through the points you pick (fit points).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "POLYGON",
+      "autocadAliases": [
+        "POL"
+      ],
+      "studioCommand": "POLYGON",
+      "studioAliases": [
+        "POL"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a regular polygon (Inscribed in / Circumscribed about a circle).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_modify.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "POINT",
+      "autocadAliases": [
+        "PO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "XLINE",
+      "autocadAliases": [
+        "XL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "RAY",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MLINE",
+      "autocadAliases": [
+        "ML"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DONUT",
+      "autocadAliases": [
+        "DO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "REGION",
+      "autocadAliases": [
+        "REG"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BOUNDARY",
+      "autocadAliases": [
+        "BO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "HATCH",
+      "autocadAliases": [
+        "H",
+        "BH"
+      ],
+      "studioCommand": "HATCH",
+      "studioAliases": [
+        "H",
+        "BH"
+      ],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Fill an area with a pattern: click inside a closed area (islands are found too), or Select closed objects.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3b.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GRADIENT",
+      "autocadAliases": [
+        "GD"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "WIPEOUT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "REVCLOUD",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "TEXT",
+      "autocadAliases": [
+        "DT"
+      ],
+      "studioCommand": "TEXT",
+      "studioAliases": [
+        "DT"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Write a line of text (start point, height, rotation, then type the text).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_modify.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "MTEXT",
+      "autocadAliases": [
+        "T",
+        "MT"
+      ],
+      "studioCommand": "MTEXT",
+      "studioAliases": [
+        "T",
+        "MT"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Write a paragraph of text inside a box (the box width wraps the lines).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "TABLE",
+      "autocadAliases": [
+        "TB"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SKETCH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIVIDE",
+      "autocadAliases": [
+        "DIV"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MEASURE",
+      "autocadAliases": [
+        "ME"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "HELIX",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Draw",
+      "specSection": 8,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MOVE",
+      "autocadAliases": [
+        "M"
+      ],
+      "studioCommand": "MOVE",
+      "studioAliases": [
+        "M"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Move objects by a base point and a second point.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "COPY",
+      "autocadAliases": [
+        "CO",
+        "CP"
+      ],
+      "studioCommand": "COPY",
+      "studioAliases": [
+        "CO",
+        "CP"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Copy objects (repeat second points; Enter to finish).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ROTATE",
+      "autocadAliases": [
+        "RO"
+      ],
+      "studioCommand": "ROTATE",
+      "studioAliases": [
+        "RO"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Rotate objects about a base point (angle in degrees, counter-clockwise).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_math_dataset.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SCALE",
+      "autocadAliases": [
+        "SC"
+      ],
+      "studioCommand": "SCALE",
+      "studioAliases": [
+        "SC"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Scale objects about a base point by a factor (or Reference length).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "MIRROR",
+      "autocadAliases": [
+        "MI"
+      ],
+      "studioCommand": "MIRROR",
+      "studioAliases": [
+        "MI"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Mirror objects about a line (keep or erase the source).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "OFFSET",
+      "autocadAliases": [
+        "O"
+      ],
+      "studioCommand": "OFFSET",
+      "studioAliases": [
+        "O"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Make a parallel copy at a distance (lines, arcs, circles, polylines).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "TRIM",
+      "autocadAliases": [
+        "TR"
+      ],
+      "studioCommand": "TRIM",
+      "studioAliases": [
+        "TR"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Trim objects back to where other objects cross them (click the part to remove; every object is a cutting edge).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_modify.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "EXTEND",
+      "autocadAliases": [
+        "EX"
+      ],
+      "studioCommand": "EXTEND",
+      "studioAliases": [
+        "EX"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Extend lines, arcs and open polylines to the nearest object (click near the end to extend).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "FILLET",
+      "autocadAliases": [
+        "F"
+      ],
+      "studioCommand": "FILLET",
+      "studioAliases": [
+        "F"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Round (or square up, radius 0) the corner between two lines; P = every corner of a polyline.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CHAMFER",
+      "autocadAliases": [
+        "CHA"
+      ],
+      "studioCommand": "CHAMFER",
+      "studioAliases": [
+        "CHA"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Cut the corner between two lines at two distances (D) or a distance and an angle (A); P = every corner of a polyline.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_calc_lengthen.test.mjs",
+          "tests/studio_math_dataset.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase4a.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "STRETCH",
+      "autocadAliases": [
+        "S"
+      ],
+      "studioCommand": "STRETCH",
+      "studioAliases": [
+        "S"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Stretch: drag a crossing window over the points to move, then give the base and second points.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "LENGTHEN",
+      "autocadAliases": [
+        "LEN"
+      ],
+      "studioCommand": "LENGTHEN",
+      "studioAliases": [
+        "LEN"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Change the length of lines, arcs and open polylines: DElta (add / remove), Percent, Total (new length) or DYnamic (drag the end).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_calc_lengthen.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase4a.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "BREAK",
+      "autocadAliases": [
+        "BR"
+      ],
+      "studioCommand": "BREAK",
+      "studioAliases": [
+        "BR"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Remove the part of an object between two points (Enter at the second point splits it there).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "BREAKATPOINT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "JOIN",
+      "autocadAliases": [
+        "J"
+      ],
+      "studioCommand": "JOIN",
+      "studioAliases": [
+        "J"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Join lines and open polylines that meet end to end into polylines.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "EXPLODE",
+      "autocadAliases": [
+        "X"
+      ],
+      "studioCommand": "EXPLODE",
+      "studioAliases": [
+        "X"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Break polylines into lines and dimensions into lines and text.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ERASE",
+      "autocadAliases": [
+        "E"
+      ],
+      "studioCommand": "ERASE",
+      "studioAliases": [
+        "E",
+        "DEL",
+        "DELETE"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Delete objects.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ALIGN",
+      "autocadAliases": [
+        "AL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ARRAY",
+      "autocadAliases": [
+        "AR"
+      ],
+      "studioCommand": "ARRAY",
+      "studioAliases": [
+        "AR"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Copy objects in rows and columns, or around a centre (Polar).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ARRAYRECT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ARRAYPOLAR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ARRAYPATH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ARRAYEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PEDIT",
+      "autocadAliases": [
+        "PE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SPLINEDIT",
+      "autocadAliases": [
+        "SPE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "HATCHEDIT",
+      "autocadAliases": [
+        "HE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MATCHPROP",
+      "autocadAliases": [
+        "MA"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CHPROP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CHANGE",
+      "autocadAliases": [
+        "-CH"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "OVERKILL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "REVERSE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DRAWORDER",
+      "autocadAliases": [
+        "DR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GROUP",
+      "autocadAliases": [
+        "G"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UNGROUP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GROUPEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "COPYBASE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "COPYCLIP",
+      "autocadAliases": [],
+      "studioCommand": "COPYCLIP",
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Copy the selection to the clipboard.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_blocks.test.mjs",
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_blocks.test.mjs (clipboard carries block definitions)"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_studio.mjs (Ctrl+C / Ctrl+V between drawings)"
+        ]
+      }
+    },
+    {
+      "command": "CUTCLIP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PASTECLIP",
+      "autocadAliases": [],
+      "studioCommand": "PASTECLIP",
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Paste the clipboard at an insertion point.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_blocks.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_studio.mjs (Ctrl+C / Ctrl+V between drawings)"
+        ]
+      }
+    },
+    {
+      "command": "PASTEBLOCK",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PASTEORIG",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Clipboard",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UNDO",
+      "autocadAliases": [
+        "U"
+      ],
+      "studioCommand": "UNDO",
+      "studioAliases": [
+        "U"
+      ],
+      "category": "Edit",
+      "specSection": 7,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Undo the last change.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_commands.test.mjs (drawing.undo after each command)"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_phase4a.mjs (Ctrl+Z)",
+          "dev/e2e_studio.mjs"
+        ]
+      }
+    },
+    {
+      "command": "REDO",
+      "autocadAliases": [],
+      "studioCommand": "REDO",
+      "studioAliases": [],
+      "category": "Edit",
+      "specSection": 7,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Redo the last undone change.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_commands.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_studio.mjs (Ctrl+Y)"
+        ]
+      }
+    },
+    {
+      "command": "OOPS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Edit",
+      "specSection": 9,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SELECT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 10,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "QSELECT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 10,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SELECTSIMILAR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 10,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SELECTALL",
+      "autocadAliases": [],
+      "studioCommand": "SELECTALL",
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 10,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Select all editable objects (Ctrl+A).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_studio.mjs (Ctrl+A)"
+        ]
+      }
+    },
+    {
+      "command": "ISOLATEOBJECTS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 42,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "HIDEOBJECTS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 42,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UNISOLATEOBJECTS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Selection",
+      "specSection": 42,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "OSNAP",
+      "autocadAliases": [
+        "OS"
+      ],
+      "studioCommand": "OSNAP",
+      "studioAliases": [
+        "OS"
+      ],
+      "category": "Precision",
+      "specSection": 11,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Object snap, tracking and cursor settings.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_draft2.test.mjs (snaps)"
+        ],
+        "browser": [
+          "dev/e2e_dimstyle.mjs",
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_phase3b.mjs (Drafting settings dialog)"
+        ]
+      }
+    },
+    {
+      "command": "DSETTINGS",
+      "autocadAliases": [
+        "DS",
+        "SE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 12,
+      "status": "NOT_STARTED",
+      "equivalent": "OSNAP — Drafting settings dialog",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ORTHO",
+      "autocadAliases": [],
+      "studioCommand": "ORTHO",
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 12,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Toggle ortho mode (F8).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GRID",
+      "autocadAliases": [],
+      "studioCommand": "GRID",
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 12,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Toggle the grid (F7).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SNAP",
+      "autocadAliases": [],
+      "studioCommand": "SNAP",
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 12,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Toggle grid snap (F9).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "UCS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 13,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UCSMAN",
+      "autocadAliases": [
+        "UC"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Precision",
+      "specSection": 13,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PLAN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UNITS",
+      "autocadAliases": [
+        "UN"
+      ],
+      "studioCommand": "UNITS",
+      "studioAliases": [
+        "UN"
+      ],
+      "category": "Precision",
+      "specSection": 14,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Drawing units and precision.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CAL",
+      "autocadAliases": [],
+      "studioCommand": "CAL",
+      "studioAliases": [
+        "QC",
+        "QUICKCALC"
+      ],
+      "category": "Inquiry",
+      "specSection": 15,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Calculator: + - * / ^ ( ), sqrt, sin/cos/tan (degrees), pi, and units (8 ft + 6 in). The same calculations can be typed wherever a length or number is asked for.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_calc_lengthen.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase4a.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "QUICKCALC",
+      "autocadAliases": [
+        "QC"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Inquiry",
+      "specSection": 15,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIST",
+      "autocadAliases": [
+        "DI"
+      ],
+      "studioCommand": "DIST",
+      "studioAliases": [
+        "DI"
+      ],
+      "category": "Inquiry",
+      "specSection": 16,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Measure the distance and angle between two points.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_math_dataset.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "AREA",
+      "autocadAliases": [
+        "AA"
+      ],
+      "studioCommand": "AREA",
+      "studioAliases": [
+        "AA"
+      ],
+      "category": "Inquiry",
+      "specSection": 16,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Measure the area and perimeter of points you pick, or of a closed Object.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ID",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Inquiry",
+      "specSection": 16,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LIST",
+      "autocadAliases": [
+        "LI"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Inquiry",
+      "specSection": 16,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MASSPROP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Inquiry",
+      "specSection": 32,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MEASUREGEOM",
+      "autocadAliases": [
+        "MEA"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Inquiry",
+      "specSection": 16,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GEOMCONSTRAINT",
+      "autocadAliases": [
+        "GCON"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GCHORIZONTAL",
+      "autocadAliases": [],
+      "studioCommand": "GCHORIZONTAL",
+      "studioAliases": [
+        "GCH"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep a line horizontal. The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCVERTICAL",
+      "autocadAliases": [],
+      "studioCommand": "GCVERTICAL",
+      "studioAliases": [
+        "GCV"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep a line vertical. The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCPARALLEL",
+      "autocadAliases": [],
+      "studioCommand": "GCPARALLEL",
+      "studioAliases": [
+        "GCPA"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep the second line parallel to the first. The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3d.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCPERPENDICULAR",
+      "autocadAliases": [],
+      "studioCommand": "GCPERPENDICULAR",
+      "studioAliases": [
+        "GCPE"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep the second line at 90° to the first. The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCEQUAL",
+      "autocadAliases": [],
+      "studioCommand": "GCEQUAL",
+      "studioAliases": [
+        "GCE"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep the second line as long as the first. The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCCOINCIDENT",
+      "autocadAliases": [],
+      "studioCommand": "GCCOINCIDENT",
+      "studioAliases": [
+        "GCC"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Keep an end of the second line on an end of the first (click near the ends). The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCFIX",
+      "autocadAliases": [],
+      "studioCommand": "GCFIX",
+      "studioAliases": [
+        "GCF"
+      ],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Fix a line where it is: it cannot be changed until the constraint is removed (DELCON). The constraint stays: change one line and the other follows.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GCTANGENT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GCCOLLINEAR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GCCONCENTRIC",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GCSYMMETRIC",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GCSMOOTH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "AUTOCONSTRAIN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMCONSTRAINT",
+      "autocadAliases": [
+        "DCON"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCLINEAR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCHORIZONTAL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCVERTICAL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCALIGNED",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCANGULAR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCRADIUS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DCDIAMETER",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DELCONSTRAINT",
+      "autocadAliases": [
+        "DELCON"
+      ],
+      "studioCommand": "DELCON",
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Remove all constraints from the selected objects.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CONSTRAINTBAR",
+      "autocadAliases": [
+        "CBAR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PARAMETERS",
+      "autocadAliases": [
+        "PAR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Constraints",
+      "specSection": 18,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIM",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMLINEAR",
+      "autocadAliases": [
+        "DLI"
+      ],
+      "studioCommand": "DIMLINEAR",
+      "studioAliases": [
+        "DLI",
+        "DIM"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Horizontal or vertical dimension between two points.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_dimstyle.test.mjs",
+          "tests/studio_modify.test.mjs",
+          "tests/studio_phase3_final.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_dimstyle.mjs",
+          "dev/e2e_phase3.mjs",
+          "dev/e2e_phase3d.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMALIGNED",
+      "autocadAliases": [
+        "DAL"
+      ],
+      "studioCommand": "DIMALIGNED",
+      "studioAliases": [
+        "DAL"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Dimension parallel to the two points.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMANGULAR",
+      "autocadAliases": [
+        "DAN"
+      ],
+      "studioCommand": "DIMANGULAR",
+      "studioAliases": [
+        "DAN"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Angle between two lines, of an arc, or between three points (Enter for the vertex).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMRADIUS",
+      "autocadAliases": [
+        "DRA"
+      ],
+      "studioCommand": "DIMRADIUS",
+      "studioAliases": [
+        "DRA"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Radius dimension of an arc or circle.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3b.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMDIAMETER",
+      "autocadAliases": [
+        "DDI"
+      ],
+      "studioCommand": "DIMDIAMETER",
+      "studioAliases": [
+        "DDI"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Diameter dimension of an arc or circle.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMORDINATE",
+      "autocadAliases": [
+        "DOR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMARC",
+      "autocadAliases": [
+        "DAR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMJOGGED",
+      "autocadAliases": [
+        "DJO",
+        "JOG"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMBASELINE",
+      "autocadAliases": [
+        "DBA"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMCONTINUE",
+      "autocadAliases": [
+        "DCO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMCENTER",
+      "autocadAliases": [
+        "DCE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CENTERMARK",
+      "autocadAliases": [
+        "CM"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CENTERLINE",
+      "autocadAliases": [
+        "CL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMEDIT",
+      "autocadAliases": [
+        "DED"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMTEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMSTYLE",
+      "autocadAliases": [
+        "D",
+        "DST"
+      ],
+      "studioCommand": "DIMSTYLE",
+      "studioAliases": [
+        "D",
+        "DST",
+        "DDIM"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DIMOVERRIDE",
+      "autocadAliases": [
+        "DOV"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DIMREASSOCIATE",
+      "autocadAliases": [
+        "DRE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "STYLE",
+      "autocadAliases": [
+        "ST"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "FIND",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LEADER",
+      "autocadAliases": [
+        "LEAD"
+      ],
+      "studioCommand": "LEADER",
+      "studioAliases": [
+        "LE",
+        "QLEADER",
+        "MLD",
+        "MLEADER"
+      ],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Arrow with a note: pick the arrow point, then the bend points, then type the note.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draft2.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3b.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "MLEADER",
+      "autocadAliases": [
+        "MLD"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MLEADERSTYLE",
+      "autocadAliases": [
+        "MLS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "TABLESTYLE",
+      "autocadAliases": [
+        "TS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "FIELD",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "TEXTEDIT",
+      "autocadAliases": [
+        "ED"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "NOT_STARTED",
+      "equivalent": "Properties panel edits text",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYER",
+      "autocadAliases": [
+        "LA"
+      ],
+      "studioCommand": "LAYER",
+      "studioAliases": [
+        "LA"
+      ],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Open the layer manager.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_commands.test.mjs",
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_commands.test.mjs (layer transactions)"
+        ],
+        "browser": [
+          "dev/e2e_studio.mjs",
+          "dev/e2e_command_sweep.mjs",
+          "dev/e2e_studio.mjs (layer manager)"
+        ]
+      }
+    },
+    {
+      "command": "LAYISO",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYUNISO",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYOFF",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYON",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYFRZ",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYTHW",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYLCK",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYULK",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYCUR",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYMCH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYMRG",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYWALK",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYERSTATE",
+      "autocadAliases": [
+        "LAS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LINETYPE",
+      "autocadAliases": [
+        "LT"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": "Layer manager / Properties linetype",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LTSCALE",
+      "autocadAliases": [
+        "LTS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LWEIGHT",
+      "autocadAliases": [
+        "LW"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": "Layer manager / Properties lineweight",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "COLOR",
+      "autocadAliases": [
+        "COL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": "Properties panel colour",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PROPERTIES",
+      "autocadAliases": [
+        "PR",
+        "MO",
+        "CH"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Layers",
+      "specSection": 20,
+      "status": "NOT_STARTED",
+      "equivalent": "Properties panel (Ctrl+1)",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BLOCK",
+      "autocadAliases": [
+        "B"
+      ],
+      "studioCommand": "BLOCK",
+      "studioAliases": [
+        "B"
+      ],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Make the selected objects into a named block (one object; edit the definition and every copy changes). Using an existing name redefines it.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3c.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "INSERT",
+      "autocadAliases": [
+        "I"
+      ],
+      "studioCommand": "INSERT",
+      "studioAliases": [
+        "I"
+      ],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Place a copy of a block: name, point, scale, rotation, then its attribute values.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_phase3c.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "BEDIT",
+      "autocadAliases": [
+        "BE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BSAVE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BCLOSE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "WBLOCK",
+      "autocadAliases": [
+        "W"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ATTDEF",
+      "autocadAliases": [
+        "ATT"
+      ],
+      "studioCommand": "ATTDEF",
+      "studioAliases": [
+        "ATT"
+      ],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Define an attribute field (tag, prompt, default) to include in a block — e.g. a room name or a cabinet code.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_blocks.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ATTEDIT",
+      "autocadAliases": [
+        "ATE"
+      ],
+      "studioCommand": "ATTEDIT",
+      "studioAliases": [
+        "ATE"
+      ],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Change the attribute values of a block copy.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_blocks.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "EATTEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BATTMAN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ATTSYNC",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "REFEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Blocks",
+      "specSection": 21,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ZOOM",
+      "autocadAliases": [
+        "Z"
+      ],
+      "studioCommand": "ZOOM",
+      "studioAliases": [
+        "Z"
+      ],
+      "category": "View",
+      "specSection": 23,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Zoom: window corners, or Extents / In / Out.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_dimstyle.mjs",
+          "dev/e2e_phase3c.mjs",
+          "dev/e2e_phase3d.mjs",
+          "dev/e2e_phase4a.mjs"
+        ]
+      }
+    },
+    {
+      "command": "PAN",
+      "autocadAliases": [
+        "P"
+      ],
+      "studioCommand": "PAN",
+      "studioAliases": [
+        "P"
+      ],
+      "category": "View",
+      "specSection": 23,
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Pan by two points (or hold the mouse wheel and drag at any time).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": []
+      }
+    },
+    {
+      "command": "REGEN",
+      "autocadAliases": [
+        "RE"
+      ],
+      "studioCommand": "REGEN",
+      "studioAliases": [
+        "RE"
+      ],
+      "category": "View",
+      "specSection": 23,
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Redraw the drawing.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": []
+      }
+    },
+    {
+      "command": "REGENALL",
+      "autocadAliases": [
+        "REA"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VIEW",
+      "autocadAliases": [
+        "V"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VPOINT",
+      "autocadAliases": [
+        "-VP"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DORBIT",
+      "autocadAliases": [
+        "3DO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "NAVVCUBE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VPORTS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 23,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CLEANSCREENON",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 5,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SETVAR",
+      "autocadAliases": [
+        "SET"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Settings",
+      "specSection": 24,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "OPTIONS",
+      "autocadAliases": [
+        "OP"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Settings",
+      "specSection": 5,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "NEW",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "QNEW",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "OPEN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SAVE",
+      "autocadAliases": [],
+      "studioCommand": "SAVE",
+      "studioAliases": [
+        "QSAVE"
+      ],
+      "category": "File",
+      "specSection": 25,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Save the drawing to the server.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_commands.test.mjs (document round trip)"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "every dev/e2e_*.mjs (Ctrl+S, then reads the stored drawing)"
+        ]
+      }
+    },
+    {
+      "command": "QSAVE",
+      "autocadAliases": [],
+      "studioCommand": "SAVE",
+      "studioAliases": [
+        "QSAVE"
+      ],
+      "category": "File",
+      "specSection": 25,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Save the drawing to the server.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs",
+          "tests/studio_commands.test.mjs (document round trip)"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs",
+          "every dev/e2e_*.mjs (Ctrl+S, then reads the stored drawing)"
+        ]
+      }
+    },
+    {
+      "command": "SAVEAS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CLOSE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CLOSEALL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "RECOVER",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "AUDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PURGE",
+      "autocadAliases": [
+        "PU"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DWGPROPS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "COMPARE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "File",
+      "specSection": 25,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DXFIN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Import/export",
+      "specSection": 26,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "DXFOUT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Import/export",
+      "specSection": 26,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "IMPORT",
+      "autocadAliases": [
+        "IMP"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Import/export",
+      "specSection": 26,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "EXPORT",
+      "autocadAliases": [
+        "EXP"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Import/export",
+      "specSection": 26,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "XREF",
+      "autocadAliases": [
+        "XR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "EXTERNALREFERENCES",
+      "autocadAliases": [
+        "ER"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "XATTACH",
+      "autocadAliases": [
+        "XA"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "XCLIP",
+      "autocadAliases": [
+        "XC"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "IMAGEATTACH",
+      "autocadAliases": [
+        "IAT"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "IMAGECLIP",
+      "autocadAliases": [
+        "ICL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PDFATTACH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PDFCLIP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "References",
+      "specSection": 27,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LAYOUT",
+      "autocadAliases": [
+        "LO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MVIEW",
+      "autocadAliases": [
+        "MV"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MSPACE",
+      "autocadAliases": [
+        "MS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PSPACE",
+      "autocadAliases": [
+        "PS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PAGESETUP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PLOT",
+      "autocadAliases": [
+        "PRINT"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PUBLISH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PREVIEW",
+      "autocadAliases": [
+        "PRE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "EXPORTPDF",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SHEETSET",
+      "autocadAliases": [
+        "SSM"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Paper space",
+      "specSection": 28,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "BOX",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CYLINDER",
+      "autocadAliases": [
+        "CYL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SPHERE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CONE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "WEDGE",
+      "autocadAliases": [
+        "WE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "TORUS",
+      "autocadAliases": [
+        "TOR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PYRAMID",
+      "autocadAliases": [
+        "PYR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "EXTRUDE",
+      "autocadAliases": [
+        "EXT"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PRESSPULL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "REVOLVE",
+      "autocadAliases": [
+        "REV"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SWEEP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LOFT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "UNION",
+      "autocadAliases": [
+        "UNI"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SUBTRACT",
+      "autocadAliases": [
+        "SU"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "INTERSECT",
+      "autocadAliases": [
+        "IN"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SLICE",
+      "autocadAliases": [
+        "SL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SECTION",
+      "autocadAliases": [
+        "SEC"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SECTIONPLANE",
+      "autocadAliases": [
+        "SPLANE"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "FILLETEDGE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CHAMFEREDGE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SHELL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "THICKEN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SOLIDEDIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DMOVE",
+      "autocadAliases": [
+        "3M"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DROTATE",
+      "autocadAliases": [
+        "3R"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DSCALE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DALIGN",
+      "autocadAliases": [
+        "3AL"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MIRROR3D",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DARRAY",
+      "autocadAliases": [
+        "3A"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "3D solids",
+      "specSection": 30,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PLANESURF",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "NETWORKSRF",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SURFBLEND",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SURFPATCH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SURFOFFSET",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SURFTRIM",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SURFEXTEND",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MESH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MESHSMOOTHMORE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MESHSPLIT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MESHEXTRUDE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CONVTOSOLID",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CONVTOSURFACE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CONVTOMESH",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Surfaces & meshes",
+      "specSection": 31,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VISUALSTYLES",
+      "autocadAliases": [
+        "VS"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Rendering",
+      "specSection": 38,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "MATERIALS",
+      "autocadAliases": [
+        "MAT"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Rendering",
+      "specSection": 38,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "LIGHT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Rendering",
+      "specSection": 38,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CAMERA",
+      "autocadAliases": [
+        "CAM"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Rendering",
+      "specSection": 38,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "RENDER",
+      "autocadAliases": [
+        "RR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Rendering",
+      "specSection": 38,
+      "status": "NOT_STARTED",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "HELP",
+      "autocadAliases": [
+        "?"
+      ],
+      "studioCommand": "HELP",
+      "studioAliases": [
+        "?"
+      ],
+      "category": "Help",
+      "specSection": 6,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "List the commands.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "COMMANDLINE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Workspace",
+      "specSection": 7,
+      "status": "NOT_STARTED",
+      "equivalent": "always-visible command line",
+      "exclusionReason": null,
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "APPLOAD",
+      "autocadAliases": [
+        "AP"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "loads desktop plug-in binaries; no third-party code runs in the browser workspace",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ARX",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "ObjectARX C++ plug-ins are desktop-only",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "NETLOAD",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": ".NET assemblies are desktop-only",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VBAIDE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "VBA is desktop-only and would be arbitrary code",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VBARUN",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "VBA is desktop-only and would be arbitrary code",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "VLISP",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "AutoLISP editor; arbitrary code is not allowed (spec §7, §42)",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SHELL",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "operating-system shell access is not allowed (spec §7)",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SCRIPT",
+      "autocadAliases": [
+        "SCR"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "free-form scripts are excluded; a restricted command script is planned under §42 instead",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "CUI",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "desktop interface customisation file; replaced by in-app shortcut / alias profiles (§6)",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ACTRECORD",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "desktop action macro recorder (arbitrary replay); not planned",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "SHAREVIEW",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "Autodesk cloud service",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "TRACE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "Autodesk cloud collaboration service",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "PUSHTODOCS",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "Autodesk Docs service",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "GEOGRAPHICLOCATION",
+      "autocadAliases": [
+        "GEO"
+      ],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "needs an online map service (no external paid APIs)",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "3DPRINT",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "sends to an online printing service",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    },
+    {
+      "command": "ONLINEDESIGNSHARE",
+      "autocadAliases": [],
+      "studioCommand": null,
+      "studioAliases": [],
+      "category": "Excluded",
+      "specSection": null,
+      "status": "NOT_APPLICABLE",
+      "equivalent": null,
+      "exclusionReason": "Autodesk online service",
+      "help": null,
+      "undo": null,
+      "evidence": {
+        "unit": [],
+        "browser": []
+      }
+    }
+  ]
+}
