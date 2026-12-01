@@ -75,6 +75,16 @@ export default function InteriorActivityHistory({ lang, projectId, isElevated })
           <span>{r.table_name} · {r.action}</span>
           <span className="sub">{usersById[r.performed_by] || "—"}</span>
           <span className="sub">{new Date(r.performed_at).toLocaleString()}</span>
+          {r.action === "edit_project" && r.detail && typeof r.detail === "object" && (
+            <span className="sub" style={{ flexBasis: "100%" }}>
+              {Object.entries(r.detail)
+                .filter(([, v]) => Array.isArray(v))
+                .map(([k, [from, to]]) => (k.endsWith("_id")
+                  ? k.replace(/_id$/, "").replace(/_/g, " ") + " changed"
+                  : `${k.replace(/_/g, " ")}: ${from ?? "—"} → ${to ?? "—"}`))
+                .join(" · ")}
+            </span>
+          )}
         </div>
       ))}
 
