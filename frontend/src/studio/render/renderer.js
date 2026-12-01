@@ -1,0 +1,201 @@
+// Mood Design Studio — Canvas 2D renderer for model space.
+// Two canvases: `base` (grid + drawing, redrawn only when the drawing, view or selection changes) and `overlay`
+// (crosshair, previews, snap marker, selection rectangle — redrawn on every mouse move, cheap).
+// View: world point (cx, cy) at the canvas centre, `scale` pixels per millimetre, world y axis up.
+import * as G from "../core/geom.js";
+import * as E from "../core/entities.js";
+
+export const THEMES = {
+  light: { bg: "#ffffff", grid: "#eef0f3", gridMajor: "#d9dde3", axisX: "#e5484d", axisY: "#30a46c", ink: "#000000", sel: "#1a73e8", grip: "#1a73e8", gripHot: "#e5484d", preview: "#1a73e8", cross: "#3a3f47", snap: "#d97706", hover: "#1a73e8" },
+  dark: { bg: "#212830", grid: "#2a323b", gridMajor: "#36404b", axisX: "#e5484d", axisY: "#30a46c", ink: "#ffffff", sel: "#6ea8fe", grip: "#6ea8fe", gripHot: "#ff6b6b", preview: "#6ea8fe", cross: "#c9d1d9", snap: "#fbbf24", hover: "#6ea8fe" },
+};
+const DASH = { continuous: [], dashed: [12, 6], hidden: [6, 4], center: [18, 4, 4, 4], dot: [2, 4] };
+const PX_PER_MM_PAPER = 96 / 25.4; // lineweight display: 1 mm of lineweight at 96 dpi
+
+export class View {
+  constructor() { this.cx = 0; this.cy = 0; this.scale = 0.1; this.w = 1; this.h = 1; }
+  toScreen(p) { return { x: (p.x - this.cx) * this.scale + this.w / 2, y: this.h / 2 - (p.y - this.cy) * this.scale }; }
+  toWorld(s) { return { x: (s.x - this.w / 2) / this.scale + this.cx, y: (this.h / 2 - s.y) / this.scale + this.cy }; }
+  worldRect() { const a = this.toWorld({ x: 0, y: this.h }), b = this.toWorld({ x: this.w, y: 0 }); return { minX: a.x, minY: a.y, maxX: b.x, maxY: b.y }; }
+  /** Zoom by factor k keeping the world point under screen point s fixed. */
+  zoomAt(s, k) {
+    const before = this.toWorld(s);
+    this.scale = Math.min(1e4, Math.max(1e-6, this.scale * k));
+    const after = this.toWorld(s);
+    this.cx += before.x - after.x; this.cy += before.y - after.y;
+  }
+  panPixels(dx, dy) { this.cx -= dx / this.scale; this.cy += dy / this.scale; }
+  fit(b, margin = 0.08) {
+    if (!b || !Number.isFinite(b.minX)) { this.cx = 2500; this.cy = 2000; this.scale = Math.min(this.w / 6000, this.h / 5000) || 0.1; return; }
+    const wW = Math.max(b.maxX - b.minX, 1), wH = Math.max(b.maxY - b.minY, 1);
+    this.scale = Math.min((this.w * (1 - 2 * margin)) / wW, (this.h * (1 - 2 * margin)) / wH);
+    this.scale = Math.min(1e4, Math.max(1e-6, this.scale));
+    this.cx = (b.minX + b.maxX) / 2; this.cy = (b.minY + b.maxY) / 2;
+  }
+  toJSON() { return { cx: this.cx, cy: this.cy, scale: this.scale }; }
+}
+
+function setupCanvas(canvas, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+/** Colour actually drawn: ByLayer resolves to the layer colour; black/white swap on the dark canvas (plot colour stays). */
+function inkColor(e, layer, theme) {
+  const c = (e.color || layer?.color || "#000000").toLowerCase();
+  if (theme === THEMES.dark && c === "#000000") return "#ffffff";
+  if (theme === THEMES.light && c === "#ffffff") return "#000000";
+  return c;
+}
+
+export function tracePath(ctx, view, e) {
+  ctx.beginPath();
+  if (e.type === "line") {
+    const a = view.toScreen(e.a), b = view.toScreen(e.b);
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  } else if (e.type === "polyline") {
+    e.pts.forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
+    if (e.closed) ctx.closePath();
+  } else if (e.type === "circle") {
+    const c = view.toScreen(e.c);
+    ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), 0, G.TAU);
+  } else if (e.type === "arc") {
+    const c = view.toScreen(e.c);
+    const sweep = G.ccwSweep(e.a0, e.a1) || G.TAU;
+    ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), -e.a0, -(e.a0 + sweep), true);
+  }
+}
+
+function niceGrid(base, scale) {
+  // smallest spacing (base x 10^k, or x5) that is at least 14 px on screen
+  let s = base > 0 ? base : 100;
+  while (s * scale < 14) s *= s * scale * 2 < 14 ? 10 : 5;
+  while (s * scale > 140) s /= 10;
+  return s;
+}
+
+export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100 }) {
+  const theme = THEMES[themeName] || THEMES.light;
+  const ctx = setupCanvas(canvas, view.w, view.h);
+  ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, view.w, view.h);
+  const wr = view.worldRect();
+  if (grid) {
+    const g = niceGrid(gridBase, view.scale);
+    const major = g * 5;
+    ctx.lineWidth = 1;
+    for (const [step, col] of [[g, theme.grid], [major, theme.gridMajor]]) {
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (let x = Math.ceil(wr.minX / step) * step; x <= wr.maxX; x += step) { const sx = Math.round(view.toScreen({ x, y: 0 }).x) + 0.5; ctx.moveTo(sx, 0); ctx.lineTo(sx, view.h); }
+      for (let y = Math.ceil(wr.minY / step) * step; y <= wr.maxY; y += step) { const sy = Math.round(view.toScreen({ x: 0, y }).y) + 0.5; ctx.moveTo(0, sy); ctx.lineTo(view.w, sy); }
+      ctx.stroke();
+    }
+  }
+  // origin axes (UCS)
+  const o = view.toScreen({ x: 0, y: 0 });
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = theme.axisX; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + 40, o.y); ctx.stroke();
+  ctx.strokeStyle = theme.axisY; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x, o.y - 40); ctx.stroke();
+
+  const layers = new Map(drawing.doc.layers.map((l) => [l.id, l]));
+  const sel = new Set(selection);
+  const pad = 2 / view.scale;
+  let drawn = 0;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const e of drawing.visible()) {
+    const b = drawing.bbox(e.id);
+    if (b.maxX < wr.minX - pad || b.minX > wr.maxX + pad || b.maxY < wr.minY - pad || b.minY > wr.maxY + pad) continue;
+    const layer = layers.get(e.layer);
+    const lt = e.linetype || layer?.linetype || "continuous";
+    const lw = e.lineweight ?? layer?.lineweight ?? 0.25;
+    ctx.setLineDash(DASH[lt] || []);
+    ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
+    ctx.strokeStyle = inkColor(e, layer, theme);
+    tracePath(ctx, view, e);
+    ctx.stroke();
+    drawn++;
+  }
+  ctx.setLineDash([]);
+  // selection highlight + grips
+  if (sel.size) {
+    ctx.strokeStyle = theme.sel; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    const gripsToDraw = sel.size <= 200;
+    for (const id of sel) { const e = drawing.get(id); if (e) { tracePath(ctx, view, e); ctx.stroke(); } }
+    ctx.setLineDash([]);
+    if (gripsToDraw) {
+      ctx.fillStyle = theme.grip; ctx.strokeStyle = theme.bg; ctx.lineWidth = 1;
+      for (const id of sel) {
+        const e = drawing.get(id); if (!e) continue;
+        for (const g of E.grips(e)) { const s = view.toScreen(g); ctx.fillRect(s.x - 4, s.y - 4, 8, 8); ctx.strokeRect(s.x - 4, s.y - 4, 8, 8); }
+      }
+    }
+  }
+  return { drawn };
+}
+
+function snapGlyph(ctx, s, type) {
+  const r = 7;
+  ctx.beginPath();
+  if (type === "endpoint") ctx.rect(s.x - r, s.y - r, 2 * r, 2 * r);
+  else if (type === "midpoint") { ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y + r * 0.8); ctx.lineTo(s.x - r, s.y + r * 0.8); ctx.closePath(); }
+  else if (type === "center") ctx.arc(s.x, s.y, r, 0, G.TAU);
+  else if (type === "quadrant") { ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y); ctx.lineTo(s.x, s.y + r); ctx.lineTo(s.x - r, s.y); ctx.closePath(); }
+  else if (type === "intersection") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y + r); ctx.moveTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); }
+  else if (type === "nearest") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); ctx.lineTo(s.x + r, s.y + r); ctx.closePath(); }
+  else if (type === "grid") { ctx.moveTo(s.x - r, s.y); ctx.lineTo(s.x + r, s.y); ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x, s.y + r); }
+  ctx.stroke();
+}
+
+/**
+ * Overlay: { cursor: screen pt|null, snap: {point,type}|null, base: world pt|null, preview: [entities], rect: {a,b}|null,
+ *            hover: entity|null, gripDrag: entity|null, crosshair: bool, tip: text|null, picking: bool }
+ */
+export function drawOverlay(canvas, view, o, themeName = "light") {
+  const theme = THEMES[themeName] || THEMES.light;
+  const ctx = setupCanvas(canvas, view.w, view.h);
+  ctx.clearRect(0, 0, view.w, view.h);
+  if (o.hover) { ctx.strokeStyle = theme.hover; ctx.lineWidth = 3; ctx.globalAlpha = 0.45; tracePath(ctx, view, o.hover); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (o.preview?.length) {
+    ctx.strokeStyle = theme.preview; ctx.lineWidth = 1.2; ctx.setLineDash([]);
+    for (const e of o.preview) { tracePath(ctx, view, e); ctx.stroke(); }
+  }
+  if (o.base && o.cursorWorld) {
+    const a = view.toScreen(o.base), b = view.toScreen(o.cursorWorld);
+    ctx.strokeStyle = theme.cross; ctx.globalAlpha = 0.5; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  if (o.rect) {
+    const a = o.rect.a, b = o.rect.b;
+    const crossing = b.x < a.x;
+    ctx.fillStyle = crossing ? "rgba(48,164,108,0.12)" : "rgba(26,115,232,0.12)";
+    ctx.strokeStyle = crossing ? "#30a46c" : "#1a73e8";
+    ctx.setLineDash(crossing ? [6, 4] : []); ctx.lineWidth = 1;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+    ctx.fillRect(x, y, w, h); ctx.strokeRect(x + 0.5, y + 0.5, w, h); ctx.setLineDash([]);
+  }
+  if (o.snap) {
+    ctx.strokeStyle = theme.snap; ctx.lineWidth = 2;
+    snapGlyph(ctx, view.toScreen(o.snap.point), o.snap.type);
+  }
+  if (o.cursor && o.crosshair) {
+    const s = o.cursor;
+    ctx.strokeStyle = theme.cross; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(s.y) + 0.5); ctx.lineTo(s.x - 6, Math.round(s.y) + 0.5); ctx.moveTo(s.x + 6, Math.round(s.y) + 0.5); ctx.lineTo(view.w, Math.round(s.y) + 0.5);
+    ctx.moveTo(Math.round(s.x) + 0.5, 0); ctx.lineTo(Math.round(s.x) + 0.5, s.y - 6); ctx.moveTo(Math.round(s.x) + 0.5, s.y + 6); ctx.lineTo(Math.round(s.x) + 0.5, view.h);
+    ctx.stroke();
+    if (o.picking) ctx.strokeRect(Math.round(s.x) - 4.5, Math.round(s.y) - 4.5, 9, 9);
+  }
+  if (o.tip && o.cursor) {
+    ctx.font = "12px Inter, Segoe UI, sans-serif";
+    const w = ctx.measureText(o.tip).width + 12;
+    const x = Math.min(o.cursor.x + 16, view.w - w - 4), y = Math.min(o.cursor.y + 18, view.h - 24);
+    ctx.fillStyle = themeName === "dark" ? "rgba(13,17,23,0.92)" : "rgba(255,255,255,0.95)";
+    ctx.strokeStyle = theme.sel; ctx.lineWidth = 1;
+    ctx.fillRect(x, y, w, 20); ctx.strokeRect(x + 0.5, y + 0.5, w, 20);
+    ctx.fillStyle = themeName === "dark" ? "#e6edf3" : "#1f2328"; ctx.fillText(o.tip, x + 6, y + 14);
+  }
+}

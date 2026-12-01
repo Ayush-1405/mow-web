@@ -31,6 +31,7 @@ export const MODULE_ROUTES = {
     "Delivery Planning": "/dispatch/queue",
   },
   INTERIOR: {
+    "Mood Design Studio": "/design-studio",
     "Quotation": "/interior-projects/quotation",
     "Project Timeline & Deal Closure": "/interior-projects/project-timeline",
     "Working Drawings": "/interior-projects/working-drawings",
@@ -98,6 +99,8 @@ MODULE_ROUTES.ECOMMERCE = {
 for (const code of ["ECOMMERCE", "FRANCHISE", "B2B_B2G", "RND", "MARKETING"]) {
   MODULE_ROUTES[code] = { ...(MODULE_ROUTES[code] || {}), "Create Factory Job Card": "/factory-job-cards/new", "Factory Job Cards": "/factory-job-cards" };
 }
+// Mood Design Studio (v3_36): 2D drafting for Product Design/R&D drawings.
+MODULE_ROUTES.RND = { ...MODULE_ROUTES.RND, "Mood Design Studio": "/design-studio", "Drawings": "/design-studio" };
 
 export const PROCUREMENT_MODULES = {
   "Purchase Requirements": { status: "ACTIVE", route: "/procurement/requests" },

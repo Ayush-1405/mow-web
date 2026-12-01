@@ -45,6 +45,8 @@ function JobOrdersRedirect() {
 
 const Bridges = lazyWithRetry(() => import("./screens/Bridges.jsx"));
 const MoodAiChat = lazyWithRetry(() => import("./components/MoodAiChat.jsx"));
+const StudioHome = lazyWithRetry(() => import("./screens/studio/StudioHome.jsx"));
+const StudioWorkspace = lazyWithRetry(() => import("./screens/studio/StudioWorkspace.jsx"));
 const Notifications = lazyWithRetry(() => import("./screens/Notifications.jsx"));
 const UserCreation = lazyWithRetry(() => import("./screens/UserCreation.jsx"));
 const ManagementDashboard = lazyWithRetry(() => import("./screens/ManagementDashboard.jsx"));
@@ -660,6 +662,20 @@ export default function App() {
 
   const controlTowerAllowed = access.canAccessManagement();
 
+  // Mood Design Studio (v3_36): Interior Projects or Product Design/R&D access (or Management). The database re-checks every
+  // drawing against the project's own rules (ds_can_access_drawing), so this gate only decides who sees the entry point.
+  const studioAllowed = controlTowerAllowed || ["INTERIOR", "RND"].some((code) => {
+    const dept = lookups.departments.find((d) => d.code === code);
+    return dept ? access.canAccessDepartment(dept) : false;
+  });
+  function studioPage(element) {
+    return (
+      <DeptShell lang={lang} items={orderedAccessibleDepartments} managementLinks={managementLinks} managementBadge={profile.permissions.showManagementBadge} onBackToTasks={() => navigate("/")} onLogout={handleLogout}>
+        <ProtectedRoute allowed={studioAllowed} lang={lang}>{element}</ProtectedRoute>
+      </DeptShell>
+    );
+  }
+
   return (
     <>
     <UpdateBanner lang={lang} />
@@ -778,6 +794,8 @@ export default function App() {
       <Route path="/franchise-dealer" element={deptPage("FRANCHISE")} />
       <Route path="/marketing" element={deptPage("MARKETING")} />
       <Route path="/ecommerce" element={deptPage("ECOMMERCE")} />
+      <Route path="/design-studio" element={studioPage(<StudioHome lang={lang} />)} />
+      <Route path="/design-studio/w" element={<ProtectedRoute allowed={studioAllowed} lang={lang}><StudioWorkspace /></ProtectedRoute>} />
       <Route path="/ecommerce/orders" element={deptModulePage("ECOMMERCE", <EcomOrders lang={lang} mode="orders" />)} />
       <Route path="/ecommerce/orders/:id" element={deptModulePage("ECOMMERCE", <EcomOrderDetail lang={lang} />)} />
       <Route path="/ecommerce/fulfilment" element={deptModulePage("ECOMMERCE", <EcomOrders lang={lang} mode="fulfilment" />)} />
