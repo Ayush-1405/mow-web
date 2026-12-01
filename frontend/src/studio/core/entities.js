@@ -84,7 +84,8 @@ export function blocksUsedBy(defId, seen = new Set()) {
 export const TEXT_LINE_SPACING = 1.6667;     // AutoCAD's default multi-line spacing (x text height)
 const TEXT_CHAR_WIDTH = 0.62;                 // approximate advance per character (x height) for extents
 export const LINETYPES = ["continuous", "dashed", "hidden", "center", "dot"];
-export const LINEWEIGHTS = [0, 0.09, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0];
+// AutoCAD's lineweights (mm): the office uses 0.13 (dimensions), 0.15, 0.20 (furniture), 0.30 (walls)
+export const LINEWEIGHTS = [0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1.0, 1.06, 1.2, 1.4, 1.58, 2.0, 2.11];
 
 const fin = (n) => typeof n === "number" && Number.isFinite(n);
 const finPt = (p) => p && fin(p.x) && fin(p.y);
@@ -250,11 +251,14 @@ function landing(segs, from, at, h, value) {
 /**
  * Everything drawn for a dimension: extension lines, dimension line, arrowheads (as segments), arcs (angular) and text.
  * Linear: measured along `rot` (0 = horizontal, 90° = vertical). Aligned: along p1 -> p2.
- * Returns { segments, arcs, text, len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
+ * Returns { segments, lineCount (the first lineCount segments are dimension / extension lines, the rest end marks), arcs,
+ * text (stack: true = fractions drawn stacked), len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
  */
 export function dimGeometry(e, units) {
   const h = e.h, gap = h * 0.25, over = h * 0.5, ah = e.as > 0 ? e.as : h;
-  const segs = [], arcs = [];
+  const segs = [], arcs = [], marks = [];
+  // dimension / extension lines first (they take the dimension's linetype), then the end marks (always solid)
+  const done = (g) => ({ ...g, segments: [...segs, ...marks], lineCount: segs.length, text: g.text && e.fmt?.stack ? { ...g.text, stack: true } : g.text });
   if (e.kind === "radius" || e.kind === "diameter") {
     const c = e.kind === "radius" ? e.p1 : G.mid(e.p1, e.p2);
     const r = e.kind === "radius" ? G.dist(e.p1, e.p2) : G.dist(e.p1, e.p2) / 2;
@@ -268,20 +272,20 @@ export function dimGeometry(e, units) {
     if (e.kind === "diameter") {
       const q0 = G.add(c, G.mul(u, -r));
       segs.push([q0, q]);
-      endMark(segs, arcs, q0, u, e);
-      endMark(segs, arcs, q, G.mul(u, -1), e);
+      endMark(marks, arcs, q0, u, e);
+      endMark(marks, arcs, q, G.mul(u, -1), e);
       if (outside) { segs.push([q, e.at]); text = landing(segs, q, e.at, h, value); }
       else text = readable(c, G.angleOf(q0, q), h, value);
     } else if (outside) {
       segs.push([q, e.at]);
-      endMark(segs, arcs, q, u, e);
+      endMark(marks, arcs, q, u, e);
       text = landing(segs, q, e.at, h, value);
     } else {
       segs.push([c, q]);
-      endMark(segs, arcs, q, G.mul(u, -1), e);
+      endMark(marks, arcs, q, G.mul(u, -1), e);
       text = readable(G.mid(c, q), G.angleOf(c, q), h, value);
     }
-    return { segments: segs, arcs, text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) };
+    return done({ segments: segs, arcs, text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) });
   }
   if (e.kind === "angular") {
     const a1 = G.angleOf(e.c, e.p1), a2 = G.angleOf(e.c, e.p2), aa = G.angleOf(e.c, e.at);
@@ -296,8 +300,8 @@ export function dimGeometry(e, units) {
     arcs.push({ c: e.c, r: R, a0: G.normAngle(s0), a1: G.normAngle(s1) });
     const A0 = G.arcPoint(e.c, R, s0), A1 = G.arcPoint(e.c, R, s1);
     if (R * sweep > 2.5 * ah) {
-      endMark(segs, arcs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, e);
-      endMark(segs, arcs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, e);
+      endMark(marks, arcs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, e);
+      endMark(marks, arcs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, e);
     }
     const m = s0 + sweep / 2;
     const measure = angleText(sweep, units), value = e.text || measure;
@@ -307,7 +311,7 @@ export function dimGeometry(e, units) {
     t.p = G.add(G.arcPoint(e.c, R, m), G.mul(out, h * 0.3));
     const up = { x: -Math.sin(t.rot), y: Math.cos(t.rot) };
     t.vAlign = G.dot(up, out) >= 0 ? "bottom" : "top";
-    return { segments: segs, arcs, text: t, len: sweep, measure, d1: A0, d2: A1, rot: m };
+    return done({ segments: segs, arcs, text: t, len: sweep, measure, d1: A0, d2: A1, rot: m });
   }
   const rot = e.kind === "aligned" ? G.angleOf(e.p1, e.p2) : e.rot || 0;
   const d = { x: Math.cos(rot), y: Math.sin(rot) }, n = { x: -d.y, y: d.x };
@@ -321,11 +325,11 @@ export function dimGeometry(e, units) {
   segs.push([d1, d2]);
   if (G.dist(d1, d2) > 1e-9) {
     const u = G.normalize(G.sub(d2, d1));
-    endMark(segs, arcs, d1, u, e);
-    endMark(segs, arcs, d2, G.mul(u, -1), e);
+    endMark(marks, arcs, d1, u, e);
+    endMark(marks, arcs, d2, G.mul(u, -1), e);
   }
   const measure = dimValue(e, len, units);
-  return { rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) };
+  return done({ rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) });
 }
 /** Arcs as short segments (for picking and window selection). */
 export function arcSegs(a, n = 48) {

@@ -251,3 +251,15 @@ Not verified: a printed sheet measured with a scale rule (needs a printer and so
 Old import (main) against the new one on the 4 samples: geometry totals within 1–2 %; dimension numbers identical to AutoCAD's on 297/297, 467/467 and 378/378 dimensions (samples 2–4).
 
 Not verified: the exported DXF opened in AutoCAD itself (needs AutoCAD).
+
+## 18. Office standard: office layers, office dimension style, stacked fractions, dashed dimension lines (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_office_standard.test.mjs`: the office layers and dimension style as read from the drawings; a new office drawing (validates, inches, style copied not shared); DIMLINEAR in an office drawing (layer dim whatever layer is current, 81 1/2", dashed 0.13 mm, dots, lines before end marks); end marks solid for arrows / ticks / radius / angle; stacked-fraction runs; stacked drawing (sizes, bar, centring, context left unchanged); PDF (6 / 3 mm dash, 0.13 mm line, text pieces 81 · 1 · 2 · "); Office standard on an existing drawing (no doubled layers, restyle, one undo); DXF out and back (`81\S1/2;"`, DASHED 0.13 mm block lines); sample 3's style comes in equal to the office standard | 10 / 10 pass |
+| All node tests | 320: 315 pass, 5 TODO, 0 fail |
+| `dev/e2e_office.mjs` (real browser: Add office layers + undo, Use office standard, DIMLINEAR after it, the ½ drawn stacked (what is drawn is recorded), the dimension line's red pixels broken into 35 dashes, feet-inches preview `6'-9 1/2"` and save, new drawing on the office standard from the home page with inch input) | 21 / 21 pass |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24: all pass |
+| `dev/e2e_command_sweep.mjs` | First run inside the full batch: stopped at GCPARALLEL ("still waiting: Select second line", 38 passed, 2 failed). Re-run alone, unchanged code: 73 / 73 pass. Recorded as a timing failure of that run, not fixed |
+| Lint, production build | Clean / builds |
+| Screen and PDF looked at by eye | Dashed red lines, solid dots, `81½"` stacked; the PDF opened in Edge's viewer matches the screen |

@@ -35,11 +35,22 @@ Plotted from the Studio, the same view as the video now shows:
 
 Before this, the notes and the arch pattern were missing, and `26 1/2"` read `261/2"`. See DXF_COMPATIBILITY_REPORT.md, "DWG import".
 
-## Still different from the video (pieces 2 and 3)
+## Piece 2 — the office standard (done 2026-12-01, branch `studio-office-standard`)
+
+| Video | Studio now |
+|---|---|
+| Dashed thin red dimension and extension lines | Dimension lines take the dimension's linetype and lineweight (office: dashed, 0.13 mm, layer `dim` red); dots stay solid |
+| `81½"` with a stacked ½ | Stacked fractions on screen, in the PDF and in DXF (`81\S1/2;"`) |
+| New dimensions in the office look | Office drawings and imported office drawings give new dimensions 3" text, 1.25" dots, ½" fractions stacked, dashed lines, on layer `dim` |
+| The office layers | New drawings start from the office standard (inches); Layer manager › Add office layers; Dimension style › Use office standard |
+
+Office layers (from the drawings): `0`, `WALL` 250 0.30 mm, `Furniture` 30 0.20, `wood` 26 0.18, `DOOR WINDOW` 5, `ELEVATION` 1,
+`ELECTRIC POINT` 1 0.13, `PLUMBING` 3, `HATCH` 8, `dim` 1, `TEXT` 6 0.25, `TITLE BLOCK`, `Defpoints` (not plotted). The drawings
+spell two of them `ELEIVATION 01` and `ELCTRIC POINT`; the standard uses the correct spelling.
+
+## Still different from the video (piece 3)
 
 | Difference | Piece |
 |---|---|
-| Dimension lines drawn solid, not dashed | 2: the dimension style gets a line type (and line weight) |
-| `81 1/2"` written flat, not with a stacked ½ | 2: stacked fractions in dimension text |
-| New dimensions drawn in the Studio do not yet use the office style | 2: an "Office standard" dimension style + layer template for new drawings |
 | All text in one font (Helvetica in PDFs, Segoe UI / Arial on screen) | 3: text styles (STYLE) with fonts: Candara, Times, Arial…; PDF embeds the font (only where the font's licence allows embedding) |
+| Notes (multileaders) have their own style in AutoCAD (2.5" text, 2" arrow) | 3: a leader / note style next to the text styles |

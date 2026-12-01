@@ -6,6 +6,8 @@ import * as E from "../../studio/core/entities.js";
 import * as C from "../../studio/core/curves.js";
 import * as H from "../../studio/core/hatch.js";
 import { newLayer } from "../../studio/core/document.js";
+import { addOfficeLayers, applyOfficeStandard, OFFICE_LAYERS } from "../../studio/core/office.js";
+import { formatDimValue } from "../../studio/core/dimformat.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
 import { SNAP_TYPES } from "../../studio/core/snap.js";
 import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
@@ -320,9 +322,15 @@ export function LayerManager({ ctl, onClose }) {
     let n = 1; while (d.layerByName(`Layer${n}`)) n++;
     run("New layer", (tx) => tx.addLayer(newLayer(d.newLayerId(), `Layer${n}`, "#000000")));
   };
+  const addOffice = () => {
+    const missing = OFFICE_LAYERS.filter(([n]) => !d.layerByName(n));
+    if (!missing.length) { setErr("This drawing already has every office layer."); return; }
+    run("Office layers", (tx) => addOfficeLayers(d, tx));
+  };
   return (
     <Modal title="Layer properties" onClose={onClose} size="wide" foot={<>
       {!ro && <button type="button" className="mds-btn" onClick={add}>New layer</button>}
+      {!ro && <button type="button" className="mds-btn" title={`Adds the office layers this drawing does not have yet: ${OFFICE_LAYERS.map((x) => x[0]).join(", ")}`} onClick={addOffice}>Add office layers</button>}
       <span style={{ flex: 1 }} />
       <button type="button" className="mds-btn primary" onClick={onClose}>Close</button>
     </>}>
@@ -385,46 +393,100 @@ export function DimStyleDialog({ ctl, onClose }) {
   const units = d.doc.settings.units;
   const inUnit = defaultInputUnit(units.format);
   const st = d.doc.settings.dimStyle || {};
+  const f0 = st.fmt || null;
   const [h, setH] = useState(st.textHeight > 0 ? formatLength(st.textHeight, units) : "");
   const [arrow, setArrow] = useState(st.arrow || "arrow");
   const [as, setAs] = useState(st.arrowSize > 0 ? formatLength(st.arrowSize, units) : "");
+  // number format: "units" (follow Format > Units), dec, frac, arch
+  const [kind, setKind] = useState(f0?.kind || "units");
+  const [decUnit, setDecUnit] = useState(f0?.kind === "dec" ? f0.unit : "mm");
+  const [prec, setPrec] = useState(f0?.kind === "dec" ? f0.prec : 0);
+  const [den, setDen] = useState(f0 && f0.kind !== "dec" ? f0.den : 2);
+  const [stack, setStack] = useState(!!f0?.stack);
+  const [lt, setLt] = useState(st.linetype || "");
+  const [lw, setLw] = useState(st.lineweight > 0 ? String(st.lineweight) : "");
+  const [layer, setLayer] = useState(st.layer && d.layerByName(st.layer) ? d.layerByName(st.layer).name : "");
   const [applyAll, setApplyAll] = useState(true);
   const [err, setErr] = useState(null);
   const count = Object.values(d.doc.entities).filter((e) => e.type === "dim").length;
   const len = (t) => { if (!String(t).trim()) return { ok: true, value: 0 }; const r = parseLength(t, inUnit); return r.ok && r.mm > 0 ? { ok: true, value: r.mm } : { ok: false }; };
+  const fmt = kind === "units" ? null
+    : kind === "dec" ? { kind: "dec", unit: decUnit, prec: Number(prec), trim: true, rnd: 0, mark: decUnit === "in" ? "\"" : decUnit === "ft" ? "'" : "" }
+      : kind === "frac" ? { kind: "frac", den: Number(den), rnd: 0, ...(stack ? { stack: true } : {}) }
+        : { kind: "arch", den: Number(den), rnd: 0, sep: "-", zeroFt: false, ...(stack ? { stack: true } : {}) };
+  const sample = 2070.1;   // 81.5"
   const save = () => {
     const th = len(h), az = len(as);
     if (!th.ok) { setErr("Text height must be a length greater than zero (or empty for automatic)."); return; }
     if (!az.ok) { setErr("Arrow size must be a length greater than zero (or empty)."); return; }
-    const next = { ...(th.value ? { textHeight: th.value } : {}), arrow, ...(az.value ? { arrowSize: az.value } : {}) };
+    const next = { ...(th.value ? { textHeight: th.value } : {}), arrow, ...(az.value ? { arrowSize: az.value } : {}), ...(fmt ? { fmt } : {}),
+      ...(lt ? { linetype: lt } : {}), ...(lw ? { lineweight: Number(lw) } : {}), ...(layer ? { layer } : {}) };
     try {
       d.transact("Dimension style", (tx) => {
         tx.set("settings.dimStyle", next);
         if (applyAll) for (const e of Object.values(d.doc.entities)) {
           if (e.type !== "dim") continue;
-          const { arrow: _a, as: _s, ...rest } = e;
-          tx.update({ ...rest, ...(th.value ? { h: th.value } : {}), ...(arrow !== "arrow" ? { arrow } : {}), ...(az.value ? { as: az.value } : {}) });
+          const { arrow: _a, as: _s, fmt: oldFmt, ...rest } = e;
+          const keepFmt = e.kind === "angular" ? {} : fmt ? { fmt } : {};
+          tx.update({ ...rest, ...(th.value ? { h: th.value } : {}), ...(arrow !== "arrow" ? { arrow } : {}), ...(az.value ? { as: az.value } : {}), ...(e.kind === "angular" && oldFmt ? { fmt: oldFmt } : keepFmt),
+            linetype: lt || null, lineweight: lw ? Number(lw) : null });
         }
       });
       onClose();
     } catch (e) { setErr(e.message); }
   };
+  const office = () => {
+    try {
+      const r = applyOfficeStandard(d, { restyleDims: applyAll });
+      ctl.engine?.log?.(`Office standard: dimension style set${r.layersAdded.length ? `, layers added: ${r.layersAdded.join(", ")}` : ""}${r.dimsChanged ? `, ${r.dimsChanged} dimension${r.dimsChanged === 1 ? "" : "s"} restyled` : ""}.`);
+      onClose();
+    } catch (e) { setErr(e.message); }
+  };
+  const row = { display: "flex", gap: 8, padding: "4px 0", alignItems: "center" };
+  const lab = { width: 130 };
+  let preview = "";
+  try { preview = fmt ? formatDimValue(sample, fmt) : E.dimText(sample, units); } catch { preview = ""; }
   return (
     <Modal title="Dimension style" size="narrow" onClose={onClose}
-      foot={<><button type="button" className="mds-btn" onClick={onClose}>Cancel</button><button type="button" className="mds-btn primary" onClick={save}>Save</button></>}>
+      foot={<>{!ctl.readOnly && <button type="button" className="mds-btn" title="Office layers (dim red, text magenta, walls grey…) and the office dimension look: dashed lines, dots, 3&quot; text, inches with stacked ½" onClick={office}>Use office standard</button>}
+        <span style={{ flex: 1 }} /><button type="button" className="mds-btn" onClick={onClose}>Cancel</button><button type="button" className="mds-btn primary" onClick={save}>Save</button></>}>
       {err && <div className="mds-perr">{err}</div>}
-      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Text height</span>
+      <label style={row}><span style={lab}>Text height</span>
         <input aria-label="Text height" value={h} placeholder="automatic" onChange={(e) => setH(e.target.value)} /></label>
       <p className="mds-note">Empty = automatic: new dimensions get text that is readable at the zoom you draw them at. For plans plotted at 1:50, 2.5 mm on paper = 125 mm.</p>
-      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Ends</span>
+      <label style={row}><span style={lab}>Ends</span>
         <select aria-label="Ends" value={arrow} onChange={(e) => setArrow(e.target.value)}>
           <option value="arrow">Arrowheads</option><option value="tick">Architectural ticks</option><option value="dot">Dots</option>
         </select></label>
-      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Arrow size</span>
+      <label style={row}><span style={lab}>Arrow size</span>
         <input aria-label="Arrow size" value={as} placeholder="same as text" onChange={(e) => setAs(e.target.value)} /></label>
+      <div className="mds-psec" style={{ marginTop: 6 }}>Numbers</div>
+      <label style={row}><span style={lab}>Format</span>
+        <select aria-label="Number format" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="units">As the drawing units (Format &gt; Units)</option><option value="dec">Decimal</option>
+          <option value="frac">Inches with fractions (81 1/2&quot;)</option><option value="arch">Feet and inches (6&apos;-9 1/2&quot;)</option>
+        </select></label>
+      {kind === "dec" && <>
+        <label style={row}><span style={lab}>Unit</span>
+          <select aria-label="Dimension unit" value={decUnit} onChange={(e) => setDecUnit(e.target.value)}>{["mm", "cm", "m", "in", "ft"].map((u) => <option key={u}>{u}</option>)}</select></label>
+        <label style={row}><span style={lab}>Decimal places</span>
+          <select aria-label="Decimal places" value={String(prec)} onChange={(e) => setPrec(Number(e.target.value))}>{[0, 1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>
+      </>}
+      {(kind === "frac" || kind === "arch") && <>
+        <label style={row}><span style={lab}>Round to</span>
+          <select aria-label="Fraction" value={String(den)} onChange={(e) => setDen(Number(e.target.value))}>{[1, 2, 4, 8, 16, 32, 64].map((x) => <option key={x} value={String(x)}>{x === 1 ? "whole inches" : `1/${x}"`}</option>)}</select></label>
+        <label style={row}><input type="checkbox" aria-label="Stacked fractions" checked={stack} onChange={(e) => setStack(e.target.checked)} /> Stacked fractions (½ drawn as a small 1 over 2, as AutoCAD)</label>
+      </>}
+      {preview && <p className="mds-note">Example: 81.5&quot; (2070.1 mm) reads <strong data-testid="dim-format-preview">{preview}</strong>.</p>}
+      <div className="mds-psec" style={{ marginTop: 6 }}>Lines and layer</div>
+      <label style={row}><span style={lab}>Dimension lines</span>
+        <select aria-label="Dimension linetype" value={lt} onChange={(e) => setLt(e.target.value)}><option value="">By layer</option>{E.LINETYPES.map((t) => <option key={t}>{t}</option>)}</select>
+        <select aria-label="Dimension lineweight" value={lw} onChange={(e) => setLw(e.target.value)}><option value="">By layer</option>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)} mm</option>)}</select></label>
+      <label style={row}><span style={lab}>New dimensions on</span>
+        <select aria-label="Dimension layer" value={layer} onChange={(e) => setLayer(e.target.value)}><option value="">The current layer</option>{d.doc.layers.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}</select></label>
       <label style={{ display: "flex", gap: 8, padding: "6px 0" }}><input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
         Also change the {count} existing dimension{count === 1 ? "" : "s"} in this drawing</label>
-      <p className="mds-note">Units and precision of the numbers come from Format &gt; Units.</p>
+      <p className="mds-note">The text and the end marks are always solid; the linetype is for the dimension and extension lines.</p>
     </Modal>
   );
 }

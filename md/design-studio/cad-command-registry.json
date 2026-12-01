@@ -99,6 +99,7 @@
         "browser": [
           "dev/e2e_dimstyle.mjs",
           "dev/e2e_dxf.mjs",
+          "dev/e2e_office.mjs",
           "dev/e2e_phase3b.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
@@ -2564,12 +2565,14 @@
           "tests/studio_dimstyle.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
+          "tests/studio_office_standard.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
           "dev/e2e_dxf.mjs",
+          "dev/e2e_office.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -3121,6 +3124,7 @@
           "tests/studio_commands.test.mjs (layer transactions)"
         ],
         "browser": [
+          "dev/e2e_office.mjs",
           "dev/e2e_studio.mjs",
           "dev/e2e_command_sweep.mjs",
           "dev/e2e_studio.mjs (layer manager)"
@@ -3714,6 +3718,7 @@
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
+          "dev/e2e_office.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs"

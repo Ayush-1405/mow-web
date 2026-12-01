@@ -630,14 +630,21 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     return v.replace(/\n/g, " ").replace(PREFIX, "").trim();
   };
   const overridden = (d) => !!d.text && d.text !== "<>" && d.text !== " ";
+  /** AutoCAD drew this dimension's fraction stacked (an MTEXT \S1/2; in its block). */
+  const drawnStacked = (d) => {
+    const b = dxf.blocks.get(String(d.block || "").toUpperCase());
+    return !!b?.entities.some((x) => x.type === "MTEXT" && /\\S[^;]*[/#^][^;]*;/.test(String(x.data?.text || "")));
+  };
   /** Text height and end marks exactly as drawn in a dimension's block (AutoCAD's arrow blocks or a filled SOLID). */
   const ARROW_BLOCKS = { _DOT: "dot", _DOTSMALL: "dot", _DOTBLANK: "dot", _ARCHTICK: "tick", _OBLIQUE: "tick", _INTEGRAL: "tick" };
   const drawnDim = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
     if (!b) return null;
-    let h = 0, arrow = null, as = 0;
+    let h = 0, arrow = null, as = 0, lt = null, lw = null;
     for (const x of b.entities) {
       if (!h && (x.type === "MTEXT" || x.type === "TEXT") && x.data?.h > 0) h = x.data.h;
+      // the dimension and extension lines: their own linetype and lineweight (the office dashes them, 0.13 mm)
+      if (x.type === "LINE" && lt === null) { lt = studioLinetype(x.linetype) || ""; lw = x.lineweight >= 0 ? x.lineweight / 100 : null; }
       if (!arrow && x.type === "INSERT" && x.data) {
         const kind = ARROW_BLOCKS[String(x.data.block).toUpperCase()];
         const s = Math.abs(x.data.sx || 1);
@@ -645,13 +652,15 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       }
       if (!arrow && x.type === "SOLID") arrow = "arrow";
     }
-    return h > 0 || arrow ? { ...(h > 0 ? { h } : {}), ...(arrow ? { arrow } : {}), ...(as > 0 ? { as } : {}) } : null;
+    return h > 0 || arrow || lt ? { ...(h > 0 ? { h } : {}), ...(arrow ? { arrow } : {}), ...(as > 0 ? { as } : {}), ...(lt ? { lt } : {}), ...(lw > 0 ? { lw } : {}) } : null;
   };
   const dimSamples = new Map();
+  const stackStyles = new Set();                   // styles whose fractions AutoCAD drew stacked (DIMFRAC)
   const collect = (ents) => { for (const e of ents) if (e.type === "DIMENSION" && e.data && [0, 1, 3, 4].includes(e.data.dimType) && !overridden(e.data) && Number.isFinite(e.data.measure)) {
     const text = drawnText(e.data);
     if (!text) continue;
     const key = String(e.data.style || "");
+    if (drawnStacked(e.data)) stackStyles.add(key);
     if (!dimSamples.has(key)) dimSamples.set(key, []);
     if (dimSamples.get(key).length < 2000) dimSamples.get(key).push({ mm: e.data.measure * k, text });
   } };
@@ -675,13 +684,16 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       else text = plain;
     }
     const base = { type: "dim", ...p, h: st.h, ...(st.as ? { as: st.as } : {}), ...(st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(text ? { text: text.slice(0, 200) } : {}) };
+    // the lines AutoCAD drew carry their own linetype / lineweight when the dimension itself is ByLayer
+    if (st.lt && !base.linetype) base.linetype = st.lt;
+    if (st.lw > 0 && (base.lineweight === null || base.lineweight === undefined) && E.LINEWEIGHTS.includes(st.lw)) base.lineweight = st.lw;
     let fixed = !!text && raw.includes("<>") ? "words" : false;
     if (!text && d.dimType !== 2 && d.dimType !== 5) {
       const list = dimFormats.get(String(d.style || "")) || [];
       const drawn = drawnText(d);
       const same = (f) => formatDimValue(d.measure * k, f.fmt).replace(/\s+/g, " ") === drawn.replace(/\s+/g, " ");
       const f = !drawn || !Number.isFinite(d.measure) ? list[0] : list.find(same);
-      if (f) base.fmt = f.fmt;
+      if (f) base.fmt = stackStyles.has(String(d.style || "")) && f.fmt.kind !== "dec" ? { ...f.fmt, stack: true } : f.fmt;
       else if (drawn && list.length) {
         base.text = (d.dimType === 4 ? "R" : d.dimType === 3 ? "\u00d8" : "") + drawn.slice(0, 190);
         fixed = "drawn";
@@ -715,6 +727,20 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   for (const e of dxf.entities) {
     if (report.truncated) break;
     convert(e, ROOT, docSink, 0, stack);
+  }
+  // the drawing's dimension style = the look of its most common dimension, so dimensions drawn in the Studio match the
+  // ones that came from AutoCAD (text height, ends, number format, dashed lines, layer)
+  {
+    const tally = new Map();
+    for (const e of Object.values(doc.entities)) {
+      if (e.type !== "dim" || e.kind === "angular") continue;
+      const st = { textHeight: e.h, arrow: e.arrow || "arrow", ...(e.as > 0 ? { arrowSize: e.as } : {}), ...(e.fmt ? { fmt: e.fmt } : {}),
+        ...(e.linetype ? { linetype: e.linetype } : {}), ...(e.lineweight > 0 ? { lineweight: e.lineweight } : {}), layer: doc.layers.find((l) => l.id === e.layer)?.name };
+      const key = JSON.stringify(st);
+      tally.set(key, (tally.get(key) || 0) + 1);
+    }
+    const best = [...tally].sort((a, b) => b[1] - a[1])[0];
+    if (best) { const st = JSON.parse(best[0]); if (!st.layer) delete st.layer; doc.settings.dimStyle = st; report.dimStyle = { ...st, used: best[1] }; }
   }
   report.layers = doc.layers.length;
   report.blocksUsed = Object.keys(doc.blocks).length;

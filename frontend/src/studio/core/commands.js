@@ -15,6 +15,7 @@ import { evaluate } from "./expr.js";
 import * as LO from "./layout.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
+import { validDimFormat } from "./dimformat.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -300,13 +301,21 @@ export function niceHeight(h) {
 }
 /**
  * Size and marks for a new dimension / leader. The drawing's dimension style wins; without one the text is made readable
- * at the current zoom (about 14 px tall), so a dimension never shows as lines only.
+ * at the current zoom (about 14 px tall), so a dimension never shows as lines only. The style can also give the number
+ * format (fmt), the linetype and lineweight of the dimension lines and the layer new dimensions go on.
  */
 export function dimProps(ctx) {
   const st = ctx.drawing.doc.settings.dimStyle || {};
   const worldPerPx = (ctx.view.pickTolerance?.() ?? 6) / 6;
   const h = st.textHeight > 0 ? st.textHeight : niceHeight(14 * worldPerPx);
-  return { h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize } : {}) };
+  const layer = st.layer ? ctx.drawing.layerByName(st.layer) : null;      // like AutoCAD's DIMLAYER
+  return {
+    h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize } : {}),
+    ...(st.fmt && validDimFormat(st.fmt) ? { fmt: { ...st.fmt } } : {}),
+    ...(st.linetype && E.LINETYPES.includes(st.linetype) ? { linetype: st.linetype } : {}),
+    ...(E.LINEWEIGHTS.includes(st.lineweight) ? { lineweight: st.lineweight } : {}),
+    ...(layer ? { layer: layer.id } : {}),
+  };
 }
 const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
@@ -647,7 +656,7 @@ function* dimCommand(ctx, kind) {
     }
     if (!r.point) return;
     const e = addEntity(ctx, "Dimension", { ...make(r.point), ...(assoc ? { assoc } : {}) });
-    if (e) ctx.message(`Dimension = ${E.dimText(E.dimGeometry(e, ctx.units()).len, ctx.units())}${assoc ? " (follows the objects it measures)" : ""}`);
+    if (e) ctx.message(`Dimension = ${E.dimGeometry(e, ctx.units()).measure}${assoc ? " (follows the objects it measures)" : ""}`);
     return;
   }
 }

@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-01**. Branch `studio-dwg-fidelity` (worktree `wt-dwgfid`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-01**. Branch `studio-office-standard` (worktree `wt-office`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, and this batch (faithful DWG import).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, and this batch (office standard).
 
 ## Honest position
 
@@ -90,6 +90,23 @@ What the office uses is recorded in OFFICE_STYLE_REFERENCE.md.
 | Fixed: stacked fractions (`261/2"` → `26 1/2"`); DXF export in inches wrote wrong dimension numbers; dot / tick ends lost through DXF | Same |
 | Totals | Node: 310 tests, 305 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §17). |
 
+## Batch "Office style, piece 2: the office standard" (2026-12-01)
+
+The office settings were read from the company drawings themselves (Sample 3 is the drawing in the video; Samples 2 and 4 agree).
+See OFFICE_STYLE_REFERENCE.md.
+
+| Item | Evidence |
+|---|---|
+| `core/office.js`: office layers (names, AutoCAD colours, lineweights; Defpoints not plotted) and the office dimension style (3" text, 1.25" dots, inches to ½" stacked, dashed 0.13 mm lines, layer `dim`) | `tests/studio_office_standard.test.mjs` |
+| New drawing › Start from: **Office standard** (default: inches, office layers and dimension style) or Plain (mm) | Same + `dev/e2e_office.mjs` |
+| Layer manager › **Add office layers**; Dimension style › **Use office standard** (adds missing layers, sets the style, restyles existing dimensions; one undo step) | Same |
+| Dimension style dialog: number format (decimal unit / places, inch fractions, feet-inches), stacked fractions, linetype and lineweight of the dimension lines, layer for new dimensions (as AutoCAD's DIMLAYER) | Same |
+| Dimension lines take the dimension's linetype and lineweight; end marks and text stay solid; screen and PDF | Pixel check in the browser (dashes counted), PDF content check, PDF looked at in Edge |
+| Stacked fractions drawn (`render/textline.js`) on screen and in the PDF; written to DXF as `\S1/2;` | Node + browser (what is drawn is recorded) |
+| Import: each dimension's dashed / thin lines and stacking read from what AutoCAD drew; the drawing's dimension style = its most used dimension's look | Sample 3's style comes in equal to the office standard |
+| Lineweights: AutoCAD's full list (adds 0.05, 0.15, 0.20, 0.30, 0.40 … 2.11) so 0.20 / 0.30 are no longer rounded | Same |
+| Totals | Node: 320 tests, 315 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §18; one sweep run had a timing failure, re-run 73/73). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -117,6 +134,14 @@ What the office uses is recorded in OFFICE_STYLE_REFERENCE.md.
   styles are not decoded yet.
 - **Curved leaders use the Studio's own smooth curve** through AutoCAD's points, arriving level with the landing. The shape is
   close to AutoCAD's but not its exact spline (reported on import).
+- **Office standard is the default for a new drawing** (inches); "Plain (mm)" stays one click away. Applying the office
+  standard to an existing drawing never changes its units or renames its layers: a layer with the same name in any letter
+  case (DIM / dim, FURNITURE / Furniture) is kept as it is.
+- **Dimension lines use the dimension's ordinary linetype / lineweight fields** (as AutoCAD's ByBlock dimension lines do);
+  no separate dimension-only field. Screen dashes stay a fixed size in pixels like every other Studio linetype; the PDF uses
+  paper millimetres. The office's own DASH pattern scale (LTSCALE) is not copied.
+- **Stacked fractions are a property of the number format** (`fmt.stack`), set per dimension style on import (if AutoCAD
+  stacked any fraction of that style). The stored text stays `81 1/2"` so search, export and tests read plainly.
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 
