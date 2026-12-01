@@ -348,6 +348,7 @@ export function join(ents, tol = 1e-3) {
 export const MAX_EXPLODE_PARTS = 20000;
 export function explode(e, units) {
   const p = props(e);
+  if (e.type === "insert") return E.insertChildren(e).map((c) => ({ ...c, id: undefined }));
   if (e.type === "polyline") {
     const out = [];
     for (let i = 0; i < segCount(e); i++) { const [a, b] = segAt(e, i); if (G.dist(a, b) > G.TOL.zeroLength) out.push({ type: "line", ...p, a, b }); }
@@ -437,7 +438,7 @@ export function stretch(e, rect, d) {
     case "leader": return moved(e.pts) ? { ...e, pts: e.pts.map(mv) } : null;
     case "hatch": return e.loops.some(moved) ? { ...e, loops: e.loops.map((L) => L.map(mv)) } : null;
     case "circle": case "ellipse": return inside(e.c) ? { ...e, c: G.add(e.c, d) } : null;
-    case "text": return inside(e.p) ? { ...e, p: G.add(e.p, d) } : null;
+    case "text": case "attdef": case "insert": return inside(e.p) ? { ...e, p: G.add(e.p, d) } : null;
     case "dim": {
       if (!moved([e.p1, e.p2, e.at, ...(e.c ? [e.c] : [])])) return null;
       const out = { ...e, p1: mv(e.p1), p2: mv(e.p2), at: mv(e.at) };

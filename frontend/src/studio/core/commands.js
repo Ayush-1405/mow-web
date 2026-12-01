@@ -21,6 +21,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   POL: "POLYGON", DT: "TEXT", T: "MTEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
   EL: "ELLIPSE", SPL: "SPLINE", H: "HATCH", BH: "HATCH", MT: "MTEXT", DRA: "DIMRADIUS", DDI: "DIMDIAMETER", DAN: "DIMANGULAR",
   LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
+  B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -414,7 +415,7 @@ def("EXPLODE", "Break polylines into lines and dimensions into lines and text.",
     });
   } catch (err) { ctx.message(err.message); return; }
   ctx.setSelection([]);
-  ctx.message(n ? `Exploded ${n} object(s).` : "Nothing to explode (polylines, dimensions, leaders, multiline text and hatches can be exploded).");
+  ctx.message(n ? `Exploded ${n} object(s).` : "Nothing to explode (blocks, polylines, dimensions, leaders, multiline text and hatches can be exploded).");
 });
 
 def("ARRAY", "Copy objects in rows and columns, or around a centre (Polar).", function* (ctx) {
@@ -590,8 +591,9 @@ export function findBoundary(drawing, p, startSize = 3000) {
     const box = { minX: p.x - size, minY: p.y - size, maxX: p.x + size, maxY: p.y + size };
     const segs = [];
     for (const e of drawing.visible()) {
-      if (!BOUNDARY_TYPES.includes(e.type) || !G.bboxOverlaps(box, drawing.bbox(e.id))) continue;
-      segs.push(...H.boundarySegments(e, E.curvePoints));
+      if (!G.bboxOverlaps(box, drawing.bbox(e.id))) continue;
+      const flat = (x, depth = 0) => (x.type === "insert" && depth < 16 ? E.insertChildren(x).flatMap((c) => flat(c, depth + 1)) : [x]);
+      for (const x of flat(e)) if (BOUNDARY_TYPES.includes(x.type)) segs.push(...H.boundarySegments(x, E.curvePoints));
       if (segs.length > 60000) return { error: "There are too many objects around that point. Zoom in or use Select objects." };
     }
     const r = H.regionAt(segs, p);
@@ -790,6 +792,104 @@ def("STRETCH", "Stretch: drag a crossing window over the points to move, then gi
   ctx.message(`Stretched ${ents.length} object(s).`);
 });
 
+// ------------------------------------------------------------------ Phase 3 batch 3: blocks and attributes
+const BAD_NAME = /[<>/\\":;?*|=`]/;
+export const blockByName = (drawing, name) => Object.values(drawing.doc.blocks || {}).find((b) => b && b.name.toLowerCase() === String(name).trim().toLowerCase());
+/** Definitions needed by these objects, nested ones included (for the clipboard). */
+export function blockDefsFor(items) {
+  const ids = new Set();
+  for (const e of items) if (e.type === "insert") { ids.add(e.block); E.blocksUsedBy(e.block, ids); }
+  return [...ids].map((id) => E.getBlock(id)).filter(Boolean);
+}
+const attdefsOf = (def) => def.ents.filter((k) => k.type === "attdef");
+function* askName(ctx, prompt) {
+  const names = Object.values(ctx.drawing.doc.blocks || {}).filter(Boolean).map((b) => b.name).sort();
+  if (names.length) ctx.message(`Blocks in this drawing: ${names.join(", ")}`);
+  const r = yield { want: "value", kind: "text", prompt, allowNone: true };
+  return r.none ? null : String(r.value || "").trim();
+}
+
+def("BLOCK", "Make the selected objects into a named block (one object; edit the definition and every copy changes). Using an existing name redefines it.", function* (ctx) {
+  const name = yield* askName(ctx, "Enter block name");
+  if (!name) return;
+  if (name.length > 100 || BAD_NAME.test(name)) { ctx.message("Use a name of up to 100 characters without < > / \\ \" : ; ? * | = `."); return; }
+  const existing = blockByName(ctx.drawing, name);
+  if (existing) {
+    const k = yield { want: "value", kind: "option", prompt: `Block "${existing.name}" already exists. Redefine it (every copy changes)?`, options: [opt("Y", "Yes"), opt("N", "No")], allowNone: true, defaultText: "N" };
+    if (k.option?.key !== "Y") return;
+  }
+  const b = yield { want: "point", prompt: "Specify insertion base point" }; if (!b.point) return;
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const ents = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  const id = existing ? existing.id : E.newBlockId();
+  // a block may not contain itself, directly or through another block
+  for (const e of ents) if (e.type === "insert" && (e.block === id || E.blocksUsedBy(e.block).has(id))) { ctx.message("A block cannot contain itself."); return; }
+  const def = { id, name: existing ? existing.name : name, base: b.point, rev: (existing?.rev || 0) + 1,
+    ents: ents.map((e, i) => { const { id: _drop, ...rest } = e; return { ...rest, id: `k${i + 1}` }; }) };
+  const attrs = {};
+  for (const a of attdefsOf(def)) attrs[a.tag] = a.value || "";
+  const copies = existing ? [...ctx.drawing.visible()].filter((e) => e.type === "insert" && e.block === id && !ids.includes(e.id)).length : 0;
+  try {
+    ctx.drawing.transact(existing ? "Redefine block" : "Block", (tx) => {
+      tx.set(`blocks.${id}`, def);
+      ids.forEach((x) => tx.remove(x));
+      tx.add({ type: "insert", block: id, p: b.point, s: 1, rot: 0, attrs, layer: ents[0].layer });
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  ctx.message(existing ? `Block "${def.name}" redefined (${ents.length} objects); ${copies} other cop${copies === 1 ? "y" : "ies"} updated.` : `Block "${name}" created from ${ents.length} object(s).`);
+});
+
+def("INSERT", "Place a copy of a block: name, point, scale, rotation, then its attribute values.", function* (ctx) {
+  const name = yield* askName(ctx, "Enter block name");
+  if (!name) return;
+  const def = blockByName(ctx.drawing, name);
+  if (!def) { ctx.message(`There is no block called "${name}" in this drawing.`); return; }
+  const at = (p, s = 1, rot = 0) => ({ type: "insert", block: def.id, p, s, rot, attrs: {} });
+  const p = yield { want: "point", prompt: "Specify insertion point", preview: (q) => [at(q)] }; if (!p.point) return;
+  const k = yield { want: "value", kind: "number", prompt: "Specify scale factor", defaultText: "1", allowNone: true };
+  const s = k.none ? 1 : k.value;
+  if (!(s > 0)) { ctx.message("The scale must be greater than zero."); return; }
+  const r = yield { want: "value", kind: "angle", acceptPoint: true, base: p.point, prompt: "Specify rotation angle", defaultText: "0", allowNone: true,
+    preview: (q) => [at(p.point, s, G.angleOf(p.point, q))] };
+  const rot = r.none ? 0 : r.point ? G.angleOf(p.point, r.point) : r.value;
+  const attrs = {};
+  for (const a of attdefsOf(def)) {
+    const v = yield { want: "value", kind: "text", prompt: `${a.prompt || a.tag}`, defaultText: a.value || undefined, allowNone: true };
+    attrs[a.tag] = v.none || !v.value ? a.value || "" : v.value.slice(0, 1000);
+  }
+  addEntity(ctx, "Insert block", { ...at(p.point, s, G.normAngle(rot)), attrs });
+});
+
+def("ATTDEF", "Define an attribute field (tag, prompt, default) to include in a block — e.g. a room name or a cabinet code.", function* (ctx) {
+  const t = yield { want: "value", kind: "text", prompt: "Enter attribute tag (no spaces)", allowNone: true };
+  const tag = String(t.value || "").trim().toUpperCase();
+  if (!tag) return;
+  if (!/^[^\s]{1,100}$/.test(tag)) { ctx.message("A tag is one word (no spaces), up to 100 characters."); return; }
+  const pr = yield { want: "value", kind: "text", prompt: "Enter attribute prompt", defaultText: tag, allowNone: true };
+  const dv = yield { want: "value", kind: "text", prompt: "Enter default value", allowNone: true };
+  const s = yield { want: "point", prompt: "Specify start point" }; if (!s.point) return;
+  const h = yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
+  const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
+  if (!(height > 0)) { ctx.message("The height must be greater than zero."); return; }
+  addEntity(ctx, "Attribute definition", { type: "attdef", p: s.point, h: height, rot: 0, tag, prompt: pr.none || !pr.value ? tag : pr.value.slice(0, 200),
+    value: dv.none ? "" : String(dv.value || "").slice(0, 1000), hAlign: "left", vAlign: "baseline" });
+});
+
+def("ATTEDIT", "Change the attribute values of a block copy.", function* (ctx) {
+  const s = yield* pickObject(ctx, "Select block", { types: ["insert"], allowNone: false, what: "a block" });
+  if (!s.e) return;
+  const def = E.getBlock(s.e.block);
+  const ads = def ? attdefsOf(def) : [];
+  if (!ads.length) { ctx.message("That block has no attributes."); return; }
+  const attrs = { ...(s.e.attrs || {}) };
+  for (const a of ads) {
+    const v = yield { want: "value", kind: "text", prompt: `${a.prompt || a.tag}`, defaultText: attrs[a.tag] ?? a.value ?? undefined, allowNone: true };
+    if (!v.none && v.value) attrs[a.tag] = v.value.slice(0, 1000);
+  }
+  try { ctx.drawing.transact("Edit attributes", (tx) => tx.update({ ...s.e, attrs })); } catch (err) { ctx.message(err.message); }
+});
+
 def("DIST", "Measure the distance and angle between two points.", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first point" }; if (!a.point) return;
   const b = yield { want: "point", prompt: "Specify second point", base: a.point, preview: (p) => [{ type: "line", a: a.point, b: p }] }; if (!b.point) return;
@@ -839,7 +939,8 @@ def("PAN", "Pan by two points (or hold the mouse wheel and drag at any time).", 
 
 def("COPYCLIP", "Copy the selection to the clipboard.", function* (ctx) {
   const ids = yield* selectObjects(ctx); if (!ids) return;
-  ctx.clipboard.set(ids.map((id) => ctx.drawing.get(id)).filter(Boolean));
+  const items = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  ctx.clipboard.set(items, blockDefsFor(items));
   ctx.message(`Copied ${ids.length} object(s).`);
 });
 
@@ -853,7 +954,15 @@ def("PASTECLIP", "Paste the clipboard at an insertion point.", function* (ctx) {
   const r = yield { want: "point", prompt: "Specify insertion point", preview: (p) => moved(p).map(ghost) };
   if (!r.point) return;
   const layerOk = (e) => (ctx.drawing.layer(e.layer) ? e.layer : ctx.drawing.doc.currentLayer);
-  const added = ctx.drawing.transact("Paste", (tx) => moved(r.point).map((e) => tx.add({ ...e, id: undefined, layer: layerOk(e) })));
+  const added = ctx.drawing.transact("Paste", (tx) => {
+    // blocks pasted from another drawing bring their definitions (a different block of the same name is kept apart)
+    for (const def of ctx.clipboard.blocks?.() || []) {
+      if (ctx.drawing.doc.blocks[def.id]) continue;
+      const taken = blockByName(ctx.drawing, def.name);
+      tx.set(`blocks.${def.id}`, { ...def, name: taken ? `${def.name} (${def.id.slice(-4)})` : def.name, ents: def.ents.map((k) => ({ ...k, layer: layerOk(k) })) });
+    }
+    return moved(r.point).map((e) => tx.add({ ...e, id: undefined, layer: layerOk(e) }));
+  });
   ctx.setSelection(added.map((e) => e.id));
 });
 

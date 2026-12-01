@@ -161,3 +161,15 @@ Browser (`dev/e2e_phase3b.mjs`, headless Edge, real mouse): ribbon tools enabled
 selecting the hatch shows 7.34 m² in Properties, DIMRADIUS by clicking a circle (R300), ELLIPSE, MTEXT, LEADER, STRETCH by crossing
 window, Ctrl+Z — 9/9. Batch 1 browser test 8/8, workspace test 26/26.
 Not tested yet: designers using these tools on real work.
+
+## 11. Phase 3, batch 3 (added 2026-12-01)
+`frontend/tests/studio_blocks.test.mjs` — 10 tests with hand-worked values: BLOCK + INSERT at scale 2 / 90° (corner (1000,1200),
+circle centre (400,600) r 200), redefinition updates the other copies and one undo restores them, the self-containment check through
+a nested block, attributes (values on INSERT, drawn at (5100,500), ATTEDIT), mirror + explode + snaps inside blocks, save / load of
+nested blocks with nothing set aside (also after undo), copying a block into another drawing brings its definition, a furniture block
+as a hatch island, polar tracking ((1005,1005) on the 45° ray), object snap tracking (one and two acquired points, polar × tracking
+crossing at (1000,1000)), perpendicular (300,0) and tangent (3050, 86.603) snaps. Full suite 163/163.
+
+Browser (`dev/e2e_phase3c.mjs`, headless Edge, real mouse): Insert ribbon enabled, BLOCK from the ribbon, INSERT (one rotated),
+Properties of a block copy, redefinition, POLAR line exactly at 45°, OTRACK click exactly on y = 800 after pausing on a corner — 7/7.
+Not tested yet: designers using blocks and tracking on real work.

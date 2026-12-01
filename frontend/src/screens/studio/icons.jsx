@@ -48,6 +48,10 @@ const P = {
   dimang: <><path d="M4 20L20 20M4 20L16 6" /><path d="M13 20a9 9 0 0 0-2.5-6.5" /></>,
   dimrad: <><circle cx="12" cy="12" r="8" /><path d="M12 12l5.6-5.6" /></>,
   dimdia: <><circle cx="12" cy="12" r="8" /><path d="M6.4 17.6L17.6 6.4" /></>,
+  insert: <><rect x="9" y="9" width="11" height="11" /><path d="M3 3l7 7M10 5v5H5" /></>,
+  block: <><rect x="4" y="4" width="7" height="7" /><circle cx="16.5" cy="7.5" r="3.5" /><rect x="4" y="14" width="16" height="6" strokeDasharray="2 2" /></>,
+  attdef: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 14l2-5 2 5M7.8 12.3h2.4M14 10h4M14 14h3" /></>,
+  attedit: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 12h6M15 15l4-4-1.5-1.5-4 4z" /></>,
   planned: <><circle cx="12" cy="12" r="8" strokeDasharray="2.5 2.5" /><path d="M12 8v4l3 2" /></>,
 };
 

@@ -56,6 +56,16 @@ function inkColor(e, layer, theme) {
 
 export function tracePath(ctx, view, e) {
   ctx.beginPath();
+  addPath(ctx, view, e);
+}
+function addPath(ctx, view, e) {
+  if (e.type === "insert") { for (const c of E.insertChildren(e)) addPath(ctx, view, c); return; }
+  if (e.type === "attdef") { addPath(ctx, view, E.asTag(e)); return; }
+  // curves start a new sub-path (several objects of a block share one path; no stray joining line)
+  if (e.type === "circle" || e.type === "arc" || e.type === "ellipse") {
+    const start = view.toScreen(e.type === "ellipse" ? C.ellipsePoint(e, e.t0) : G.arcPoint(e.c, e.r, e.type === "arc" ? e.a0 : 0));
+    ctx.moveTo(start.x, start.y);
+  }
   if (e.type === "line") {
     const a = view.toScreen(e.a), b = view.toScreen(e.b);
     ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
@@ -174,26 +184,27 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
   const pad = 2 / view.scale;
   let drawn = 0;
   ctx.lineCap = "round"; ctx.lineJoin = "round";
-  for (const e of drawing.visible()) {
-    const b = drawing.bbox(e.id);
-    if (b.maxX < wr.minX - pad || b.minX > wr.maxX + pad || b.maxY < wr.minY - pad || b.minY > wr.maxY + pad) continue;
+  const units = drawing.doc.settings.units;
+  const drawEnt = (e, depth = 0) => {
     const layer = layers.get(e.layer);
+    if (depth && layer && !layer.visible) return;          // parts of a block on a hidden layer stay hidden
     const lt = e.linetype || layer?.linetype || "continuous";
     const lw = e.lineweight ?? layer?.lineweight ?? 0.25;
     const ink = inkColor(e, layer, theme);
-    drawn++;
-    if (e.type === "text") { drawText(ctx, view, e, ink); continue; }
+    if (e.type === "insert") { if (depth < 16) for (const c of E.insertChildren(e)) drawEnt(c, depth + 1); return; }
+    if (e.type === "text") { drawText(ctx, view, e, ink); return; }
+    if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
     if (e.type === "dim" || e.type === "leader") {
       ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
       tracePath(ctx, view, e); ctx.stroke();
-      const t = e.type === "dim" ? E.dimGeometry(e, drawing.doc.settings.units).text : E.leaderGeometry(e).text;
+      const t = e.type === "dim" ? E.dimGeometry(e, units).text : E.leaderGeometry(e).text;
       if (t) drawText(ctx, view, t, ink);
-      continue;
+      return;
     }
     if (e.type === "hatch") {
       ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
       drawHatch(ctx, view, e, ink);
-      continue;
+      return;
     }
     ctx.setLineDash(DASH[lt] || []);
     ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
@@ -201,6 +212,12 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     tracePath(ctx, view, e);
     if (e.fill) { ctx.fillStyle = ink; ctx.fill(); }
     ctx.stroke();
+  };
+  for (const e of drawing.visible()) {
+    const b = drawing.bbox(e.id);
+    if (b.maxX < wr.minX - pad || b.minX > wr.maxX + pad || b.maxY < wr.minY - pad || b.minY > wr.maxY + pad) continue;
+    drawn++;
+    drawEnt(e);
   }
   ctx.setLineDash([]);
   // selection highlight + grips
@@ -229,6 +246,9 @@ function snapGlyph(ctx, s, type) {
   else if (type === "quadrant") { ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y); ctx.lineTo(s.x, s.y + r); ctx.lineTo(s.x - r, s.y); ctx.closePath(); }
   else if (type === "intersection") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y + r); ctx.moveTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); }
   else if (type === "nearest") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); ctx.lineTo(s.x + r, s.y + r); ctx.closePath(); }
+  else if (type === "insertion") { ctx.rect(s.x - r, s.y - r, r, r); ctx.rect(s.x, s.y, r, r); }
+  else if (type === "perpendicular") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x - r, s.y + r); ctx.lineTo(s.x + r, s.y + r); ctx.moveTo(s.x - r, s.y); ctx.lineTo(s.x, s.y); ctx.lineTo(s.x, s.y + r); }
+  else if (type === "tangent") { ctx.arc(s.x, s.y, r * 0.7, 0, G.TAU); ctx.moveTo(s.x - r, s.y - r * 0.7); ctx.lineTo(s.x + r, s.y - r * 0.7); }
   else if (type === "grid") { ctx.moveTo(s.x - r, s.y); ctx.lineTo(s.x + r, s.y); ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x, s.y + r); }
   ctx.stroke();
 }
@@ -259,6 +279,21 @@ export function drawOverlay(canvas, view, o, themeName = "light") {
     ctx.setLineDash(crossing ? [6, 4] : []); ctx.lineWidth = 1;
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
     ctx.fillRect(x, y, w, h); ctx.strokeRect(x + 0.5, y + 0.5, w, h); ctx.setLineDash([]);
+  }
+  if (o.guides?.length) {
+    // dotted alignment paths across the screen, a small cross at each acquired point
+    ctx.strokeStyle = theme.snap; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.globalAlpha = 0.9;
+    const far = (view.w + view.h) / view.scale;
+    for (const g of o.guides) {
+      const d = { x: Math.cos(g.angle), y: Math.sin(g.angle) };
+      const a = view.toScreen(g.kind === "polar" ? g.from : G.add(g.from, G.mul(d, -far))), b = view.toScreen(G.add(g.from, G.mul(d, far)));
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  if (o.acquired?.length) {
+    ctx.strokeStyle = theme.snap; ctx.lineWidth = 1.5;
+    for (const a of o.acquired) { const s = view.toScreen(a.point); ctx.beginPath(); ctx.moveTo(s.x - 4, s.y); ctx.lineTo(s.x + 4, s.y); ctx.moveTo(s.x, s.y - 4); ctx.lineTo(s.x, s.y + 4); ctx.stroke(); }
   }
   if (o.snap) {
     ctx.strokeStyle = theme.snap; ctx.lineWidth = 2;
