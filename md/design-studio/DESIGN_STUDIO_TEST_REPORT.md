@@ -82,3 +82,35 @@ are planned before large DXF imports (Phase 4).
 - The live database after release (only rolled-back runs so far).
 - Autosave timer (15 s), wheel zoom/pan, dark canvas, every grip type, read-only revision tabs in a browser.
 - Firefox / Safari; touch screens (out of scope for a desktop CAD workspace).
+
+## 7. DWG import (added 2026-12-01)
+Own DWG reader (`frontend/src/studio/io/dwg/`) + converter (`io/dwgImport.js`), run in a browser worker.
+
+Real company drawings (kept only on the Owner's laptop in `D:\staff pilot\design-samples`, never committed), all AutoCAD 2018 format:
+
+| Drawing | File | Objects in file | Decoded exactly | Failed | Studio objects | Read + convert (Node) | Units suggested |
+|---|---|---|---|---|---|---|---|
+| Sample A (working drawing) | 1.6 MB | 24,463 | all supported types | 0 | 77,700 | 0.1 + 0.1 s | mm (plain numbers — confirm) |
+| Sample B (working drawing set) | 20 MB | 437,752 | all supported types | 0 | 27,125 | 1.2 + 0.06 s | inches (400/400 dims) |
+| Sample C (working drawing set) | 19 MB | — | all supported types | 0 | 9,600 | 1.1 + 0.03 s | inches (400/400 dims) |
+| Sample D (office project) | 23 MB (438 MB objects section) | — | all supported types | 0 | 9,720 | 1.7 + 0.05 s | inches (215/400 dims) |
+
+How exactness is checked: in this format every object's data stream ends exactly where its text stream starts; each decoder must
+end on that exact bit, otherwise the object is counted as failed. Every entity's layer reference was also checked to point at a
+real layer (113,740 references, 0 bad). Peak memory for the largest file: 280 MB (pages are decompressed on demand).
+
+Format details found on real files and now covered by tests: far back-references (opcodes 0x18–0x1F carry a distance bit);
+table entries have no xref-index field; colour-book colours store no RGB; MTEXT manual column heights are one per column;
+the class table's bit count starts at its own size field.
+
+Visual check: Sample B rendered from the converted drawing — furniture layout sheet with walls (solid hatch), doors, furniture,
+rotated labels, inch dimensions and the Mood of Wood title block, all in the right places.
+
+Automated: `tests/studio_dwg.test.mjs` — 11 tests (decompression incl. far references and corrupt input, bit codes, colours,
+MTEXT clean-up, synthetic drawing through the converter: block rotation/scale, ByBlock colour, layer-0 inheritance, mirrored
+OCS arcs, bulges, dimensions, hatches, units; text entity; plus all local sample drawings when the folder exists) — 11/11 pass.
+Full suite 122/122. Browser: `dev/e2e_dwg_import.mjs` with samples B, C and D — 11/11 checks each
+(read in the browser in ~1.8 s, units suggested, report, save, opens in the workspace). Existing workspace test 26/26 after the change.
+
+Not tested yet: AutoCAD 2004 / 2010 / 2013 format files (the same layout, but no sample yet); designers checking imported
+drawings against AutoCAD side by side; saving the largest import (17 MB) to the live server.

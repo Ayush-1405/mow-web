@@ -166,6 +166,17 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <RO label="Total angle" text={fa(G.ccwSweep(e.a0, e.a1) || G.TAU)} />
         <RO label="Arc length" text={fl(E.entityLength(e))} />
       </>);
+    } else if (e.type === "text") {
+      geom = (<>
+        <Row label="Contents"><EditField readOnly={ro} text={e.value.replace(/\n/g, " ⏎ ")}
+          parse={(t) => { const v = String(t).replace(/ ?⏎ ?/g, "\n").trim(); return v && v.length <= 20000 ? { ok: true, value: v } : { ok: false }; }}
+          onCommit={(v) => upd({ value: v })} /></Row>
+        <Row label="Height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+        <Row label="Position X"><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
+        <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
+        <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
+        <RO label="Alignment" text={`${e.hAlign || "left"} / ${e.vAlign || "baseline"}`} />
+      </>);
     }
   }
 
