@@ -4,6 +4,8 @@
 // View: world point (cx, cy) at the canvas centre, `scale` pixels per millimetre, world y axis up.
 import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
+import * as C from "../core/curves.js";
+import * as H from "../core/hatch.js";
 
 export const THEMES = {
   light: { bg: "#ffffff", grid: "#eef0f3", gridMajor: "#d9dde3", axisX: "#e5484d", axisY: "#30a46c", ink: "#000000", sel: "#1a73e8", grip: "#1a73e8", gripHot: "#e5484d", preview: "#1a73e8", cross: "#3a3f47", snap: "#d97706", hover: "#1a73e8" },
@@ -68,10 +70,18 @@ export function tracePath(ctx, view, e) {
     const sweep = G.ccwSweep(e.a0, e.a1) || G.TAU;
     ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), -e.a0, -(e.a0 + sweep), true);
   } else if (e.type === "dim") {
-    for (const [a, b] of E.dimGeometry(e).segments) {
-      const p = view.toScreen(a), q = view.toScreen(b);
-      ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
-    }
+    const g = E.dimGeometry(e);
+    traceSegs(ctx, view, g.segments);
+    for (const a of g.arcs) { const c = view.toScreen(a.c); const sw = G.ccwSweep(a.a0, a.a1) || G.TAU; ctx.moveTo(c.x + a.r * view.scale * Math.cos(-a.a0), c.y + a.r * view.scale * Math.sin(-a.a0)); ctx.arc(c.x, c.y, Math.max(0.5, a.r * view.scale), -a.a0, -(a.a0 + sw), true); }
+  } else if (e.type === "leader") {
+    traceSegs(ctx, view, E.leaderGeometry(e).segments);
+  } else if (e.type === "ellipse") {
+    const c = view.toScreen(e.c), A = G.len(e.ax), rot = Math.atan2(e.ax.y, e.ax.x), sw = C.ellipseSweep(e);
+    ctx.ellipse(c.x, c.y, Math.max(0.5, A * view.scale), Math.max(0.5, A * e.ratio * view.scale), -rot, -e.t0, -(e.t0 + sw), true);
+  } else if (e.type === "spline") {
+    E.curvePoints(e).forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+  } else if (e.type === "hatch") {
+    for (const L of e.loops) { L.forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); }
   } else if (e.type === "text") {
     // the outline of the text box (used for selection highlight / hover)
     E.textBox(e).forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
@@ -79,6 +89,29 @@ export function tracePath(ctx, view, e) {
   }
 }
 
+function traceSegs(ctx, view, segs) {
+  for (const [a, b] of segs) { const p = view.toScreen(a), q = view.toScreen(b); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
+}
+const HATCH_CACHE = new WeakMap();
+/** Pattern lines of a hatch (computed once per object; objects are replaced, never changed in place). */
+export function hatchLines(e) {
+  let r = HATCH_CACHE.get(e);
+  if (!r) { r = H.hatchSegments(e); HATCH_CACHE.set(e, r); }
+  return r;
+}
+function drawHatch(ctx, view, e, ink) {
+  if (e.pattern === "SOLID") { tracePath(ctx, view, e); ctx.fillStyle = ink; ctx.fill("evenodd"); return; }
+  const r = hatchLines(e);
+  // pattern spacing below ~1.5 px on screen (or too dense to compute) is shown as a light tint
+  const spacing = Math.min(...(H.PATTERNS[e.pattern]?.lines || [[0, 0, 0, 0, 1]]).map((l) => Math.abs(l[4]))) * e.scale * view.scale;
+  if (r.tooDense || spacing < 1.5) { tracePath(ctx, view, e); ctx.globalAlpha = 0.25; ctx.fillStyle = ink; ctx.fill("evenodd"); ctx.globalAlpha = 1; return; }
+  ctx.beginPath();
+  for (const [a, b] of r.segments) {
+    const p = view.toScreen(a), q = view.toScreen(b);
+    if (p.x === q.x && p.y === q.y) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.8, p.y); } else { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
+  }
+  ctx.stroke();
+}
 const V_BASE = { top: "top", middle: "middle", bottom: "bottom", baseline: "alphabetic" };
 /** Draw a text entity. Very small text is drawn as a light bar (unreadable at that zoom anyway, and much faster). */
 function drawText(ctx, view, e, color) {
@@ -150,10 +183,16 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     const ink = inkColor(e, layer, theme);
     drawn++;
     if (e.type === "text") { drawText(ctx, view, e, ink); continue; }
-    if (e.type === "dim") {
+    if (e.type === "dim" || e.type === "leader") {
       ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
       tracePath(ctx, view, e); ctx.stroke();
-      drawText(ctx, view, E.dimGeometry(e, drawing.doc.settings.units).text, ink);
+      const t = e.type === "dim" ? E.dimGeometry(e, drawing.doc.settings.units).text : E.leaderGeometry(e).text;
+      if (t) drawText(ctx, view, t, ink);
+      continue;
+    }
+    if (e.type === "hatch") {
+      ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink;
+      drawHatch(ctx, view, e, ink);
       continue;
     }
     ctx.setLineDash(DASH[lt] || []);

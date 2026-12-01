@@ -39,6 +39,15 @@ const P = {
   text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
   dim: <><path d="M4 6v8M20 6v8M4 11h16" /><path d="M4 11l3-2v4zM20 11l-3-2v4z" /></>,
   dimal: <><path d="M4 18L18 4" /><path d="M7 21L21 7" strokeDasharray="0" /><path d="M7 21l1-3 2 2zM21 7l-3 1 2 2z" /></>,
+  hatch: <><rect x="4" y="4" width="16" height="16" /><path d="M4 12l8-8M4 20L20 4M12 20l8-8" /></>,
+  ellipse: <ellipse cx="12" cy="12" rx="9" ry="5.5" />,
+  spline: <path d="M3 17c3-9 6-9 8-4s5 5 10-6" />,
+  stretch: <><path d="M4 6h8v12H4z" /><path d="M12 6h8v12h-8" strokeDasharray="2 2" /><path d="M14 12h5M17 10l2 2-2 2" /></>,
+  leader: <><path d="M4 20l8-8h8" /><path d="M4 20l1-4 3 3z" /></>,
+  mtext: <><rect x="3.5" y="4" width="17" height="16" strokeDasharray="2 2" /><path d="M7 8h10M7 12h10M7 16h6" /></>,
+  dimang: <><path d="M4 20L20 20M4 20L16 6" /><path d="M13 20a9 9 0 0 0-2.5-6.5" /></>,
+  dimrad: <><circle cx="12" cy="12" r="8" /><path d="M12 12l5.6-5.6" /></>,
+  dimdia: <><circle cx="12" cy="12" r="8" /><path d="M6.4 17.6L17.6 6.4" /></>,
   planned: <><circle cx="12" cy="12" r="8" strokeDasharray="2.5 2.5" /><path d="M12 8v4l3 2" /></>,
 };
 

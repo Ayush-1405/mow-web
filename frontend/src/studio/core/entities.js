@@ -8,10 +8,19 @@
 // Optional:   polyline.fill = true -> drawn as a solid area (imported solid hatches / 2D solids)
 // Common:     { id, type, layer, color: null|"#rrggbb" (null = ByLayer), linetype: null|name, lineweight: null|mm }
 //   dim       { kind: linear|aligned, p1, p2, at (a point on the dimension line), rot (direction; linear = 0 or 90°), h (text height), text? (override) }
+//             kind radius: p1 = centre, p2 = a point on the curve; diameter: p1, p2 = the two ends; angular: c = vertex,
+//             p1 / p2 on the two legs. at = where the dimension line / text goes.
+//   text.width (optional, > 0): multiline text wrapped to that width (MTEXT)
+//   ellipse   { c, ax, ratio, t0, t1 }            (see curves.js)
+//   spline    { deg, ctrl, knots, fit? }           (see curves.js)
+//   hatch     { loops, pattern, scale, angle }     (see hatch.js)
+//   leader    { pts: [arrow tip, ..., last], text, h }
 import * as G from "./geom.js";
+import * as C from "./curves.js";
+import * as H from "./hatch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader"];
 export const TEXT_LINE_SPACING = 1.6667;     // AutoCAD's default multi-line spacing (x text height)
 const TEXT_CHAR_WIDTH = 0.62;                 // approximate advance per character (x height) for extents
 export const LINETYPES = ["continuous", "dashed", "hidden", "center", "dot"];
@@ -22,6 +31,13 @@ const finPt = (p) => p && fin(p.x) && fin(p.y);
 const cp = (p) => ({ x: p.x, y: p.y });
 
 // primitive pieces used for intersections / snapping (text and dimensions have none: they never cut or bound geometry)
+const PTS_CACHE = new WeakMap();
+/** Points along an ellipse or spline (cached per object; entities are never changed in place). */
+export function curvePoints(e) {
+  let p = PTS_CACHE.get(e);
+  if (!p) { p = e.type === "ellipse" ? C.ellipsePoints(e) : e.type === "spline" ? C.splinePoints(e) : null; if (p) PTS_CACHE.set(e, p); }
+  return p;
+}
 export function pieces(e) {
   switch (e.type) {
     case "line": return [{ k: "seg", a: e.a, b: e.b }];
@@ -33,6 +49,7 @@ export function pieces(e) {
     }
     case "circle": return [{ k: "circle", c: e.c, r: e.r }];
     case "arc": return [{ k: "arc", c: e.c, r: e.r, a0: e.a0, a1: e.a1 }];
+    case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     default: return [];
   }
 }
@@ -77,11 +94,28 @@ const arcMidAngle = (e) => e.a0 + (G.ccwSweep(e.a0, e.a1) || G.TAU) / 2;
 
 // ---- text extents (approximate: width from character count; exact font metrics are not needed for selection)
 const H_ALIGN = { left: 0, center: 0.5, right: 1 };
-export function textLines(e) { return String(e.value).split("\n"); }
+const charW = (e) => TEXT_CHAR_WIDTH * e.h * (e.wf || 1);
+/** Lines as drawn: the stored lines, wrapped at word breaks when the text has a width (MTEXT). */
+export function textLines(e) {
+  const paras = String(e.value).split("\n");
+  if (!(e.width > 0)) return paras;
+  const max = Math.max(1, Math.floor(e.width / charW(e)));
+  const out = [];
+  for (const para of paras) {
+    let line = "";
+    for (const word of para.split(/ +/)) {
+      let w = word;
+      while (w.length > max) { if (line) { out.push(line); line = ""; } out.push(w.slice(0, max)); w = w.slice(max); }
+      if (!line) line = w; else if (line.length + 1 + w.length <= max) line += " " + w; else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
 /** Corners of the text box in world coordinates (rotated about the insertion point). */
 export function textBox(e) {
   const lines = textLines(e);
-  const w = Math.max(...lines.map((l) => l.length), 1) * TEXT_CHAR_WIDTH * e.h * (e.wf || 1);
+  const w = e.width > 0 ? e.width : Math.max(...lines.map((l) => l.length), 1) * charW(e);
   const n = lines.length;
   const totalH = e.h + (n - 1) * e.h * TEXT_LINE_SPACING;
   const x0 = -w * (H_ALIGN[e.hAlign] ?? 0);
@@ -111,38 +145,136 @@ export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
   if (s === "-0") s = "0";
   return s + ({ mm: "", cm: " cm", m: " m", in: "\"", ft: "'" })[f];
 }
+/** Angle shown on angular dimensions: degrees, trailing zeros removed (90°, 22.5°). */
+export function angleText(rad, units = DEFAULT_UNIT_SETTINGS) {
+  const p = Math.max(0, Math.min(4, (units?.anglePrecision ?? 2) | 0));
+  let s = ((rad * 180) / Math.PI).toFixed(p);
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  return s + "\u00b0";
+}
+const arrow = (segs, tip, dir, ah, aw) => {
+  const w = { x: -dir.y, y: dir.x }, back = G.add(tip, G.mul(dir, ah));
+  segs.push([tip, G.add(back, G.mul(w, aw))], [tip, G.add(back, G.mul(w, -aw))]);
+};
+/** Text that reads left to right along direction rot, placed off x h above the point. */
+function readable(p, rot, h, value, off = 0.3) {
+  let trot = G.normAngle(rot);
+  if (trot > Math.PI / 2 + 1e-9 && trot <= (3 * Math.PI) / 2 + 1e-9) trot -= Math.PI;
+  const up = { x: -Math.sin(trot), y: Math.cos(trot) };
+  return { p: G.add(p, G.mul(up, h * off)), h, rot: G.normAngle(trot), value, hAlign: "center", vAlign: "bottom" };
+}
+/** Horizontal landing + text at the end of a leader line coming from `from` to `at`. */
+function landing(segs, from, at, h, value) {
+  const right = at.x >= from.x - 1e-9;
+  const end = { x: at.x + (right ? h : -h), y: at.y };
+  segs.push([at, end]);
+  return { p: { x: end.x + (right ? h * 0.3 : -h * 0.3), y: end.y }, h, rot: 0, value, hAlign: right ? "left" : "right", vAlign: "middle" };
+}
 /**
- * Everything drawn for a dimension: extension lines + dimension line + arrowheads (as segments) and the text.
+ * Everything drawn for a dimension: extension lines, dimension line, arrowheads (as segments), arcs (angular) and text.
  * Linear: measured along `rot` (0 = horizontal, 90° = vertical). Aligned: along p1 -> p2.
+ * Returns { segments, arcs, text, len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
  */
 export function dimGeometry(e, units) {
+  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = h, aw = h * 0.35;
+  const segs = [], arcs = [];
+  if (e.kind === "radius" || e.kind === "diameter") {
+    const c = e.kind === "radius" ? e.p1 : G.mid(e.p1, e.p2);
+    const r = e.kind === "radius" ? G.dist(e.p1, e.p2) : G.dist(e.p1, e.p2) / 2;
+    const toward = G.dist(c, e.at) > 1e-9 ? e.at : e.p2;
+    const u = G.normalize(G.sub(toward, c));
+    const q = G.add(c, G.mul(u, r));
+    const measure = (e.kind === "radius" ? "R" : "\u00d8") + dimText(e.kind === "radius" ? r : 2 * r, units);
+    const value = e.text || measure;
+    const outside = G.dist(c, e.at) > r + 1e-9;
+    let text;
+    if (e.kind === "diameter") {
+      const q0 = G.add(c, G.mul(u, -r));
+      segs.push([q0, q]);
+      arrow(segs, q0, u, ah, aw);
+      arrow(segs, q, G.mul(u, -1), ah, aw);
+      if (outside) { segs.push([q, e.at]); text = landing(segs, q, e.at, h, value); }
+      else text = readable(c, G.angleOf(q0, q), h, value);
+    } else if (outside) {
+      segs.push([q, e.at]);
+      arrow(segs, q, u, ah, aw);
+      text = landing(segs, q, e.at, h, value);
+    } else {
+      segs.push([c, q]);
+      arrow(segs, q, G.mul(u, -1), ah, aw);
+      text = readable(G.mid(c, q), G.angleOf(c, q), h, value);
+    }
+    return { segments: segs, arcs, text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) };
+  }
+  if (e.kind === "angular") {
+    const a1 = G.angleOf(e.c, e.p1), a2 = G.angleOf(e.c, e.p2), aa = G.angleOf(e.c, e.at);
+    const [s0, s1] = G.angleInArc(G.normAngle(aa), G.normAngle(a1), G.normAngle(a2)) ? [a1, a2] : [a2, a1];
+    const R = Math.max(G.dist(e.c, e.at), 1e-9);
+    const sweep = G.ccwSweep(s0, s1);
+    for (const [P, a] of [[s0 === a1 ? e.p1 : e.p2, s0], [s1 === a2 ? e.p2 : e.p1, s1]]) {
+      const u = { x: Math.cos(a), y: Math.sin(a) }, dP = G.dist(e.c, P);
+      if (dP < R - gap) segs.push([G.add(e.c, G.mul(u, dP + gap)), G.add(e.c, G.mul(u, R + over))]);
+      else if (dP > R + gap) segs.push([G.add(e.c, G.mul(u, dP - gap)), G.add(e.c, G.mul(u, Math.max(0, R - over)))]);
+    }
+    arcs.push({ c: e.c, r: R, a0: G.normAngle(s0), a1: G.normAngle(s1) });
+    const A0 = G.arcPoint(e.c, R, s0), A1 = G.arcPoint(e.c, R, s1);
+    if (R * sweep > 2.5 * ah) {
+      arrow(segs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, ah, aw);
+      arrow(segs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, ah, aw);
+    }
+    const m = s0 + sweep / 2;
+    const measure = angleText(sweep, units), value = e.text || measure;
+    const t = readable(G.arcPoint(e.c, R, m), m - Math.PI / 2, h, value, 0);
+    // keep the text outside the arc whichever way it reads
+    const out = { x: Math.cos(m), y: Math.sin(m) };
+    t.p = G.add(G.arcPoint(e.c, R, m), G.mul(out, h * 0.3));
+    const up = { x: -Math.sin(t.rot), y: Math.cos(t.rot) };
+    t.vAlign = G.dot(up, out) >= 0 ? "bottom" : "top";
+    return { segments: segs, arcs, text: t, len: sweep, measure, d1: A0, d2: A1, rot: m };
+  }
   const rot = e.kind === "aligned" ? G.angleOf(e.p1, e.p2) : e.rot || 0;
   const d = { x: Math.cos(rot), y: Math.sin(rot) }, n = { x: -d.y, y: d.x };
   const d1 = G.add(e.p1, G.mul(n, G.dot(G.sub(e.at, e.p1), n)));
   const d2 = G.add(e.p2, G.mul(n, G.dot(G.sub(e.at, e.p2), n)));
   const len = Math.abs(G.dot(G.sub(e.p2, e.p1), d));
-  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = h, aw = h * 0.35;
-  const segs = [];
   for (const [p, q] of [[e.p1, d1], [e.p2, d2]]) {
     const v = G.sub(q, p), L = G.len(v);
     if (L > gap) { const u = G.mul(v, 1 / L); segs.push([G.add(p, G.mul(u, gap)), G.add(q, G.mul(u, over))]); }
   }
   segs.push([d1, d2]);
   if (G.dist(d1, d2) > 1e-9) {
-    const u = G.normalize(G.sub(d2, d1)), w = { x: -u.y, y: u.x };
-    for (const [tip, dir] of [[d1, u], [d2, G.mul(u, -1)]]) {
-      const back = G.add(tip, G.mul(dir, ah));
-      segs.push([tip, G.add(back, G.mul(w, aw))], [tip, G.add(back, G.mul(w, -aw))]);
-    }
+    const u = G.normalize(G.sub(d2, d1));
+    arrow(segs, d1, u, ah, aw);
+    arrow(segs, d2, G.mul(u, -1), ah, aw);
   }
-  // readable text direction, above the dimension line
-  let trot = G.normAngle(rot);
-  if (trot > Math.PI / 2 + 1e-9 && trot <= (3 * Math.PI) / 2 + 1e-9) trot -= Math.PI;
-  const up = { x: -Math.sin(trot), y: Math.cos(trot) };
-  const text = { p: G.add(G.mid(d1, d2), G.mul(up, h * 0.3)), h, rot: G.normAngle(trot), value: e.text || dimText(len, units), hAlign: "center", vAlign: "bottom" };
-  return { rot, d1, d2, len, segments: segs, text };
+  const measure = dimText(len, units);
+  return { rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) };
 }
-const dimPieces = (e) => dimGeometry(e).segments.map(([a, b]) => ({ k: "seg", a, b }));
+/** Arcs as short segments (for picking and window selection). */
+export function arcSegs(a, n = 48) {
+  const sw = G.ccwSweep(a.a0, a.a1) || G.TAU, out = [];
+  let prev = G.arcPoint(a.c, a.r, a.a0);
+  for (let i = 1; i <= n; i++) { const q = G.arcPoint(a.c, a.r, a.a0 + (sw * i) / n); out.push([prev, q]); prev = q; }
+  return out;
+}
+const dimSegs = (g) => [...g.segments, ...g.arcs.flatMap((a) => arcSegs(a))];
+const dimPieces = (e) => dimSegs(dimGeometry(e)).map(([a, b]) => ({ k: "seg", a, b }));
+
+// ---- leaders
+export function leaderGeometry(e) {
+  const segs = [];
+  for (let i = 1; i < e.pts.length; i++) segs.push([e.pts[i - 1], e.pts[i]]);
+  const u = G.normalize(G.sub(e.pts[1], e.pts[0]));
+  arrow(segs, e.pts[0], u, e.h, e.h * 0.35);
+  const last = e.pts[e.pts.length - 1], prev = e.pts[e.pts.length - 2];
+  const text = e.text ? landing(segs, prev, last, e.h, e.text) : null;
+  return { segments: segs, text };
+}
+const leaderPieces = (e) => leaderGeometry(e).segments.map(([a, b]) => ({ k: "seg", a, b }));
+const segsTouchRect = (segs, r) => segs.some(([a, b]) => G.segmentIntersectsRect(a, b, r));
+const ptsSegs = (pts) => { const o = []; for (let i = 1; i < pts.length; i++) o.push([pts[i - 1], pts[i]]); return o; };
+const loopSegs = (loops) => loops.flatMap((L) => L.map((p, i) => [p, L[(i + 1) % L.length]]));
+const hatchCenter = (e) => { const b = G.bboxOf(e.loops.flat()); return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }; };
 
 const T = {
   line: {
@@ -242,33 +374,114 @@ const T = {
       const p = G.mApply(m, e.p);
       let rot = G.angleOf(p, dir);
       if (G.mDet(m) < 0) rot += Math.PI;
-      return { ...e, p, rot: G.normAngle(rot), h: e.h * G.mUniformScale(m) };
+      const k = G.mUniformScale(m);
+      return { ...e, p, rot: G.normAngle(rot), h: e.h * k, ...(e.width > 0 ? { width: e.width * k } : {}) };
     },
     length: () => 0,
     valid: (e) => finPt(e.p) && fin(e.h) && e.h > 0 && fin(e.rot ?? 0) && typeof e.value === "string" && e.value.length > 0 && e.value.length <= 20000
-      && (e.wf === undefined || (fin(e.wf) && e.wf > 0)),
+      && (e.wf === undefined || (fin(e.wf) && e.wf > 0)) && (e.width === undefined || (fin(e.width) && e.width > 0)),
   },
   dim: {
     label: "Dimension",
-    bbox: (e) => { const g = dimGeometry(e); return G.bboxOf([...g.segments.flat(), ...textBox({ ...g.text })]); },
-    insideRect: (e, r) => { const g = dimGeometry(e); return [...g.segments.flat(), ...textBox(g.text)].every((p) => G.bboxContainsPoint(r, p)); },
+    bbox: (e) => { const g = dimGeometry(e); return G.bboxOf([...dimSegs(g).flat(), ...textBox(g.text)]); },
+    insideRect: (e, r) => { const g = dimGeometry(e); return [...dimSegs(g).flat(), ...textBox(g.text)].every((p) => G.bboxContainsPoint(r, p)); },
     touchesRect: (e, r) => dimPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
-    snaps: (e) => { const g = dimGeometry(e); return [{ type: "endpoint", point: g.d1 }, { type: "endpoint", point: g.d2 }, { type: "midpoint", point: G.mid(g.d1, g.d2) }]; },
-    grips: (e) => [e.p1, e.p2, e.at],
-    moveGrip: (e, i, p) => (i === 0 ? { ...e, p1: cp(p) } : i === 1 ? { ...e, p2: cp(p) } : { ...e, at: cp(p) }),
+    snaps: (e) => { const g = dimGeometry(e); return [{ type: "endpoint", point: g.d1 }, { type: "endpoint", point: g.d2 }, ...(e.kind === "angular" ? [] : [{ type: "midpoint", point: G.mid(g.d1, g.d2) }])]; },
+    grips: (e) => (e.kind === "angular" ? [e.p1, e.p2, e.at, e.c] : [e.p1, e.p2, e.at]),
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, p1: cp(p) } : i === 1 ? { ...e, p2: cp(p) } : i === 2 ? { ...e, at: cp(p) } : { ...e, c: cp(p) }),
     transform: (e, m) => {
       const out = { ...e, p1: G.mApply(m, e.p1), p2: G.mApply(m, e.p2), at: G.mApply(m, e.at), h: e.h * G.mUniformScale(m) };
-      if (e.kind !== "aligned") {
+      if (e.c) out.c = G.mApply(m, e.c);
+      if (e.kind === "linear") {
         const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) });
         out.rot = G.normAngle(G.angleOf(o, dir));
       }
       return out;
     },
-    length: (e) => dimGeometry(e).len,
-    valid: (e) => (e.kind === "linear" || e.kind === "aligned") && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
-      && fin(e.rot ?? 0) && G.dist(e.p1, e.p2) >= G.TOL.zeroLength && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200)),
+    length: (e) => (e.kind === "angular" ? 0 : dimGeometry(e).len),
+    valid: (e) => DIM_KINDS.includes(e.kind) && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
+      && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
+      && (e.kind === "angular"
+        ? finPt(e.c) && G.dist(e.c, e.p1) >= G.TOL.zeroLength && G.dist(e.c, e.p2) >= G.TOL.zeroLength
+          && Math.abs(G.ccwSweep(G.angleOf(e.c, e.p1), G.angleOf(e.c, e.p2))) > 1e-9 && G.dist(e.c, e.at) >= G.TOL.zeroLength
+        : G.dist(e.p1, e.p2) >= G.TOL.zeroLength),
+  },
+  ellipse: {
+    label: "Ellipse",
+    bbox: (e) => C.ellipseBBox(e),
+    insideRect: (e, r) => G.bboxContains(r, C.ellipseBBox(e)),
+    touchesRect: (e, r) => segsTouchRect(ptsSegs(curvePoints(e)), r),
+    snaps: (e) => {
+      const out = [{ type: "center", point: e.c }];
+      if (!C.isFullEllipse(e)) out.push({ type: "endpoint", point: C.ellipsePoint(e, e.t0) }, { type: "endpoint", point: C.ellipsePoint(e, e.t1) });
+      for (let q = 0; q < 4; q++) { const t = (q * Math.PI) / 2; if (C.isFullEllipse(e) || G.angleInArc(t, G.normAngle(e.t0), G.normAngle(e.t1))) out.push({ type: "quadrant", point: C.ellipsePoint(e, t) }); }
+      return out;
+    },
+    grips: (e) => [e.c, ...[0, 1, 2, 3].map((q) => C.ellipsePoint(e, (q * Math.PI) / 2))],
+    moveGrip: (e, i, p) => {
+      if (i === 0) return { ...e, c: cp(p) };
+      const A = G.len(e.ax), B = A * e.ratio, d = G.dist(e.c, p);
+      if (d < G.TOL.zeroLength) return e;
+      if (i === 1 || i === 3) {
+        const dir = G.normalize(i === 1 ? G.sub(p, e.c) : G.sub(e.c, p));
+        return { ...e, ax: G.mul(dir, d), ratio: Math.min(1, B / d) };
+      }
+      return { ...e, ratio: Math.max(1e-6, Math.min(1, d / A)) };
+    },
+    transform: (e, m) => C.ellipseTransform(e, m),
+    length: (e) => C.ellipseLength(e),
+    area: (e) => C.ellipseArea(e),
+    valid: (e) => finPt(e.c) && finPt(e.ax) && G.len(e.ax) >= G.TOL.zeroLength && fin(e.ratio) && e.ratio > 0 && e.ratio <= 1 && fin(e.t0) && fin(e.t1),
+  },
+  spline: {
+    label: "Spline",
+    bbox: (e) => G.bboxOf(curvePoints(e)),
+    insideRect: (e, r) => curvePoints(e).every((p) => G.bboxContainsPoint(r, p)),
+    touchesRect: (e, r) => segsTouchRect(ptsSegs(curvePoints(e)), r),
+    snaps: (e) => { const p = curvePoints(e); return [{ type: "endpoint", point: p[0] }, { type: "endpoint", point: p[p.length - 1] }]; },
+    grips: (e) => e.fit || e.ctrl,
+    moveGrip: (e, i, p) => {
+      if (e.fit) { const fit = e.fit.map((q, k) => (k === i ? cp(p) : q)); const s2 = C.splineThrough(fit); return s2 ? { ...e, ...s2 } : e; }
+      return { ...e, ctrl: e.ctrl.map((q, k) => (k === i ? cp(p) : q)) };
+    },
+    transform: (e, m) => C.splineTransform(e, m),
+    length: (e) => G.polylineLength(curvePoints(e)),
+    valid: (e) => C.validSpline(e),
+  },
+  hatch: {
+    label: "Hatch",
+    bbox: (e) => G.bboxOf(e.loops.flat()),
+    insideRect: (e, r) => e.loops.every((L) => L.every((p) => G.bboxContainsPoint(r, p))),
+    touchesRect: (e, r) => segsTouchRect(loopSegs(e.loops), r) || H.insideHatch(e, { x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 }),
+    snaps: () => [],
+    grips: (e) => [hatchCenter(e)],
+    moveGrip: (e, i, p) => { const c = hatchCenter(e), d = G.sub(p, c); return { ...e, loops: e.loops.map((L) => L.map((q) => G.add(q, d))) }; },
+    transform: (e, m) => {
+      const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.angle || 0), y: Math.sin(e.angle || 0) });
+      return { ...e, loops: e.loops.map((L) => L.map((p) => G.mApply(m, p))), angle: G.normAngle(G.angleOf(o, dir)), scale: e.scale * G.mUniformScale(m) };
+    },
+    length: (e) => e.loops.reduce((s, L) => s + G.polylineLength(L, true), 0),
+    area: (e) => H.hatchArea(e),
+    valid: (e) => Array.isArray(e.loops) && e.loops.length >= 1 && e.loops.length <= 2000
+      && e.loops.every((L) => Array.isArray(L) && L.length >= 3 && L.every(finPt)) && e.loops.reduce((n, L) => n + L.length, 0) <= 200000
+      && Object.prototype.hasOwnProperty.call(H.PATTERNS, e.pattern) && fin(e.scale) && e.scale > 0 && fin(e.angle ?? 0)
+      && G.polygonArea(e.loops[0]) > 1e-9,
+  },
+  leader: {
+    label: "Leader",
+    bbox: (e) => { const g = leaderGeometry(e); return G.bboxOf([...g.segments.flat(), ...(g.text ? textBox(g.text) : [])]); },
+    insideRect: (e, r) => { const g = leaderGeometry(e); return [...g.segments.flat(), ...(g.text ? textBox(g.text) : [])].every((p) => G.bboxContainsPoint(r, p)); },
+    touchesRect: (e, r) => leaderPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
+    snaps: (e) => e.pts.map((p) => ({ type: "endpoint", point: p })),
+    grips: (e) => e.pts,
+    moveGrip: (e, i, p) => ({ ...e, pts: e.pts.map((q, k) => (k === i ? cp(p) : q)) }),
+    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), h: e.h * G.mUniformScale(m) }),
+    length: (e) => G.polylineLength(e.pts),
+    valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100 && e.pts.every(finPt) && G.dist(e.pts[0], e.pts[1]) >= G.TOL.zeroLength
+      && fin(e.h) && e.h > 0 && typeof e.text === "string" && e.text.length <= 2000,
   },
 };
+const DIM_KINDS = ["linear", "aligned", "radius", "diameter", "angular"];
 
 export const typeOf = (e) => T[e?.type];
 export const entityLabel = (e) => T[e.type]?.label || e.type;
@@ -286,12 +499,23 @@ export function isValid(e) {
   if (e.color !== null && e.color !== undefined && !/^#[0-9a-f]{6}$/i.test(e.color)) return false;
   return T[e.type].valid(e);
 }
-export function hitDistance(e, p) {
+/**
+ * Distance from p to what is drawn (0 = directly on it). tol = the pick box in world units: a hatch counts as hit
+ * anywhere inside it, but just less strongly than a line under the cursor, so clicking a wall still picks the wall.
+ */
+export function hitDistance(e, p, tol = 0) {
+  const nearSegs = (segs) => Math.min(...segs.map(([a, b]) => G.pointSegmentDistance(p, a, b)));
   if (e.type === "dim") {
     const g = dimGeometry(e);
     if (G.pointInPolygon(p, textBox(g.text))) return 0;
-    return Math.min(...g.segments.map(([a, b]) => G.pointSegmentDistance(p, a, b)));
+    return nearSegs(dimSegs(g));
   }
+  if (e.type === "leader") {
+    const g = leaderGeometry(e);
+    if (g.text && G.pointInPolygon(p, textBox(g.text))) return 0;
+    return nearSegs(g.segments);
+  }
+  if (e.type === "hatch") return H.insideHatch(e, p) ? tol * 0.9 : Infinity;
   if (e.type === "text") {
     // inside the text box counts as a direct hit; otherwise the distance to its outline
     const box = textBox(e);

@@ -8,6 +8,8 @@
 import * as G from "./geom.js";
 import * as E from "./entities.js";
 import * as M from "./modify.js";
+import * as C from "./curves.js";
+import * as H from "./hatch.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 
@@ -16,7 +18,9 @@ export const DEFAULT_ALIASES = Object.freeze({
   SC: "SCALE", MI: "MIRROR", E: "ERASE", DEL: "ERASE", U: "UNDO", LA: "LAYER", DI: "DIST", AA: "AREA", Z: "ZOOM", P: "PAN",
   RE: "REGEN", UN: "UNITS", OS: "OSNAP", QSAVE: "SAVE", "?": "HELP", RECTANGLE: "RECTANG", POLYLINE: "PLINE", DELETE: "ERASE",
   TR: "TRIM", EX: "EXTEND", O: "OFFSET", F: "FILLET", CHA: "CHAMFER", BR: "BREAK", J: "JOIN", X: "EXPLODE", AR: "ARRAY",
-  POL: "POLYGON", DT: "TEXT", T: "TEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
+  POL: "POLYGON", DT: "TEXT", T: "MTEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
+  EL: "ELLIPSE", SPL: "SPLINE", H: "HATCH", BH: "HATCH", MT: "MTEXT", DRA: "DIMRADIUS", DDI: "DIMDIAMETER", DAN: "DIMANGULAR",
+  LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -255,7 +259,7 @@ def("ERASE", "Delete objects.", function* (ctx) {
 
 // ------------------------------------------------------------------------------------------------ Phase 3: editing tools
 const CURVES = ["line", "arc", "circle", "polyline"];
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, dimH: 100 };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, polygonSides: 4, textH: 100, dimH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -264,7 +268,7 @@ function nearestEditable(ctx, p, types) {
     if (types && !types.includes(e.type)) continue;
     if (!ctx.drawing.isEditable(e)) continue;
     if (!G.bboxContainsPoint(ctx.drawing.bbox(e.id), p, tol)) continue;
-    const d = E.hitDistance(e, p);
+    const d = E.hitDistance(e, p, tol);
     if (d <= tol && (!best || d < best.d)) best = { id: e.id, d };
   }
   return best ? ctx.drawing.get(best.id) : null;
@@ -404,12 +408,13 @@ def("EXPLODE", "Break polylines into lines and dimensions into lines and text.",
         const e = ctx.drawing.get(id);
         const parts = e && M.explode(e, ctx.units());
         if (!parts) continue;
+        if (parts.error) throw new Error(parts.error);
         tx.remove(id); parts.forEach((p) => tx.add({ ...p, id: undefined })); n++;
       }
     });
   } catch (err) { ctx.message(err.message); return; }
   ctx.setSelection([]);
-  ctx.message(n ? `Exploded ${n} object(s).` : "Nothing to explode (only polylines and dimensions can be exploded).");
+  ctx.message(n ? `Exploded ${n} object(s).` : "Nothing to explode (polylines, dimensions, leaders, multiline text and hatches can be exploded).");
 });
 
 def("ARRAY", "Copy objects in rows and columns, or around a centre (Polar).", function* (ctx) {
@@ -509,6 +514,281 @@ function* dimCommand(ctx, kind) {
 }
 def("DIMLINEAR", "Horizontal or vertical dimension between two points.", function* (ctx) { yield* dimCommand(ctx, "linear"); });
 def("DIMALIGNED", "Dimension parallel to the two points.", function* (ctx) { yield* dimCommand(ctx, "aligned"); });
+
+
+// ------------------------------------------------------------------ Phase 3 batch 2: curves, hatch, annotation, stretch
+def("ELLIPSE", "Draw an ellipse by its axes (or Center), or an elliptical Arc.", function* (ctx) {
+  let isArc = false;
+  let r0 = yield { want: "point", prompt: "Specify axis endpoint of ellipse", options: [opt("A", "Arc"), opt("C", "Center")] };
+  if (r0.option?.key === "A") { isArc = true; r0 = yield { want: "point", prompt: "Specify axis endpoint of elliptical arc", options: [opt("C", "Center")] }; }
+  let c, ax;
+  if (r0.option?.key === "C") {
+    const rc = yield { want: "point", prompt: "Specify center of ellipse" }; if (!rc.point) return;
+    const re = yield { want: "point", prompt: "Specify endpoint of axis", base: rc.point, preview: (p) => [{ type: "line", a: rc.point, b: p }] }; if (!re.point) return;
+    c = rc.point; ax = G.sub(re.point, c);
+  } else {
+    if (!r0.point) return;
+    const r1 = yield { want: "point", prompt: "Specify other endpoint of axis", base: r0.point, preview: (p) => [{ type: "line", a: r0.point, b: p }] }; if (!r1.point) return;
+    c = G.mid(r0.point, r1.point); ax = G.sub(r1.point, c);
+  }
+  const A = G.len(ax);
+  if (A < G.TOL.zeroLength) { ctx.message("The axis needs two different points."); return; }
+  const shape = (b) => {
+    if (!(b > G.TOL.zeroLength)) return null;
+    if (b <= A) return { type: "ellipse", c, ax, ratio: b / A, t0: 0, t1: G.TAU };
+    return { type: "ellipse", c, ax: G.mul({ x: -ax.y, y: ax.x }, b / A), ratio: A / b, t0: 0, t1: G.TAU };   // the other axis is the longer one
+  };
+  const rb = yield { want: "value", kind: "length", acceptPoint: true, base: c, noOrtho: true, prompt: "Specify distance to other axis",
+    preview: (p) => { const e = shape(G.dist(c, p)); return e ? [e] : []; } };
+  if (rb.none) return;
+  const full = shape(rb.point ? G.dist(c, rb.point) : rb.value);
+  if (!full) { ctx.message("The other axis must be longer than zero."); return; }
+  if (!isArc) { addEntity(ctx, "Ellipse", full); return; }
+  // angles are measured from the major axis, counter-clockwise (as in AutoCAD)
+  const rot = Math.atan2(full.ax.y, full.ax.x);
+  const param = (theta) => Math.atan2(Math.sin(theta), full.ratio * Math.cos(theta));
+  const angleOfPoint = (p) => G.angleOf(c, p) - rot;
+  const s0 = yield { want: "value", kind: "angle", acceptPoint: true, base: c, noOrtho: true, prompt: "Specify start angle", preview: (p) => [{ type: "line", a: c, b: p }] };
+  if (s0.none) return;
+  const t0 = param(s0.point ? angleOfPoint(s0.point) : s0.value);
+  const s1 = yield { want: "value", kind: "angle", acceptPoint: true, base: c, noOrtho: true, prompt: "Specify end angle",
+    preview: (p) => [{ ...full, t0: G.normAngle(t0), t1: G.normAngle(param(angleOfPoint(p))) }] };
+  if (s1.none) return;
+  const t1 = param(s1.point ? angleOfPoint(s1.point) : s1.value);
+  if (Math.abs(G.ccwSweep(t0, t1)) < 1e-9) { ctx.message("The end angle must differ from the start angle."); return; }
+  addEntity(ctx, "Elliptical arc", { ...full, t0: G.normAngle(t0), t1: G.normAngle(t1) });
+});
+
+def("SPLINE", "Draw a smooth curve through the points you pick (fit points).", function* (ctx) {
+  const first = yield { want: "point", prompt: "Specify first point" };
+  if (!first.point) return;
+  const pts = [first.point];
+  const curve = (list) => { const s2 = C.splineThrough(list); return s2 ? { type: "spline", ...s2 } : null; };
+  for (;;) {
+    const options = pts.length >= 2 ? [opt("U", "Undo")] : [];
+    const r = yield { want: "point", prompt: pts.length >= 2 ? "Enter next point (Enter to finish)" : "Enter next point", options, base: pts[pts.length - 1], allowNone: true,
+      preview: (p) => { const c = curve([...pts, p]); return c ? [c] : [{ type: "line", a: pts[pts.length - 1], b: p }]; } };
+    if (r.option?.key === "U") { if (pts.length > 1) pts.pop(); continue; }
+    if (r.none) break;
+    if (G.samePoint(r.point, pts[pts.length - 1])) { ctx.message("That point is the same as the previous one."); continue; }
+    if (pts.length >= C.MAX_FIT_POINTS) { ctx.message(`A spline can pass through up to ${C.MAX_FIT_POINTS} points.`); break; }
+    pts.push(r.point);
+  }
+  if (pts.length < 2) { ctx.message("A spline needs at least two points."); return; }
+  const e = curve(pts);
+  if (!e) { ctx.message("Those points do not make a curve."); return; }
+  addEntity(ctx, "Spline", e);
+});
+
+const BOUNDARY_TYPES = ["line", "polyline", "circle", "arc", "ellipse", "spline"];
+/** Closed area around p from the visible objects (searching outwards until the area is found whole). */
+export function findBoundary(drawing, p, startSize = 3000) {
+  const ext = drawing.extents();
+  if (!ext) return { error: "There are no objects around that point." };
+  let last = { error: "No closed boundary was found around that point." };
+  for (let size = startSize; ; size *= 4) {
+    const box = { minX: p.x - size, minY: p.y - size, maxX: p.x + size, maxY: p.y + size };
+    const segs = [];
+    for (const e of drawing.visible()) {
+      if (!BOUNDARY_TYPES.includes(e.type) || !G.bboxOverlaps(box, drawing.bbox(e.id))) continue;
+      segs.push(...H.boundarySegments(e, E.curvePoints));
+      if (segs.length > 60000) return { error: "There are too many objects around that point. Zoom in or use Select objects." };
+    }
+    const r = H.regionAt(segs, p);
+    const whole = G.bboxContains(box, ext);
+    if (r.loops) {
+      const b = G.bboxOf(r.loops[0]);
+      if (whole || (b.minX > box.minX && b.maxX < box.maxX && b.minY > box.minY && b.maxY < box.maxY)) return r;
+    } else last = r;
+    if (whole) return r.loops ? r : last;
+  }
+}
+/** Closed outlines of selected closed objects (closed polylines, circles, full ellipses, closed splines). */
+function loopsOf(e) {
+  if (e.type === "polyline" && e.closed && e.pts.length >= 3) return [e.pts];
+  if (e.type === "circle") return [H.boundarySegments(e).map(([a]) => a)];
+  if (e.type === "ellipse" && C.isFullEllipse(e)) return [E.curvePoints(e).slice(0, -1)];
+  if (e.type === "spline") { const p = E.curvePoints(e); if (G.samePoint(p[0], p[p.length - 1], 1e-6)) return [p.slice(0, -1)]; }
+  if (e.type === "hatch") return e.loops;
+  return null;
+}
+def("HATCH", "Fill an area with a pattern: click inside a closed area (islands are found too), or Select closed objects.", function* (ctx) {
+  const st = LAST.hatch;
+  for (;;) {
+    ctx.message(`Pattern = ${st.pattern}, Scale = ${st.scale}, Angle = ${formatAngle(st.angle, ctx.units())}`);
+    const r = yield { want: "point", pick: true, prompt: "Pick internal point", options: [opt("S", "Select objects"), opt("P", "Pattern"), opt("SC", "Scale"), opt("A", "Angle")], allowNone: true };
+    if (r.none) return;
+    if (r.option?.key === "P") {
+      ctx.message(`Patterns: ${H.PATTERN_NAMES.join(", ")}`);
+      const v = yield { want: "value", kind: "text", prompt: "Enter a pattern name", defaultText: st.pattern, allowNone: true };
+      const name = String(v.value || "").trim().toUpperCase();
+      if (name && H.PATTERNS[name]) st.pattern = name; else if (name) ctx.message(`There is no pattern called "${name}".`);
+      continue;
+    }
+    if (r.option?.key === "SC") {
+      const v = yield { want: "value", kind: "number", prompt: "Specify a scale for the pattern", defaultText: String(st.scale), allowNone: true };
+      if (!v.none) { if (v.value > 0) st.scale = v.value; else ctx.message("The scale must be greater than zero."); }
+      continue;
+    }
+    if (r.option?.key === "A") {
+      const v = yield { want: "value", kind: "angle", prompt: "Specify an angle for the pattern", defaultText: "0", allowNone: true };
+      if (!v.none) st.angle = G.normAngle(v.value);
+      continue;
+    }
+    let loops;
+    if (r.option?.key === "S") {
+      const sel = yield { want: "selection", prompt: "Select closed objects" };
+      const ents = (sel.ids || []).map((id) => ctx.drawing.get(id)).filter(Boolean);
+      loops = ents.flatMap((e) => loopsOf(e) || []);
+      if (!loops.length) { ctx.message("Select closed polylines, circles, ellipses or closed splines."); continue; }
+      loops.sort((a, b) => G.polygonArea(b) - G.polygonArea(a));
+    } else {
+      const found = findBoundary(ctx.drawing, r.point);
+      if (found.error) { ctx.message(found.error); continue; }
+      loops = found.loops;
+    }
+    const e = { type: "hatch", loops, pattern: st.pattern, scale: st.scale, angle: st.angle };
+    if (e.pattern !== "SOLID" && H.hatchSegments(e).tooDense) { ctx.message("The pattern is too dense for that area. Use a larger scale (SC)."); continue; }
+    const made = addEntity(ctx, "Hatch", e);
+    if (made) ctx.message(`Hatched. Area = ${formatArea(E.entityArea(made), ctx.units())}${loops.length > 1 ? ` (${loops.length - 1} island${loops.length > 2 ? "s" : ""} left out)` : ""}.`);
+  }
+});
+
+def("MTEXT", "Write a paragraph of text inside a box (the box width wraps the lines).", function* (ctx) {
+  const a = yield { want: "point", prompt: "Specify first corner" }; if (!a.point) return;
+  let height = LAST.textH;
+  for (;;) {
+    const r = yield { want: "point", prompt: "Specify opposite corner", options: [opt("H", "Height")], base: a.point, noOrtho: true,
+      preview: (p) => [{ type: "polyline", pts: G.bboxCorners(G.rectFromCorners(a.point, p)), closed: true }] };
+    if (r.option?.key === "H") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify height", defaultText: formatLength(height, ctx.units()), allowNone: true };
+      if (!v.none) { if (v.value > 0) height = LAST.textH = v.value; else ctx.message("The height must be greater than zero."); }
+      continue;
+    }
+    if (!r.point) return;
+    const w = Math.abs(r.point.x - a.point.x);
+    if (w < height) { ctx.message("Make the box at least as wide as the text height."); continue; }
+    const lines = [];
+    for (;;) {
+      const t = yield { want: "value", kind: "text", prompt: lines.length ? "Enter next line (Enter on an empty line to finish)" : "Enter text", allowNone: true };
+      if (t.none || !t.value) break;
+      lines.push(t.value);
+    }
+    if (!lines.length) return;
+    addEntity(ctx, "Multiline text", { type: "text", p: { x: Math.min(a.point.x, r.point.x), y: Math.max(a.point.y, r.point.y) }, h: height, rot: 0,
+      value: lines.join("\n").slice(0, 20000), width: w, hAlign: "left", vAlign: "top" });
+    return;
+  }
+});
+
+function* radialDim(ctx, kind) {
+  const s = yield* pickObject(ctx, `Select arc or circle`, { types: ["arc", "circle"], allowNone: false, what: "an arc or a circle" });
+  if (!s.e) return;
+  const e = s.e, u = G.normalize(G.sub(s.point, e.c));
+  const p1 = kind === "radius" ? e.c : G.add(e.c, G.mul(u, -e.r)), p2 = G.add(e.c, G.mul(u, e.r));
+  const make = (at) => ({ type: "dim", kind, p1, p2, at, rot: 0, h: LAST.dimH });
+  const r = yield { want: "point", prompt: "Specify dimension line location", noOrtho: true, preview: (p) => [make(p)] };
+  if (!r.point) return;
+  const d = addEntity(ctx, "Dimension", make(r.point));
+  if (d) ctx.message(`Dimension = ${E.dimGeometry(d, ctx.units()).measure}`);
+}
+def("DIMRADIUS", "Radius dimension of an arc or circle.", function* (ctx) { yield* radialDim(ctx, "radius"); });
+def("DIMDIAMETER", "Diameter dimension of an arc or circle.", function* (ctx) { yield* radialDim(ctx, "diameter"); });
+
+def("DIMANGULAR", "Angle between two lines, of an arc, or between three points (Enter for the vertex).", function* (ctx) {
+  const s = yield* pickObject(ctx, "Select arc, circle, line, or Enter to specify vertex", { types: ["line", "arc"], what: "a line or an arc" });
+  let make;
+  if (s.e?.type === "arc") {
+    // the arc's own angle: the dimension stays inside the arc's sector whichever side the cursor is on
+    const a = s.e, mid = a.a0 + (G.ccwSweep(a.a0, a.a1) || G.TAU) / 2;
+    make = (at) => {
+      const R = Math.max(G.dist(a.c, at), 1e-6);
+      const inSector = G.angleInArc(G.normAngle(G.angleOf(a.c, at)), a.a0, a.a1);
+      return { type: "dim", kind: "angular", c: a.c, p1: G.arcPoint(a.c, a.r, a.a0), p2: G.arcPoint(a.c, a.r, a.a1), at: inSector ? at : G.arcPoint(a.c, R, mid), rot: 0, h: LAST.dimH };
+    };
+  } else if (s.e?.type === "line") {
+    const l1 = s.e;
+    ctx.setSelection([l1.id]);
+    const t = yield* pickObject(ctx, "Select second line", { types: ["line"], allowNone: false, what: "a line" });
+    ctx.setSelection([]);
+    if (!t.e) return;
+    if (t.e.id === l1.id) { ctx.message("Pick two different lines."); return; }
+    const l2 = t.e;
+    const hit = G.segmentIntersection(l1.a, l1.b, l2.a, l2.b, { infiniteA: true, infiniteB: true });
+    if (hit.kind !== "point") { ctx.message("The lines are parallel, so there is no angle between them."); return; }
+    const X = hit.point;
+    const rays = [];
+    for (const l of [l1, l2]) {
+      const u = G.normalize(G.sub(l.b, l.a));
+      for (const dir of [u, G.mul(u, -1)]) {
+        const reach = Math.max(G.dot(G.sub(l.a, X), dir), G.dot(G.sub(l.b, X), dir));
+        rays.push({ dir, ang: G.normAngle(Math.atan2(dir.y, dir.x)), reach });
+      }
+    }
+    rays.sort((p, q) => p.ang - q.ang);
+    make = (at) => {
+      const ang = G.normAngle(G.angleOf(X, at)), R = G.dist(X, at);
+      let i = rays.findIndex((r, k) => G.angleInArc(ang, r.ang, rays[(k + 1) % 4].ang));
+      if (i < 0) i = 0;
+      const ra = rays[i], rb = rays[(i + 1) % 4];
+      const leg = (r) => G.add(X, G.mul(r.dir, r.reach > 1e-6 ? r.reach : Math.max(R, 1)));
+      return { type: "dim", kind: "angular", c: X, p1: leg(ra), p2: leg(rb), at, rot: 0, h: LAST.dimH };
+    };
+  } else if (s.none) {
+    const v = yield { want: "point", prompt: "Specify angle vertex" }; if (!v.point) return;
+    const a = yield { want: "point", prompt: "Specify first angle endpoint", base: v.point }; if (!a.point) return;
+    const b = yield { want: "point", prompt: "Specify second angle endpoint", base: v.point }; if (!b.point) return;
+    make = (at) => ({ type: "dim", kind: "angular", c: v.point, p1: a.point, p2: b.point, at, rot: 0, h: LAST.dimH });
+  } else return;
+  const r = yield { want: "point", prompt: "Specify dimension arc line location", noOrtho: true, preview: (p) => [make(p)] };
+  if (!r.point) return;
+  const d = addEntity(ctx, "Dimension", make(r.point));
+  if (d) ctx.message(`Dimension = ${E.dimGeometry(d, ctx.units()).measure}`);
+});
+
+def("LEADER", "Arrow with a note: pick the arrow point, then the bend points, then type the note.", function* (ctx) {
+  const first = yield { want: "point", prompt: "Specify leader arrowhead location" }; if (!first.point) return;
+  const pts = [first.point];
+  for (;;) {
+    const r = yield { want: "point", prompt: pts.length >= 2 ? "Specify next point (Enter to type the note)" : "Specify next point", base: pts[pts.length - 1], allowNone: pts.length >= 2,
+      preview: (p) => (G.dist(p, pts[0]) > 0 ? [{ type: "leader", pts: [...pts, p], text: "", h: LAST.dimH }] : []) };
+    if (r.none) break;
+    if (!r.point) return;
+    if (G.samePoint(r.point, pts[pts.length - 1])) { ctx.message("That point is the same as the previous one."); continue; }
+    pts.push(r.point);
+    if (pts.length >= 3) break;   // arrow + one bend + landing, like a quick leader
+  }
+  const lines = [];
+  for (;;) {
+    const t = yield { want: "value", kind: "text", prompt: lines.length ? "Enter next line of the note (Enter to finish)" : "Enter the note (Enter for none)", allowNone: true };
+    if (t.none || !t.value) break;
+    lines.push(t.value);
+  }
+  addEntity(ctx, "Leader", { type: "leader", pts, text: lines.join("\n").slice(0, 2000), h: LAST.dimH });
+});
+
+def("STRETCH", "Stretch: drag a crossing window over the points to move, then give the base and second points.", function* (ctx) {
+  const a = yield { want: "point", pick: true, prompt: "Specify first corner of the crossing window" }; if (!a.point) return;
+  const b = yield { want: "point", pick: true, prompt: "Specify opposite corner", preview: (p) => [{ type: "polyline", pts: G.bboxCorners(G.rectFromCorners(a.point, p)), closed: true }] };
+  if (!b.point) return;
+  const rect = G.rectFromCorners(a.point, b.point);
+  const ents = [];
+  for (const e of ctx.drawing.visible()) {
+    if (!ctx.drawing.isEditable(e) || !G.bboxOverlaps(ctx.drawing.bbox(e.id), rect)) continue;
+    if (M.stretch(e, rect, { x: 1, y: 0 })) ents.push(e);
+  }
+  if (!ents.length) { ctx.message("No points of any object are inside that window."); return; }
+  ctx.setSelection(ents.map((e) => e.id));
+  ctx.message(`${ents.length} object(s) found.`);
+  const base = yield { want: "point", prompt: "Specify base point" }; if (!base.point) { ctx.setSelection([]); return; }
+  const moved = (p) => ents.map((e) => M.stretch(e, rect, G.sub(p, base.point))).filter(Boolean);
+  const r = yield { want: "point", prompt: "Specify second point", base: base.point, preview: (p) => moved(p).map(ghost) };
+  ctx.setSelection([]);
+  if (!r.point) return;
+  try { ctx.drawing.transact("Stretch", (tx) => moved(r.point).forEach((e) => tx.update(e))); }
+  catch (err) { ctx.message(err.message); return; }
+  ctx.message(`Stretched ${ents.length} object(s).`);
+});
 
 def("DIST", "Measure the distance and angle between two points.", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first point" }; if (!a.point) return;

@@ -3,6 +3,8 @@
 // { error } in plain language. Units are mm (the canonical unit). Tested in tests/studio_modify.test.mjs.
 import * as G from "./geom.js";
 import * as E from "./entities.js";
+import * as C from "./curves.js";
+import * as H from "./hatch.js";
 
 const EPS = 1e-7;
 const props = (e) => ({ layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null });
@@ -339,6 +341,11 @@ export function join(ents, tol = 1e-3) {
   return { add, remove: chains.flatMap((c) => c.ids), joined: chains.reduce((n, c) => n + c.ids.length, 0) };
 }
 
+/**
+ * EXPLODE: polylines -> lines; dimensions and leaders -> lines (+ arcs) + text; multiline text -> one text per line;
+ * hatches -> their pattern lines (solid -> filled polylines). Returns the parts, or null when e cannot be exploded.
+ */
+export const MAX_EXPLODE_PARTS = 20000;
 export function explode(e, units) {
   const p = props(e);
   if (e.type === "polyline") {
@@ -348,7 +355,33 @@ export function explode(e, units) {
   }
   if (e.type === "dim") {
     const g = E.dimGeometry(e, units);
-    return [...g.segments.map(([a, b]) => ({ type: "line", ...p, a, b })), { type: "text", ...p, ...g.text }];
+    return [...g.segments.filter(([a, b]) => G.dist(a, b) > G.TOL.zeroLength).map(([a, b]) => ({ type: "line", ...p, a, b })),
+      ...g.arcs.map((x) => ({ type: "arc", ...p, ...x })), { type: "text", ...p, ...g.text }];
+  }
+  if (e.type === "leader") {
+    const g = E.leaderGeometry(e);
+    return [...g.segments.filter(([a, b]) => G.dist(a, b) > G.TOL.zeroLength).map(([a, b]) => ({ type: "line", ...p, a, b })), ...(g.text ? [{ type: "text", ...p, ...g.text }] : [])];
+  }
+  if (e.type === "text") {
+    const lines = E.textLines(e);
+    if (lines.length < 2 && !(e.width > 0)) return null;
+    // one single-line text per line, each on its own baseline (same place as drawn)
+    const box = E.textBox({ ...e, width: undefined, value: lines.join("\n") });
+    const rot = e.rot || 0, down = { x: Math.sin(rot), y: -Math.cos(rot) };
+    const along = { x: Math.cos(rot), y: Math.sin(rot) };
+    const topLeft = box[3];
+    const H_ALIGN = { left: 0, center: 0.5, right: 1 };
+    const w = G.dist(box[0], box[1]);
+    return lines.map((l, i) => {
+      const base = G.add(topLeft, G.mul(down, e.h + i * e.h * E.TEXT_LINE_SPACING));
+      return { type: "text", ...p, p: G.add(base, G.mul(along, w * (H_ALIGN[e.hAlign] ?? 0))), h: e.h, rot, value: l, hAlign: e.hAlign || "left", vAlign: "baseline", ...(e.wf ? { wf: e.wf } : {}) };
+    }).filter((t) => t.value.trim());
+  }
+  if (e.type === "hatch") {
+    if (e.pattern === "SOLID") return e.loops.map((L) => ({ type: "polyline", ...p, pts: L, closed: true, fill: true }));
+    const r = H.hatchSegments(e);
+    if (r.tooDense || r.segments.length > MAX_EXPLODE_PARTS) return { error: "That hatch has too many lines to explode. Increase its scale first." };
+    return r.segments.filter(([a, b]) => G.dist(a, b) > G.TOL.zeroLength).map(([a, b]) => ({ type: "line", ...p, a, b }));
   }
   return null;
 }
@@ -378,4 +411,55 @@ export function polygonPoints(center, sides, radius, inscribed = true, start = M
   const R = inscribed ? radius : radius / Math.cos(Math.PI / sides);
   const a0 = inscribed ? start : start - Math.PI / sides;
   return Array.from({ length: sides }, (_, i) => G.arcPoint(center, R, a0 + (i * G.TAU) / sides));
+}
+
+// ------------------------------------------------------------------ STRETCH
+/** Arc with the given end points and the same ccw sweep (keeps an arc's shape when one end is stretched). */
+export function arcFromEndsSweep(s, e, sweep) {
+  const L = G.dist(s, e);
+  if (L < G.TOL.zeroLength || !(sweep > 1e-9) || sweep >= G.TAU - 1e-9) return null;
+  const r = L / (2 * Math.sin(sweep / 2));
+  const n = leftNormal(s, e);
+  const c = G.add(G.mid(s, e), G.mul(n, r * Math.cos(sweep / 2)));
+  return { c, r: Math.abs(r), a0: G.normAngle(G.angleOf(c, s)), a1: G.normAngle(G.angleOf(c, e)) };
+}
+/**
+ * STRETCH one object: points inside the crossing window `rect` move by d; the rest stay. Returns the changed object,
+ * or null when nothing of it is inside the window.
+ */
+export function stretch(e, rect, d) {
+  const inside = (p) => G.bboxContainsPoint(rect, p);
+  const mv = (p) => (inside(p) ? G.add(p, d) : p);
+  const moved = (pts) => pts.some(inside);
+  switch (e.type) {
+    case "line": return moved([e.a, e.b]) ? { ...e, a: mv(e.a), b: mv(e.b) } : null;
+    case "polyline": return moved(e.pts) ? { ...e, pts: e.pts.map(mv) } : null;
+    case "leader": return moved(e.pts) ? { ...e, pts: e.pts.map(mv) } : null;
+    case "hatch": return e.loops.some(moved) ? { ...e, loops: e.loops.map((L) => L.map(mv)) } : null;
+    case "circle": case "ellipse": return inside(e.c) ? { ...e, c: G.add(e.c, d) } : null;
+    case "text": return inside(e.p) ? { ...e, p: G.add(e.p, d) } : null;
+    case "dim": {
+      if (!moved([e.p1, e.p2, e.at, ...(e.c ? [e.c] : [])])) return null;
+      const out = { ...e, p1: mv(e.p1), p2: mv(e.p2), at: mv(e.at) };
+      if (e.c) out.c = mv(e.c);
+      return out;
+    }
+    case "arc": {
+      const s = G.arcPoint(e.c, e.r, e.a0), t = G.arcPoint(e.c, e.r, e.a1);
+      const si = inside(s), ti = inside(t);
+      if (si && ti) return { ...e, c: G.add(e.c, d) };
+      if (!si && !ti) return null;
+      const a = arcFromEndsSweep(mv(s), mv(t), sweepOf(e));
+      return a ? { ...e, ...a } : null;
+    }
+    case "spline": {
+      if (e.fit) {
+        if (!moved(e.fit)) return null;
+        const s2 = C.splineThrough(e.fit.map(mv));
+        return s2 ? { ...e, ...s2 } : null;
+      }
+      return moved(e.ctrl) ? { ...e, ctrl: e.ctrl.map(mv), fit: undefined } : null;
+    }
+    default: return null;
+  }
 }
