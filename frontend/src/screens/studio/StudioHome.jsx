@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import * as api from "../../studio/api.js";
 import { createDocument } from "../../studio/core/document.js";
 import { friendlyError } from "../../lib/friendlyError";
+import DwgImport from "./DwgImport.jsx";
 
 const when = (ts) => (ts ? new Date(ts).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const L = (lang, en, gu) => (lang === "gu" ? gu : en);
@@ -18,6 +19,7 @@ export default function StudioHome({ lang }) {
   const [projects, setProjects] = useState([]);
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(null);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setErr(null);
@@ -47,13 +49,15 @@ export default function StudioHome({ lang }) {
           <div className="sub">{L(lang, "Professional 2D drafting for working drawings — saved on the server, linked to Staff Pilot projects.", "વર્કિંગ ડ્રોઇંગ માટે 2D ડ્રાફ્ટિંગ — સર્વર પર સાચવેલ, પ્રોજેક્ટ સાથે જોડાયેલ.")}</div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: 0 }} onClick={() => setForm({ name: "", projectId: "" })}>＋ {L(lang, "New drawing", "નવું ડ્રોઇંગ")}</button>
+          <button type="button" className="btn btn-primary" style={{ width: "auto", marginTop: 0 }} onClick={() => { setImporting(false); setForm({ name: "", projectId: "" }); }}>＋ {L(lang, "New drawing", "નવું ડ્રોઇંગ")}</button>
+          <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => { setForm(null); setImporting(true); }}>⇪ {L(lang, "Import DWG", "DWG આયાત")}</button>
           <button type="button" className="btn btn-outline" style={{ width: "auto", marginTop: 0 }} onClick={() => navigate("/design-studio/w")}>{L(lang, "Open workspace", "વર્કસ્પેસ ખોલો")}</button>
         </div>
       </div>
       <div className="card mds-desktop-note">
         <strong>{L(lang, "Best on a computer.", "કમ્પ્યુટર પર શ્રેષ્ઠ.")}</strong> {L(lang, "The drafting workspace needs a mouse and keyboard and a large screen. You can still view the list here.", "ડ્રાફ્ટિંગ માટે માઉસ, કીબોર્ડ અને મોટી સ્ક્રીન જરૂરી છે.")}
       </div>
+      {importing && <DwgImport lang={lang} projects={projects} onDone={open} onCancel={() => setImporting(false)} />}
       {form && (
         <div className="card">
           <div className="section-title" style={{ marginTop: 0 }}>{L(lang, "New drawing", "નવું ડ્રોઇંગ")}</div>

@@ -67,7 +67,38 @@ export function tracePath(ctx, view, e) {
     const c = view.toScreen(e.c);
     const sweep = G.ccwSweep(e.a0, e.a1) || G.TAU;
     ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), -e.a0, -(e.a0 + sweep), true);
+  } else if (e.type === "text") {
+    // the outline of the text box (used for selection highlight / hover)
+    E.textBox(e).forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
+    ctx.closePath();
   }
+}
+
+const V_BASE = { top: "top", middle: "middle", bottom: "bottom", baseline: "alphabetic" };
+/** Draw a text entity. Very small text is drawn as a light bar (unreadable at that zoom anyway, and much faster). */
+function drawText(ctx, view, e, color) {
+  const px = e.h * view.scale;
+  if (px < 1.2) return;
+  ctx.fillStyle = color;
+  const lines = E.textLines(e);
+  if (px < 4) {
+    ctx.globalAlpha = 0.35; tracePath(ctx, view, e); ctx.fill(); ctx.globalAlpha = 1;
+    return;
+  }
+  const s = view.toScreen(e.p);
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(-(e.rot || 0));
+  if (e.wf && e.wf !== 1) ctx.scale(e.wf, 1);
+  ctx.font = `${px.toFixed(1)}px "Segoe UI", Arial, sans-serif`;
+  ctx.textAlign = e.hAlign === "center" ? "center" : e.hAlign === "right" ? "right" : "left";
+  ctx.textBaseline = V_BASE[e.vAlign] || "alphabetic";
+  const step = px * E.TEXT_LINE_SPACING;
+  // multi-line text grows downwards from the anchor (top / baseline) or around it (middle / bottom)
+  const n = lines.length;
+  const y0 = e.vAlign === "middle" ? -((n - 1) * step) / 2 : e.vAlign === "bottom" ? -(n - 1) * step : 0;
+  lines.forEach((l, i) => ctx.fillText(l, 0, y0 + i * step));
+  ctx.restore();
 }
 
 function niceGrid(base, scale) {
@@ -111,12 +142,15 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     const layer = layers.get(e.layer);
     const lt = e.linetype || layer?.linetype || "continuous";
     const lw = e.lineweight ?? layer?.lineweight ?? 0.25;
+    const ink = inkColor(e, layer, theme);
+    drawn++;
+    if (e.type === "text") { drawText(ctx, view, e, ink); continue; }
     ctx.setLineDash(DASH[lt] || []);
     ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
-    ctx.strokeStyle = inkColor(e, layer, theme);
+    ctx.strokeStyle = ink;
     tracePath(ctx, view, e);
+    if (e.fill) { ctx.fillStyle = ink; ctx.fill(); }
     ctx.stroke();
-    drawn++;
   }
   ctx.setLineDash([]);
   // selection highlight + grips

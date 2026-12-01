@@ -8,7 +8,15 @@ The full feature register (with status per feature) is in the app: Help › Feat
 - DXF import/export, reference images, paper layouts (Layout1/Layout2 tabs are disabled), plotting/PDF, named views (Phase 4).
 - Walls/rooms/doors/windows (5), 3D (6), furniture engineering (7), cutting lists/BOM (8), business workflow links (9),
   rendering (10), AI (11).
-- Native DWG: needs a licensed library — an Owner decision, not planned otherwise.
+- DWG: the Studio has its own DWG reader (Owner decision 2026-12-01: no outside converter). It imports AutoCAD 2004 / 2010 / 2013 / 2018
+  format files (AutoCAD 2004–2025). Not yet: the 2007–2009 file format, DWG export, password-protected drawings.
+- DWG import simplifications (always counted in the import report): blocks are exploded into plain geometry; dimensions arrive
+  as their drawn lines and text (not associative); ellipses, splines and arcs in stretched blocks become fine polylines;
+  polylines with arc segments are split into lines + arcs; wide polylines are thin; gradient hatches become solid colour;
+  colour-book colours use the nearest standard colour; text uses a standard font with approximate width.
+- DWG import does not bring in yet: pattern hatches, leaders / multileaders, images, wipeouts, points, paper-space layouts.
+- Company drawings usually have no units saved; the import suggests units from the dimension text (inch marks → inches)
+  and the person confirms before importing.
 
 ## Behaviour to know
 - Linetype dash patterns are drawn at a fixed screen size (not scaled to paper); plotting rules come with layouts.
