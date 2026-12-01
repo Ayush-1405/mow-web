@@ -182,3 +182,13 @@ drawing's dimension style, or (when none is set) a round height about 14 px tall
 height typed in DIMLINEAR saved for the drawing). Full suite 168/168.
 Browser (`dev/e2e_dimstyle.mjs`, real mouse): dimension on a 30 m plan readable (12.6 px), Format > Dimension style sets text 350
 + architectural ticks on both existing dimensions, two dimensions edited together in Properties, cursor size 10 % — 7/7.
+
+## 13. Phase 3, batch 4 (added 2026-12-01)
+`frontend/tests/studio_phase3_final.test.mjs` — 8 tests with hand-worked values: bulge arcs (half circle centre (5,0) r 5; 90° r
+7.0711 centre (5,5)), a square with a half-circle top (area 100 + 12.5π, length 30 + 5π, point (5,15) at mid-arc, part of the arc,
+mirror), PLINE arc mode (half circle about (1000,500)), FILLET P R100 on a 1000 square (area 10⁶ − (4 − π)·100²), JOIN line + arc +
+line, OFFSET 100 inside (arc r 400), EXPLODE, an associative dimension following a lengthened (1500) and moved wall, undo, grip
+detach, delete; constraints parallel / horizontal / equal / coincident / fix, impossible constraints refused. DWG import test
+updated: a polyline with an arc segment is now kept whole (length (5π + 10 + 10√2) × 25.4). Full suite 176/176.
+Browser (`dev/e2e_phase3d.mjs`, real mouse): associative DIMLINEAR by clicking wall ends, the dimension follows the wall's end grip
+dragged to 5000, Parallel from the Parametric ribbon (sin of the angle between = 9e-17), PLINE arc, FILLET P — 5/5.

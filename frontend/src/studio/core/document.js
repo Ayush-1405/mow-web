@@ -2,6 +2,7 @@
 // Every change (from a ribbon button, the command line, a grip drag or the properties panel) goes through
 // Drawing.transact(), which records exact before/after copies so undo/redo restore precisely what was there.
 import * as E from "./entities.js";
+import { afterEdit } from "./depend.js";
 import { bboxUnion } from "./geom.js";
 import { DEFAULT_UNIT_SETTINGS } from "./units.js";
 
@@ -33,6 +34,7 @@ export function createDocument({ withTemplate = true } = {}) {
     order: [],
     views: [],
     blocks: {},
+    constraints: [],
     unreadable: [],
   };
 }
@@ -79,6 +81,7 @@ export function validateDocument(raw) {
   for (const [id, e] of Object.entries(doc.entities || {})) if (!seen.has(id)) doc.unreadable.push(e);
   doc.entities = entities;
   doc.order = order;
+  doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };
 }
 
@@ -129,8 +132,10 @@ export class Drawing {
     const tx = new Tx(this);
     this._tx = tx;
     let result;
-    try { result = fn(tx); }
-    catch (err) { tx.rollback(); this._tx = null; throw err; }
+    try {
+      result = fn(tx);
+      if (tx.ent.size || tx.otherChanges.some((c) => c.path === "constraints")) afterEdit(this, tx);        // associative dimensions and constraints follow, in the same undo step
+    } catch (err) { tx.rollback(); this._tx = null; throw err; }
     tx.flush();
     this._tx = null;
     if (tx.changes.length) {
