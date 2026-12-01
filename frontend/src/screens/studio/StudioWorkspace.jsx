@@ -233,7 +233,7 @@ export default function StudioWorkspace() {
       if (!t || inCmd) return; // the command input handles Esc / Enter / Space / typing itself
       if (e.key === "Escape") { e.preventDefault(); t.escape(); bump(); return; }
       if (e.key === "Delete" && t.selection.length && !t.engine.active) { e.preventDefault(); actRef.current("cmd:ERASE"); return; }
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.engine.submitEnter(); bump(); return; }
+      if (e.key === "Enter" || (e.key === " " && t.engine.request?.kind !== "text")) { e.preventDefault(); t.engine.submitEnter(); bump(); return; }
       if (e.key.length === 1 && !e.altKey && cmdInputRef.current) {
         // AutoCAD-style: typing anywhere goes to the command line
         e.preventDefault();
@@ -512,7 +512,9 @@ function CommandLine({ ctl, inputRef, bump }) {
           onChange={(e) => { setValue(e.target.value); setSug(0); }}
           onKeyDown={(e) => {
             // Space works like Enter (CAD habit), except inside a feet-inches value such as 7' 4 1/2"
-            if (e.key === "Enter" || (e.key === " " && !/['"]/.test(value))) {
+            // ... and except while typing text contents (TEXT command), where a space is a space
+            const freeText = ctl?.engine.request?.kind === "text";
+            if (e.key === "Enter" || (e.key === " " && !freeText && !/['"]/.test(value))) {
               e.preventDefault();
               if (suggestions.length && sug > 0) submit(suggestions[sug].k); else submit(value);
             } else if (e.key === "Tab" && suggestions.length) { e.preventDefault(); setValue(suggestions[sug].k); }

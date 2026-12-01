@@ -177,6 +177,16 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
         <RO label="Alignment" text={`${e.hAlign || "left"} / ${e.vAlign || "baseline"}`} />
       </>);
+    } else if (e.type === "dim") {
+      const g = E.dimGeometry(e, units);
+      geom = (<>
+        <RO label="Type" text={e.kind === "aligned" ? "Aligned" : Math.abs(Math.sin(g.rot)) > 0.5 ? "Linear (vertical)" : "Linear (horizontal)"} />
+        <RO label="Measurement" text={E.dimText(g.len, units)} />
+        <Row label="Text override"><EditField readOnly={ro} text={e.text || ""}
+          parse={(t) => (String(t).length <= 200 ? { ok: true, value: String(t).trim() } : { ok: false })}
+          onCommit={(v) => upd({ text: v || undefined })} /></Row>
+        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+      </>);
     }
   }
 

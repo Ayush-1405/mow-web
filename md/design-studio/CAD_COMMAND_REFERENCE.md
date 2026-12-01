@@ -51,3 +51,21 @@ Locked or hidden layers cannot be selected.
 ## Snaps
 Endpoint □, Midpoint △, Centre ○, Quadrant ◇, Intersection ✕, Nearest ⧗ (off by default), Grid +.
 When two snaps are equally close the order is endpoint, intersection, midpoint, centre, quadrant, nearest.
+
+
+## Phase 3 batch 1 (2026-12-01)
+| Command | Alias | What it does |
+|---|---|---|
+| TRIM | TR | Click the part to remove; every other object is a cutting edge (AutoCAD "quick" mode). An object nothing crosses is erased. Enter ends. |
+| EXTEND | EX | Click near the end to extend; it grows to the nearest object in that direction (lines, arcs, open polylines). |
+| OFFSET | O | Distance (typed or two points), then click the object and the side. Repeats until Enter. Polylines keep mitred corners. |
+| FILLET | F | R = radius (0 = sharp corner). Click two lines; they are trimmed / extended to the arc. |
+| CHAMFER | CHA | D = two distances. Click two lines; the corner is cut by a straight line. |
+| BREAK | BR | Click the object (first point), then the second point; Enter splits it at the first point. Circles break counter-clockwise. |
+| JOIN | J | Lines and open polylines that meet end to end become polylines (closed when they close). |
+| EXPLODE | X | Polylines become lines; dimensions become lines + text. |
+| ARRAY | AR | Rectangular (rows, columns, spacings) or Polar (centre, items, fill angle). Copies are separate objects. |
+| POLYGON | POL | Sides, centre, Inscribed / Circumscribed, radius (or a point that sets the angle). |
+| TEXT | DT, T | Start point, height, rotation, then type lines (spaces allowed); Enter on an empty line ends. |
+| DIMLINEAR | DLI, DIM | Two points, then the dimension line location (above/below = horizontal, left/right = vertical; H / V force it; T = text height). |
+| DIMALIGNED | DAL | Two points and the location; measures along the two points. |

@@ -47,6 +47,8 @@ export class TabController {
         zoomBy: (k) => { this.view.zoomAt({ x: this.view.w / 2, y: this.view.h / 2 }, k); this.redraw(); },
         zoomWindow: (r) => { this.view.fit(r, 0.02); this.redraw(); },
         panBy: (dx, dy) => { this.view.cx -= dx; this.view.cy -= dy; this.redraw(); },
+        /** world distance of the pick box (TRIM / EXTEND / FILLET pick objects by clicking them) */
+        pickTolerance: () => PICK_PX / this.view.scale,
       },
       host: (name) => this.hostCommand(name),
       onLog: () => this.emit(),
@@ -165,7 +167,7 @@ export class TabController {
       const u = this.drawing.doc.settings.units;
       tip = `${formatLength(G.dist(base, this.cursorWorld), u)}  <  ${formatAngle(G.angleOf(base, this.cursorWorld), u)}`;
     }
-    const picking = !req || req.want === "selection";
+    const picking = !req || req.want === "selection" || !!req.pick;
     return {
       cursor: this.cursor, cursorWorld: this.cursorWorld, snap: this.snap, base, preview, tip,
       rect: this.press?.mode === "rect" ? { a: this.press.start, b: this.cursor } : null,
@@ -181,6 +183,8 @@ export class TabController {
     const raw = this.view.toWorld(s);
     const req = this.engine.request;
     const base = this.press?.mode === "grip" ? this.press.grip.point : req?.base || null;
+    // picking an object (TRIM, EXTEND, FILLET ...): the exact cursor position, no snap / ortho / grid
+    if (req?.pick && this.press?.mode !== "grip") return { raw, point: raw, snap: null };
     let snap = null;
     if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: SNAP_PX / this.view.scale, exclude });
     let pt = snap ? snap.point : raw;
@@ -217,7 +221,7 @@ export class TabController {
       const e = this.drawing.get(press.grip.id);
       press.preview = e ? E.moveGrip(e, press.grip.index, r.point) : null;
     }
-    if (!press && (!this.engine.request || this.engine.request.want === "selection")) {
+    if (!press && (!this.engine.request || this.engine.request.want === "selection" || this.engine.request.pick)) {
       const id = pickAt(this.drawing, r.raw, PICK_PX / this.view.scale);
       this.hover = id ? this.drawing.get(id) : null;
     } else this.hover = null;
