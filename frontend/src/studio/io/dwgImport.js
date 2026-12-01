@@ -301,8 +301,15 @@ export function dwgToDocument(dwg, { unitsMm = null, maxEntities = MAX_ENTITIES 
   function emitPolyBulged(o, p, m, pts, bulges, closed) {
     const hasBulge = bulges && bulges.some((b) => Math.abs(b) > 1e-9);
     if (!hasBulge) { emitPoly(p, pts.map((q) => G.mApply(m, q)), closed); return; }
-    // exact: split into lines and arcs (the Studio polyline has no arc segments yet)
-    bump("approximated", "polylines with arc segments (split into lines + arcs)");
+    // kept as one polyline with arc segments when the placement only moves / rotates / scales evenly / mirrors
+    const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+    if (Math.abs(sx - sy) <= 1e-9 * Math.max(sx, sy) && Math.abs(m[0] * m[2] + m[1] * m[3]) <= 1e-9 * sx * sy && pts.length >= 2) {
+      const flip = G.mDet(m) < 0;
+      const ent = { type: "polyline", ...p, pts: pts.map((q) => G.mApply(m, q)), closed: !!closed && pts.length > 2, b: pts.map((_, i) => (flip ? -1 : 1) * (bulges[i] || 0)) };
+      if (E.isValid({ id: "x", ...ent })) { push(ent, "polyline"); return; }
+    }
+    // stretched (non-uniform) placement: split into lines and arcs
+    bump("approximated", "polylines with arc segments in stretched blocks (split into lines + arcs)");
     const n = pts.length, segs = closed ? n : n - 1;
     for (let i = 0; i < segs; i++) {
       const a = pts[i], b = pts[(i + 1) % n], bu = bulges[i] || 0;

@@ -14,6 +14,25 @@ const props = (e) => ({ layer: e.layer, color: e.color ?? null, linetype: e.line
 const sweepOf = (e) => G.ccwSweep(e.a0, e.a1) || G.TAU;
 const segCount = (e) => (e.closed && e.pts.length > 2 ? e.pts.length : e.pts.length - 1);
 const segAt = (e, i) => [e.pts[i % e.pts.length], e.pts[(i + 1) % e.pts.length]];
+const bulgeAt = (e, i) => e.b?.[((i % e.pts.length) + e.pts.length) % e.pts.length] || 0;
+/** Point at fraction f (0..1) along segment i (straight or arc). */
+function segPoint(e, i, f) {
+  const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
+  if (Math.abs(bu) < 1e-12 || G.dist(a, b) < 1e-12) return G.lerp(a, b, f);
+  const arc = G.bulgeArc(a, b, bu), th = 4 * Math.atan(bu);
+  return G.arcPoint(arc.c, arc.r, G.angleOf(arc.c, a) + th * f);
+}
+/** Closest point on segment i: { f (0..1), d (distance) }. */
+function segClosest(e, i, p) {
+  const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
+  if (Math.abs(bu) < 1e-12 || G.dist(a, b) < 1e-12) { const r = G.closestOnSegment(p, a, b); return { f: r.t, d: G.dist(p, r.point) }; }
+  const arc = G.bulgeArc(a, b, bu), th = 4 * Math.atan(bu), sA = G.angleOf(arc.c, a);
+  let f = th > 0 ? G.ccwSweep(sA, G.angleOf(arc.c, p)) / th : G.ccwSweep(G.angleOf(arc.c, p), sA) / -th;
+  if (f > 1) f = f - 1 < (G.TAU / Math.abs(th)) - f ? 1 : 0;          // beyond the arc: the nearer end
+  return { f, d: G.dist(p, segPoint(e, i, f)) };
+}
+/** Bulge of the part f0..f1 of segment i. */
+const partBulge = (e, i, f0, f1) => { const bu = bulgeAt(e, i); if (Math.abs(bu) < 1e-12) return 0; const th = 4 * Math.atan(bu) * (f1 - f0); return Math.tan(th / 4); };
 
 export function paramAt(e, p) {
   switch (e.type) {
@@ -23,10 +42,8 @@ export function paramAt(e, p) {
     case "polyline": {
       let best = null;
       for (let i = 0; i < segCount(e); i++) {
-        const [a, b] = segAt(e, i);
-        const r = G.closestOnSegment(p, a, b);
-        const d = G.dist(p, r.point);
-        if (!best || d < best.d - 1e-12) best = { d, t: i + r.t };
+        const r = segClosest(e, i, p);
+        if (!best || r.d < best.d - 1e-12) best = { d: r.d, t: i + r.f };
       }
       return best ? best.t : 0;
     }
@@ -42,8 +59,7 @@ export function pointAt(e, t) {
       const n = segCount(e);
       const tt = Math.min(Math.max(t, 0), n);
       const i = Math.min(Math.floor(tt), n - 1);
-      const [a, b] = segAt(e, i);
-      return G.lerp(a, b, tt - i);
+      return segPoint(e, i, tt - i);
     }
     default: return null;
   }
@@ -79,12 +95,21 @@ export function subCurve(e, t0, t1) {
     case "arc": return { type: "arc", ...p, c: e.c, r: e.r, a0: G.normAngle(e.a0 + t0), a1: G.normAngle(e.a0 + t1) };
     case "circle": return { type: "arc", ...p, c: e.c, r: e.r, a0: G.normAngle(t0), a1: G.normAngle(t1) };
     case "polyline": {
+      // walk from t0 to t1 segment by segment, keeping each piece's share of its arc
       const n = segCount(e), m = e.pts.length;
-      const pts = [pointAt(e, ((t0 % n) + n) % n)];
-      for (let k = Math.floor(t0) + 1; k < t1 - 1e-9; k++) pts.push(e.pts[((k % m) + m) % m]);
-      const end = t1 > n ? pointAt(e, t1 - n) : pointAt(e, t1);
-      if (!G.samePoint(end, pts[pts.length - 1], 1e-9)) pts.push(end);
-      return { type: "polyline", ...p, pts, closed: false };
+      const pts = [pointAt(e, ((t0 % n) + n) % n)], b = [];
+      let t = t0;
+      while (t < t1 - 1e-12) {
+        const k = Math.floor(t + 1e-12), next = Math.min(k + 1, t1);
+        const i = ((k % n) + n) % n;
+        const f0 = t - k, f1 = next - k;
+        const q = f1 >= 1 - 1e-12 ? e.pts[(i + 1) % m] : segPoint(e, i, f1);
+        if (!G.samePoint(q, pts[pts.length - 1], 1e-9)) { b.push(partBulge(e, i, f0, f1)); pts.push(q); }
+        t = next;
+      }
+      const out = { type: "polyline", ...p, pts, closed: false };
+      if (b.some((x) => Math.abs(x) > 1e-12)) out.b = [...b, 0];
+      return out;
     }
     default: return null;
   }
@@ -170,6 +195,7 @@ export function extend(e, pick, others) {
   if (e.type === "line" || (e.type === "polyline" && !e.closed)) {
     const pts = e.type === "line" ? [e.a, e.b] : e.pts;
     const atStart = G.dist(pick, pts[0]) < G.dist(pick, pts[pts.length - 1]);
+    if (e.type === "polyline" && Math.abs(bulgeAt(e, atStart ? 0 : pts.length - 2)) > 1e-12) return { error: "That end of the polyline is an arc; only straight ends can be extended." };
     const end = atStart ? pts[0] : pts[pts.length - 1];
     const prev = atStart ? pts[1] : pts[pts.length - 2];
     const dir = G.normalize(G.sub(end, prev));
@@ -222,6 +248,7 @@ export function offset(e, dist, side) {
       return { add: { ...e, ...p, id: undefined, r } };
     }
     case "polyline": {
+      if (E.hasBulge(e)) return offsetBulged(e, dist, side, p);
       const n = segCount(e), m = e.pts.length;
       // side: sign relative to the nearest segment
       const t = paramAt(e, side), i0 = Math.min(Math.floor(t), n - 1);
@@ -250,6 +277,76 @@ export function offset(e, dist, side) {
     }
     default: return { error: "Only lines, arcs, circles and polylines can be offset." };
   }
+}
+
+/**
+ * Offset of a polyline with arc segments: straight pieces move sideways, arcs grow or shrink about their centres
+ * (same angles). Neighbouring straight pieces meet at their crossing; elsewhere the pieces are tangent, so they meet.
+ */
+function offsetBulged(e, dist, side, p) {
+  const n = segCount(e), m = e.pts.length;
+  const t = paramAt(e, side), i0 = Math.min(Math.floor(t), n - 1);
+  const f = Math.min(1, Math.max(0, t - i0));
+  const on = segPoint(e, i0, f), ahead = segPoint(e, i0, Math.min(1, f + 1e-4)), back = segPoint(e, i0, Math.max(0, f - 1e-4));
+  const s = G.cross(G.sub(ahead, back), G.sub(side, on)) >= 0 ? 1 : -1;       // 1 = to the left of the travel direction
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
+    if (G.dist(a, b) < 1e-12) continue;
+    if (Math.abs(bu) < 1e-12) { const d = G.mul(leftNormal(a, b), dist * s); parts.push({ a: G.add(a, d), b: G.add(b, d), bu: 0 }); continue; }
+    // arc: left of travel is toward the centre for a ccw (bu > 0) arc
+    const arc = G.bulgeArc(a, b, bu);
+    const r2 = arc.r + (bu > 0 ? -1 : 1) * s * dist;
+    if (r2 <= G.TOL.zeroLength) return { error: "That offset is larger than an arc's radius." };
+    const k = r2 / arc.r;
+    parts.push({ a: G.add(arc.c, G.mul(G.sub(a, arc.c), k)), b: G.add(arc.c, G.mul(G.sub(b, arc.c), k)), bu });
+  }
+  const join = (prev, cur) => (prev.bu === 0 && cur.bu === 0 ? lineLineIntersection(prev.a, prev.b, cur.a, cur.b) || cur.a : cur.a);
+  const closed = !!e.closed && m > 2;
+  const pts = [], b = [];
+  parts.forEach((cur, i) => {
+    pts.push(i === 0 ? (closed ? join(parts[parts.length - 1], cur) : cur.a) : join(parts[i - 1], cur));
+    b.push(cur.bu);                                   // the bulge from this point to the next
+  });
+  if (!closed) { pts.push(parts[parts.length - 1].b); b.push(0); }
+  return { add: { type: "polyline", ...p, pts, closed, b } };
+}
+
+// ------------------------------------------------------------------ FILLET on every corner of a polyline
+/** Round every corner between two straight segments with radius r (corners that are too tight are left). */
+export function filletPolyline(e, r) {
+  if (e.type !== "polyline") return { error: "Select a polyline." };
+  if (!(r > 0)) return { error: "Set a fillet radius greater than zero first (R)." };
+  const m = e.pts.length, closed = !!e.closed && m > 2;
+  const pts = [], b = [];
+  let done = 0, skipped = 0;
+  for (let i = 0; i < m; i++) {
+    const P = e.pts[i];
+    const hasPrev = closed || i > 0, hasNext = closed || i < m - 1;
+    const prevI = (i - 1 + m) % m;
+    const straight = hasPrev && hasNext && Math.abs(bulgeAt(e, prevI)) < 1e-12 && Math.abs(bulgeAt(e, i)) < 1e-12;
+    if (straight) {
+      const A = e.pts[prevI], B = e.pts[(i + 1) % m];
+      const u1 = G.normalize(G.sub(A, P)), u2 = G.normalize(G.sub(B, P));
+      const theta = Math.acos(Math.max(-1, Math.min(1, G.dot(u1, u2))));
+      if (theta > 1e-6 && Math.PI - theta > 1e-6) {
+        const t = r / Math.tan(theta / 2);
+        // each straight segment may give at most half of itself to a fillet at either end
+        if (t <= G.dist(A, P) / 2 + 1e-9 && t <= G.dist(B, P) / 2 + 1e-9) {
+          const T1 = G.add(P, G.mul(u1, t)), T2 = G.add(P, G.mul(u2, t));
+          const turn = Math.PI - theta, sign = G.cross(G.sub(P, A), G.sub(B, P)) > 0 ? 1 : -1;
+          pts.push(T1); b.push(sign * Math.tan(turn / 4));
+          pts.push(T2); b.push(0);
+          done++;
+          continue;
+        }
+        skipped++;
+      }
+    }
+    pts.push(P); b.push(bulgeAt(e, i));
+  }
+  if (!done) return { error: skipped ? "The radius is too large for these corners." : "There are no corners between straight segments to round." };
+  return { update: { ...e, pts, b, closed: !!e.closed }, filleted: done, skipped };
 }
 
 // ------------------------------------------------------------------ FILLET / CHAMFER (two lines)
@@ -306,23 +403,32 @@ export function chamfer(l1, p1, l2, p2, d1, d2) {
 // ------------------------------------------------------------------ JOIN / EXPLODE
 /** Chain lines and open polylines that meet end to end into polylines. Returns { add, remove } or { error }. */
 export function join(ents, tol = 1e-3) {
-  const usableEnts = ents.filter((e) => e.type === "line" || (e.type === "polyline" && !e.closed));
-  if (usableEnts.length < 2) return { error: "Select at least two lines or open polylines that meet end to end." };
-  let chains = usableEnts.map((e) => ({ pts: e.type === "line" ? [e.a, e.b] : [...e.pts], ids: [e.id], src: e }));
+  const usableEnts = ents.filter((e) => e.type === "line" || e.type === "arc" || (e.type === "polyline" && !e.closed));
+  if (usableEnts.length < 2) return { error: "Select at least two lines, arcs or open polylines that meet end to end." };
+  // each chain: points + the bulge of each segment (bs[i] for pts[i] -> pts[i+1])
+  const chainOf = (e) => {
+    if (e.type === "line") return { pts: [e.a, e.b], bs: [0] };
+    if (e.type === "arc") return { pts: [G.arcPoint(e.c, e.r, e.a0), G.arcPoint(e.c, e.r, e.a1)], bs: [Math.tan((G.ccwSweep(e.a0, e.a1) || G.TAU) / 4)] };
+    return { pts: [...e.pts], bs: e.pts.slice(0, -1).map((_, i) => e.b?.[i] || 0) };
+  };
+  const rev = (c) => ({ pts: [...c.pts].reverse(), bs: [...c.bs].reverse().map((x) => -x) });
+  let chains = usableEnts.map((e) => ({ ...chainOf(e), ids: [e.id], src: e }));
   let merged = true;
   while (merged) {
     merged = false;
     outer: for (let i = 0; i < chains.length; i++) {
       for (let j = i + 1; j < chains.length; j++) {
-        const A = chains[i].pts, B = chains[j].pts;
+        const CA = chains[i], CB = chains[j];
+        const A = CA.pts, B = CB.pts;
         const aS = A[0], aE = A[A.length - 1], bS = B[0], bE = B[B.length - 1];
-        let pts = null;
-        if (G.samePoint(aE, bS, tol)) pts = [...A, ...B.slice(1)];
-        else if (G.samePoint(aE, bE, tol)) pts = [...A, ...[...B].reverse().slice(1)];
-        else if (G.samePoint(aS, bE, tol)) pts = [...B, ...A.slice(1)];
-        else if (G.samePoint(aS, bS, tol)) pts = [...[...B].reverse(), ...A.slice(1)];
-        if (pts) {
-          chains[i] = { pts, ids: [...chains[i].ids, ...chains[j].ids], src: chains[i].src };
+        let first = null, second = null;
+        if (G.samePoint(aE, bS, tol)) { first = CA; second = CB; }
+        else if (G.samePoint(aE, bE, tol)) { first = CA; second = rev(CB); }
+        else if (G.samePoint(aS, bE, tol)) { first = CB; second = CA; }
+        else if (G.samePoint(aS, bS, tol)) { first = rev(CB); second = CA; }
+        if (first) {
+          const pts = [...first.pts, ...second.pts.slice(1)], bs = [...first.bs, ...second.bs];
+          chains[i] = { pts, bs, ids: [...CA.ids, ...CB.ids], src: CA.src };
           chains.splice(j, 1);
           merged = true;
           break outer;
@@ -334,9 +440,10 @@ export function join(ents, tol = 1e-3) {
   if (!chains.length) return { error: "None of the selected objects meet end to end." };
   const add = chains.map((c) => {
     let pts = c.pts;
-    const closed = pts.length > 3 && G.samePoint(pts[0], pts[pts.length - 1], tol);
+    const closed = pts.length > 2 && G.samePoint(pts[0], pts[pts.length - 1], tol) && (pts.length > 3 || c.bs.some((x) => Math.abs(x) > 1e-12));
     if (closed) pts = pts.slice(0, -1);
-    return { type: "polyline", ...props(c.src), pts, closed };
+    const bs = closed ? c.bs.slice(0, pts.length) : [...c.bs, 0];
+    return { type: "polyline", ...props(c.src), pts, closed, ...(bs.some((x) => Math.abs(x) > 1e-12) ? { b: bs } : {}) };
   });
   return { add, remove: chains.flatMap((c) => c.ids), joined: chains.reduce((n, c) => n + c.ids.length, 0) };
 }
@@ -351,7 +458,12 @@ export function explode(e, units) {
   if (e.type === "insert") return E.insertChildren(e).map((c) => ({ ...c, id: undefined }));
   if (e.type === "polyline") {
     const out = [];
-    for (let i = 0; i < segCount(e); i++) { const [a, b] = segAt(e, i); if (G.dist(a, b) > G.TOL.zeroLength) out.push({ type: "line", ...p, a, b }); }
+    for (let i = 0; i < segCount(e); i++) {
+      const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
+      if (G.dist(a, b) <= G.TOL.zeroLength) continue;
+      if (Math.abs(bu) > 1e-12) out.push({ type: "arc", ...p, ...G.bulgeArc(a, b, bu) });
+      else out.push({ type: "line", ...p, a, b });
+    }
     return out;
   }
   if (e.type === "dim") {
@@ -393,7 +505,7 @@ export function rectArray(ents, rows, cols, dy, dx) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (!r && !c) continue;
     const m = G.mTranslate(c * dx, r * dy);
-    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined });
+    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined, assoc: undefined });
   }
   return out;
 }
@@ -403,7 +515,7 @@ export function polarArray(ents, center, count, fillRad = G.TAU) {
   const out = [];
   for (let k = 1; k < count; k++) {
     const m = G.mRotate(step * k, center);
-    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined });
+    for (const e of ents) out.push({ ...E.transform(e, m), id: undefined, assoc: undefined });
   }
   return out;
 }

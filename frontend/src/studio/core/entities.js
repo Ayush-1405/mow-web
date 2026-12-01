@@ -1,7 +1,7 @@
 // Mood Design Studio — drawing entities. Each entity type implements one interface (see ENTITY below).
 // Geometry is stored in millimetres, world coordinates, y up. Angles in radians; arcs run counter-clockwise a0 -> a1.
 //   line      { a, b }
-//   polyline  { pts: [..], closed }
+//   polyline  { pts: [..], closed, b?: [bulge per segment] } — b[i] curves the segment pts[i] -> pts[i+1] (the last one closes)
 //   circle    { c, r }
 //   arc       { c, r, a0, a1 }
 //   text      { p, h, rot, value, hAlign: left|center|right, vAlign: baseline|bottom|middle|top, wf } (value may hold \n lines)
@@ -82,6 +82,7 @@ const finPt = (p) => p && fin(p.x) && fin(p.y);
 const cp = (p) => ({ x: p.x, y: p.y });
 
 // primitive pieces used for intersections / snapping (text and dimensions have none: they never cut or bound geometry)
+export const hasBulge = (e) => e.type === "polyline" && Array.isArray(e.b) && e.b.some((x) => Math.abs(x) > 1e-12);
 const PTS_CACHE = new WeakMap();
 /** Points along an ellipse or spline (cached per object; entities are never changed in place). */
 export function curvePoints(e) {
@@ -93,9 +94,12 @@ export function pieces(e) {
   switch (e.type) {
     case "line": return [{ k: "seg", a: e.a, b: e.b }];
     case "polyline": {
-      const out = [];
-      for (let i = 1; i < e.pts.length; i++) out.push({ k: "seg", a: e.pts[i - 1], b: e.pts[i] });
-      if (e.closed && e.pts.length > 2) out.push({ k: "seg", a: e.pts[e.pts.length - 1], b: e.pts[0] });
+      const out = [], n = e.pts.length, segs = e.closed && n > 2 ? n : n - 1;
+      for (let i = 0; i < segs; i++) {
+        const a = e.pts[i], b = e.pts[(i + 1) % n], bu = e.b?.[i] || 0;
+        if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) out.push({ k: "arc", ...G.bulgeArc(a, b, bu), bulge: bu, from: a, to: b });
+        else out.push({ k: "seg", a, b });
+      }
       return out;
     }
     case "circle": return [{ k: "circle", c: e.c, r: e.r }];
@@ -358,20 +362,28 @@ const T = {
   },
   polyline: {
     label: "Polyline",
-    bbox: (e) => G.bboxOf(e.pts),
-    insideRect: (e, r) => e.pts.every((p) => G.bboxContainsPoint(r, p)),
-    touchesRect: (e, r) => pieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
+    bbox: (e) => (hasBulge(e) ? pieces(e).reduce((b, s) => G.bboxUnion(b, s.k === "seg" ? G.bboxOf([s.a, s.b]) : G.arcBBox(s.c, s.r, s.a0, s.a1)), null) : G.bboxOf(e.pts)),
+    insideRect: (e, r) => G.bboxContains(r, T.polyline.bbox(e)),
+    touchesRect: (e, r) => pieces(e).some((s) => (s.k === "seg" ? G.segmentIntersectsRect(s.a, s.b, r) : G.arcIntersectsRect(s.c, s.r, s.a0, s.a1, r))),
     snaps: (e) => [
       ...e.pts.map((p) => ({ type: "endpoint", point: p })),
-      ...pieces(e).map((s) => ({ type: "midpoint", point: G.mid(s.a, s.b) })),
+      ...pieces(e).flatMap((s) => (s.k === "seg" ? [{ type: "midpoint", point: G.mid(s.a, s.b) }]
+        : [{ type: "midpoint", point: G.arcPoint(s.c, s.r, s.a0 + G.ccwSweep(s.a0, s.a1) / 2) }, { type: "center", point: s.c }])),
     ],
     grips: (e) => e.pts,
     moveGrip: (e, i, p) => ({ ...e, pts: e.pts.map((q, k) => (k === i ? cp(p) : q)) }),
-    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)) }),
-    length: (e) => G.polylineLength(e.pts, e.closed),
-    area: (e) => (e.closed && e.pts.length > 2 ? G.polygonArea(e.pts) : null),
+    // mirroring turns every arc segment the other way
+    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), ...(e.b ? { b: G.mDet(m) < 0 ? e.b.map((x) => -x) : [...e.b] } : {}) }),
+    length: (e) => (hasBulge(e) ? pieces(e).reduce((L, s) => L + (s.k === "seg" ? G.dist(s.a, s.b) : s.r * G.ccwSweep(s.a0, s.a1)), 0) : G.polylineLength(e.pts, e.closed)),
+    area: (e) => {
+      if (!e.closed || e.pts.length < 2 || (e.pts.length < 3 && !hasBulge(e))) return null;
+      let a = G.signedArea(e.pts);
+      for (const s of pieces(e)) if (s.k === "arc") a += Math.sign(s.bulge) * G.segmentArea(s.r, G.ccwSweep(s.a0, s.a1));
+      return Math.abs(a);
+    },
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100000 && e.pts.every(finPt) && G.polylineLength(e.pts) >= G.TOL.zeroLength
-      && (e.fill === undefined || typeof e.fill === "boolean"),
+      && (e.fill === undefined || typeof e.fill === "boolean")
+      && (e.b === undefined || (Array.isArray(e.b) && e.b.length === e.pts.length && e.b.every((x) => fin(x) && Math.abs(x) <= 1e6))),
   },
   circle: {
     label: "Circle",
@@ -450,7 +462,13 @@ const T = {
     touchesRect: (e, r) => dimPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
     snaps: (e) => { const g = dimGeometry(e); return [{ type: "endpoint", point: g.d1 }, { type: "endpoint", point: g.d2 }, ...(e.kind === "angular" ? [] : [{ type: "midpoint", point: G.mid(g.d1, g.d2) }])]; },
     grips: (e) => (e.kind === "angular" ? [e.p1, e.p2, e.at, e.c] : [e.p1, e.p2, e.at]),
-    moveGrip: (e, i, p) => (i === 0 ? { ...e, p1: cp(p) } : i === 1 ? { ...e, p2: cp(p) } : i === 2 ? { ...e, at: cp(p) } : { ...e, c: cp(p) }),
+    // dragging a measured point detaches it from the object it followed
+    moveGrip: (e, i, p) => {
+      const key = ["p1", "p2", "at", "c"][i];
+      const out = { ...e, [key]: cp(p) };
+      if (e.assoc?.[key]) { out.assoc = { ...e.assoc }; delete out.assoc[key]; if (!Object.keys(out.assoc).length) delete out.assoc; }
+      return out;
+    },
     transform: (e, m) => {
       const out = { ...e, p1: G.mApply(m, e.p1), p2: G.mApply(m, e.p2), at: G.mApply(m, e.at), h: e.h * G.mUniformScale(m) };
       if (e.as > 0) out.as = e.as * G.mUniformScale(m);
@@ -465,6 +483,7 @@ const T = {
     valid: (e) => DIM_KINDS.includes(e.kind) && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
       && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
       && (e.arrow === undefined || ARROW_TYPES.includes(e.arrow)) && (e.as === undefined || (fin(e.as) && e.as > 0))
+      && (e.assoc === undefined || (e.assoc && typeof e.assoc === "object" && Object.values(e.assoc).every((r) => r && typeof r.id === "string" && Number.isInteger(r.i))))
       && (e.kind === "angular"
         ? finPt(e.c) && G.dist(e.c, e.p1) >= G.TOL.zeroLength && G.dist(e.c, e.p2) >= G.TOL.zeroLength
           && Math.abs(G.ccwSweep(G.angleOf(e.c, e.p1), G.angleOf(e.c, e.p2))) > 1e-9 && G.dist(e.c, e.at) >= G.TOL.zeroLength

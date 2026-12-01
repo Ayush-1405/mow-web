@@ -10,6 +10,7 @@ import * as E from "./entities.js";
 import * as M from "./modify.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
+import { snapRef } from "./depend.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 
@@ -21,6 +22,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   POL: "POLYGON", DT: "TEXT", T: "MTEXT", DLI: "DIMLINEAR", DAL: "DIMALIGNED", DIM: "DIMLINEAR",
   EL: "ELLIPSE", SPL: "SPLINE", H: "HATCH", BH: "HATCH", MT: "MTEXT", DRA: "DIMRADIUS", DDI: "DIMDIAMETER", DAN: "DIMANGULAR",
   LE: "LEADER", QLEADER: "LEADER", MLD: "LEADER", MLEADER: "LEADER", S: "STRETCH",
+  GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE",
 });
 
@@ -77,20 +79,45 @@ def("LINE", "Draw straight line segments.", function* (ctx) {
   }
 });
 
-def("PLINE", "Draw a connected polyline (one object).", function* (ctx) {
+/** Direction a polyline is heading at its last point (for tangent arcs). */
+function endTangent(pts, bs) {
+  const n = pts.length;
+  if (n < 2) return { x: 1, y: 0 };
+  const P = pts[n - 2], Q = pts[n - 1], th = 4 * Math.atan(bs[n - 2] || 0);
+  const d = G.normalize(G.sub(Q, P)), c = Math.cos(th / 2), sn = Math.sin(th / 2);
+  return { x: d.x * c - d.y * sn, y: d.x * sn + d.y * c };            // chord direction turned by half the sweep
+}
+def("PLINE", "Draw a connected polyline (one object). A = arc segments (tangent), L = back to lines.", function* (ctx) {
   const first = yield { want: "point", prompt: "Specify start point" };
   if (!first.point) return;
-  const pts = [first.point];
+  const pts = [first.point], bs = [];
+  let arcMode = false;
+  const make = (list, bulges, closed) => {
+    const out = { type: "polyline", pts: list, closed };
+    const b = closed ? [...bulges] : [...bulges, 0];
+    if (b.some((x) => Math.abs(x) > 1e-12)) out.b = b.slice(0, list.length);
+    return out;
+  };
+  const bulgeTo = (p) => (arcMode ? G.bulgeFromTangent(pts[pts.length - 1], endTangent(pts, bs), p) : 0);
   for (;;) {
-    const options = [...(pts.length >= 3 ? [opt("C", "Close")] : []), ...(pts.length >= 2 ? [opt("U", "Undo")] : [])];
-    const r = yield { want: "point", prompt: "Specify next point", options, base: pts[pts.length - 1], allowNone: true, preview: (p) => [{ type: "polyline", pts: [...pts, p], closed: false }] };
-    if (r.option?.key === "U") { pts.pop(); continue; }
+    const options = [
+      arcMode ? opt("L", "Line") : opt("A", "Arc"),
+      ...(pts.length >= 2 ? [opt("C", "Close")] : []), ...(pts.length >= 2 ? [opt("U", "Undo")] : []),
+    ];
+    const r = yield { want: "point", prompt: arcMode ? "Specify endpoint of arc" : "Specify next point", options, base: pts[pts.length - 1], allowNone: true,
+      preview: (p) => [make([...pts, p], [...bs, bulgeTo(p)], false)] };
+    if (r.option?.key === "A") { arcMode = true; continue; }
+    if (r.option?.key === "L") { arcMode = false; continue; }
+    if (r.option?.key === "U") { pts.pop(); bs.pop(); continue; }
     if (r.none || r.option?.key === "C") {
-      if (pts.length >= 2) addEntity(ctx, "Polyline", { type: "polyline", pts, closed: r.option?.key === "C" });
-      else ctx.message("A polyline needs at least two points.");
+      const closing = r.option?.key === "C";
+      if (pts.length < 2) { ctx.message("A polyline needs at least two points."); return; }
+      if (closing && pts.length < 3 && !arcMode && !bs.some((x) => Math.abs(x) > 1e-12)) { ctx.message("A closed polyline needs at least three points."); return; }
+      addEntity(ctx, "Polyline", make(pts, closing ? [...bs, bulgeTo(pts[0])] : bs, closing));
       return;
     }
     if (G.samePoint(r.point, pts[pts.length - 1])) { ctx.message("That point is the same as the previous one."); continue; }
+    bs.push(bulgeTo(r.point));
     pts.push(r.point);
   }
 });
@@ -195,7 +222,7 @@ def("COPY", "Copy objects (repeat second points; Enter to finish).", function* (
     const r = yield { want: "point", prompt: "Specify second point", base: s.base, allowNone: true, preview: (p) => transformAll(ctx.drawing, s.ids, G.mTranslate(p.x - s.base.x, p.y - s.base.y)).map(ghost) };
     if (!r.point) break;
     const m = G.mTranslate(r.point.x - s.base.x, r.point.y - s.base.y);
-    ctx.drawing.transact("Copy", (tx) => transformAll(ctx.drawing, s.ids, m).forEach((e) => tx.add({ ...e, id: undefined })));
+    ctx.drawing.transact("Copy", (tx) => transformAll(ctx.drawing, s.ids, m).forEach((e) => tx.add({ ...e, id: undefined, assoc: undefined })));
     n += 1;
   }
   if (n) ctx.message(`Made ${n} cop${n === 1 ? "y" : "ies"} of ${s.ids.length} object(s).`);
@@ -246,7 +273,7 @@ def("MIRROR", "Mirror objects about a line (keep or erase the source).", functio
   const m = G.mMirror(p1.point, p2.point);
   ctx.drawing.transact("Mirror", (tx) => {
     for (const e of transformAll(ctx.drawing, ids, m)) {
-      if (k.option?.key === "Y") tx.update(e); else tx.add({ ...e, id: undefined });
+      if (k.option?.key === "Y") tx.update(e); else tx.add({ ...e, id: undefined, assoc: undefined });
     }
   });
 });
@@ -364,10 +391,17 @@ def("OFFSET", "Make a parallel copy at a distance (lines, arcs, circles, polylin
   }
 });
 
-def("FILLET", "Round (or square up, radius 0) the corner between two lines.", function* (ctx) {
+def("FILLET", "Round (or square up, radius 0) the corner between two lines; P = every corner of a polyline.", function* (ctx) {
   for (;;) {
     ctx.message(`Fillet radius = ${formatLength(LAST.filletR, ctx.units())}`);
-    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("R", "Radius")], allowNone: true, what: "a line" });
+    const a = yield* pickObject(ctx, "Select first line", { types: ["line"], options: [opt("R", "Radius"), opt("P", "Polyline")], allowNone: true, what: "a line" });
+    if (a.option?.key === "P") {
+      const s2 = yield* pickObject(ctx, "Select 2D polyline", { types: ["polyline"], allowNone: false, what: "a polyline" });
+      if (!s2.e) return;
+      const res = M.filletPolyline(s2.e, LAST.filletR);
+      if (applyResult(ctx, "Fillet polyline", res)) ctx.message(`${res.filleted} corner${res.filleted === 1 ? " was" : "s were"} filleted${res.skipped ? `; ${res.skipped} too short for this radius` : ""}.`);
+      return;
+    }
     if (a.option?.key === "R") {
       const v = yield { want: "value", kind: "length", prompt: "Specify fillet radius", defaultText: formatLength(LAST.filletR, ctx.units()), allowNone: true };
       if (!v.none) { if (v.value >= 0) LAST.filletR = v.value; else ctx.message("The radius cannot be negative."); }
@@ -501,7 +535,10 @@ def("TEXT", "Write a line of text (start point, height, rotation, then type the 
 
 function* dimCommand(ctx, kind) {
   const p1 = yield { want: "point", prompt: "Specify first extension line origin" }; if (!p1.point) return;
+  const r1 = snapRef(ctx.drawing, p1.snap);
   const p2 = yield { want: "point", prompt: "Specify second extension line origin", base: p1.point }; if (!p2.point) return;
+  const r2 = snapRef(ctx.drawing, p2.snap);
+  const assoc = r1 || r2 ? { ...(r1 ? { p1: r1 } : {}), ...(r2 ? { p2: r2 } : {}) } : null;
   if (G.samePoint(p1.point, p2.point)) { ctx.message("The two points are the same."); return; }
   let force = null;
   const linearRot = (at) => {
@@ -525,8 +562,8 @@ function* dimCommand(ctx, kind) {
       continue;
     }
     if (!r.point) return;
-    const e = addEntity(ctx, "Dimension", make(r.point));
-    if (e) ctx.message(`Dimension = ${E.dimText(E.dimGeometry(e, ctx.units()).len, ctx.units())}`);
+    const e = addEntity(ctx, "Dimension", { ...make(r.point), ...(assoc ? { assoc } : {}) });
+    if (e) ctx.message(`Dimension = ${E.dimText(E.dimGeometry(e, ctx.units()).len, ctx.units())}${assoc ? " (follows the objects it measures)" : ""}`);
     return;
   }
 }
@@ -907,6 +944,51 @@ def("ATTEDIT", "Change the attribute values of a block copy.", function* (ctx) {
   try { ctx.drawing.transact("Edit attributes", (tx) => tx.update({ ...s.e, attrs })); } catch (err) { ctx.message(err.message); }
 });
 
+// ------------------------------------------------------------------ Phase 3 batch 4: geometric constraints (lines)
+function addConstraint(ctx, c, label) {
+  const list = [...(ctx.drawing.doc.constraints || [])];
+  const same = (x) => x.type === c.type && x.a.id === c.a.id && x.a.end === c.a.end && (x.b?.id ?? null) === (c.b?.id ?? null) && x.b?.end === c.b?.end;
+  if (list.some(same)) { ctx.message("That constraint is already there."); return false; }
+  try {
+    ctx.drawing.transact(label, (tx) => {
+      tx.set("constraints", [...list, { id: `C${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, ...c }]);
+    });
+    return true;
+  } catch (err) { ctx.message(err.message); return false; }
+}
+const endNear = (l, p) => (G.dist(p, l.a) <= G.dist(p, l.b) ? "a" : "b");
+for (const [name, type, two, help] of [
+  ["GCHORIZONTAL", "horizontal", false, "Keep a line horizontal."], ["GCVERTICAL", "vertical", false, "Keep a line vertical."],
+  ["GCPARALLEL", "parallel", true, "Keep the second line parallel to the first."], ["GCPERPENDICULAR", "perpendicular", true, "Keep the second line at 90° to the first."],
+  ["GCEQUAL", "equal", true, "Keep the second line as long as the first."], ["GCCOINCIDENT", "coincident", true, "Keep an end of the second line on an end of the first (click near the ends)."],
+  ["GCFIX", "fix", false, "Fix a line where it is: it cannot be changed until the constraint is removed (DELCON)."],
+]) {
+  def(name, help + " The constraint stays: change one line and the other follows.", function* (ctx) {
+    const a = yield* pickObject(ctx, two ? "Select first line" : "Select line", { types: ["line"], allowNone: false, what: "a line" });
+    if (!a.e) return;
+    const c = { type, a: { id: a.e.id, ...(type === "coincident" ? { end: endNear(a.e, a.point) } : {}) } };
+    if (two) {
+      ctx.setSelection([a.e.id]);
+      const b = yield* pickObject(ctx, "Select second line", { types: ["line"], allowNone: false, what: "a line" });
+      ctx.setSelection([]);
+      if (!b.e) return;
+      if (b.e.id === a.e.id) { ctx.message("Pick two different lines."); return; }
+      c.b = { id: b.e.id, ...(type === "coincident" ? { end: endNear(b.e, b.point) } : {}) };
+    }
+    if (addConstraint(ctx, c, `Constraint: ${type}`)) ctx.message(`${type[0].toUpperCase() + type.slice(1)} constraint added.`);
+  });
+}
+def("DELCON", "Remove all constraints from the selected objects.", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const set = new Set(ids);
+  const list = ctx.drawing.doc.constraints || [];
+  const keep = list.filter((c) => !set.has(c.a.id) && !(c.b && set.has(c.b.id)));
+  if (keep.length === list.length) { ctx.message("Those objects have no constraints."); return; }
+  ctx.drawing.transact("Delete constraints", (tx) => tx.set("constraints", keep));
+  ctx.setSelection([]);
+  ctx.message(`Removed ${list.length - keep.length} constraint(s).`);
+});
+
 def("DIST", "Measure the distance and angle between two points.", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first point" }; if (!a.point) return;
   const b = yield { want: "point", prompt: "Specify second point", base: a.point, preview: (p) => [{ type: "line", a: a.point, b: p }] }; if (!b.point) return;
@@ -978,7 +1060,7 @@ def("PASTECLIP", "Paste the clipboard at an insertion point.", function* (ctx) {
       const taken = blockByName(ctx.drawing, def.name);
       tx.set(`blocks.${def.id}`, { ...def, name: taken ? `${def.name} (${def.id.slice(-4)})` : def.name, ents: def.ents.map((k) => ({ ...k, layer: layerOk(k) })) });
     }
-    return moved(r.point).map((e) => tx.add({ ...e, id: undefined, layer: layerOk(e) }));
+    return moved(r.point).map((e) => tx.add({ ...e, id: undefined, assoc: undefined, layer: layerOk(e) }));
   });
   ctx.setSelection(added.map((e) => e.id));
 });
@@ -1057,11 +1139,11 @@ export class CommandEngine {
   unit() { return defaultInputUnit(this.host.units().format); }
 
   /** A point picked on the canvas (already snapped). */
-  submitPoint(p) {
+  submitPoint(p, snap = null) {
     const q = this.req;
     if (!q) return false;
-    if (q.want === "point") { this.lastPoint = p; this._step({ point: p }); return true; }
-    if (q.want === "value" && q.acceptPoint) { this._step({ point: p }); return true; }
+    if (q.want === "point") { this.lastPoint = p; this._step({ point: p, snap }); return true; }
+    if (q.want === "value" && q.acceptPoint) { this._step({ point: p, snap }); return true; }
     return false;
   }
   submitSelection(ids) { if (this.req?.want === "selection") { this._step({ ids }); return true; } return false; }

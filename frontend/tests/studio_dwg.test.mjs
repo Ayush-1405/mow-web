@@ -161,10 +161,13 @@ test("Import: blocks, ByBlock colour, layer 0 inheritance, mirrored OCS arcs, bu
   assert.equal(chairCircle.color, "#ff0000", "ByBlock takes the reference's colour");
   close(chairCircle.r, 4 * 25.4);
 
-  // bulge 1 = half circle on the chord (0,0)-(10,0), centre (5,0), radius 5, counter-clockwise from 180° to 0°
-  const semi = all.find((e) => e.type === "arc" && Math.abs(e.r - 5 * 25.4) < 1e-9);
-  close(semi.c.x, 5 * 25.4); close(semi.c.y, 0);
-  close(E.typeOf(semi).length(semi), Math.PI * 5 * 25.4, 1e-6);
+  // bulge 1 = half circle on the chord (0,0)-(10,0), centre (5,0), radius 5. The polyline stays ONE object with an arc
+  // segment: length = half circle 5π + 10 + 10√2 (inches -> mm)
+  const poly = all.find((e) => e.type === "polyline" && e.b);
+  assert.ok(poly, "polyline with an arc segment kept whole");
+  const semi = E.pieces(poly).find((pc) => pc.k === "arc");
+  close(semi.c.x, 5 * 25.4); close(semi.c.y, 0); close(semi.r, 5 * 25.4);
+  close(E.entityLength(poly), (Math.PI * 5 + 10 + 10 * Math.SQRT2) * 25.4, 1e-6);
 
   const dimText = all.find((e) => e.type === "text" && e.value === "100\"");
   assert.ok(dimText, "dimension text comes from the dimension's drawn block");

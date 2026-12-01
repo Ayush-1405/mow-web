@@ -79,6 +79,7 @@ export class TabController {
   onDrawingChange() {
     // keep the selection valid
     this.selection = this.selection.filter((id) => this.drawing.get(id));
+    if (this.hover) this.hover = this.drawing.get(this.hover.id) || null;   // the highlight shows the object as it is now
     if (this.readOnly) return;
     if (this.status === "saved" || this.status === "error") this.status = "dirty";
     clearTimeout(this._recoveryTimer);
@@ -291,7 +292,7 @@ export class TabController {
     if (press.mode === "pan") { this.redraw(); return; }
     if (press.mode === "point") {
       const r = this.resolvePoint(s);
-      this.engine.submitPoint(r.point);
+      this.engine.submitPoint(r.point, r.snap);
       this.emit();
       this.redraw();
       return;

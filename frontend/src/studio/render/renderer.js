@@ -6,6 +6,7 @@ import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as H from "../core/hatch.js";
+import { CONSTRAINT_LABEL } from "../core/depend.js";
 
 export const THEMES = {
   light: { bg: "#ffffff", grid: "#eef0f3", gridMajor: "#d9dde3", axisX: "#e5484d", axisY: "#30a46c", ink: "#000000", sel: "#1a73e8", grip: "#1a73e8", gripHot: "#e5484d", preview: "#1a73e8", cross: "#3a3f47", snap: "#d97706", hover: "#1a73e8" },
@@ -70,8 +71,13 @@ function addPath(ctx, view, e) {
     const a = view.toScreen(e.a), b = view.toScreen(e.b);
     ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
   } else if (e.type === "polyline") {
-    e.pts.forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
-    if (e.closed) ctx.closePath();
+    const n = e.pts.length;
+    e.pts.forEach((p, i) => {
+      const s = view.toScreen(p);
+      if (!i) { ctx.moveTo(s.x, s.y); return; }
+      polySeg(ctx, view, e, i - 1, e.pts[i - 1], p);
+    });
+    if (e.closed && n > 2) { polySeg(ctx, view, e, n - 1, e.pts[n - 1], e.pts[0]); ctx.closePath(); }
   } else if (e.type === "circle") {
     const c = view.toScreen(e.c);
     ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), 0, G.TAU);
@@ -99,6 +105,14 @@ function addPath(ctx, view, e) {
   }
 }
 
+/** One polyline segment from a to b: straight, or the arc of its bulge (drawn in the a -> b direction). */
+function polySeg(ctx, view, e, i, a, b) {
+  const bu = e.b?.[i] || 0;
+  if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) {
+    const arc = G.bulgeArc(a, b, bu), c = view.toScreen(arc.c), sA = G.angleOf(arc.c, a), th = 4 * Math.atan(bu);
+    ctx.arc(c.x, c.y, Math.max(0.5, arc.r * view.scale), -sA, -(sA + th), th > 0);
+  } else { const s = view.toScreen(b); ctx.lineTo(s.x, s.y); }
+}
 function traceSegs(ctx, view, segs) {
   for (const [a, b] of segs) { const p = view.toScreen(a), q = view.toScreen(b); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
 }
@@ -221,6 +235,27 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     drawEnt(e);
   }
   ctx.setLineDash([]);
+  // constraint marks: a small label beside each constrained line (H, V, //, ⊥, =, •, F)
+  const cons = drawing.doc.constraints || [];
+  if (cons.length && view.scale > 0) {
+    const marks = new Map();
+    for (const c of cons) for (const r of [c.a, c.b].filter(Boolean)) {
+      const e = drawing.get(r.id);
+      if (!e || e.type !== "line") continue;
+      const list = marks.get(e.id) || []; list.push(CONSTRAINT_LABEL[c.type] || "?"); marks.set(e.id, list);
+    }
+    ctx.font = "11px Inter, Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const [id, list] of marks) {
+      const e = drawing.get(id), m = view.toScreen(G.mid(e.a, e.b));
+      const d = G.normalize(G.sub(view.toScreen(e.b), view.toScreen(e.a))), n = { x: -d.y, y: d.x };
+      const label = list.join(" "), w = ctx.measureText(label).width + 8;
+      const x = m.x + n.x * 14, y = m.y + n.y * 14;
+      ctx.fillStyle = theme.bg; ctx.globalAlpha = 0.9; ctx.fillRect(x - w / 2, y - 8, w, 16); ctx.globalAlpha = 1;
+      ctx.strokeStyle = theme.sel; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 + 0.5, y - 7.5, w - 1, 15);
+      ctx.fillStyle = theme.sel; ctx.fillText(label, x, y + 0.5);
+    }
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  }
   // selection highlight + grips
   if (sel.size) {
     ctx.strokeStyle = theme.sel; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);

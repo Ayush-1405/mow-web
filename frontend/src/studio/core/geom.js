@@ -161,6 +161,31 @@ export function arcBBox(c, r, a0, a1) {
   return bboxOf(pts);
 }
 
+/**
+ * The arc of a polyline segment a -> b with bulge = tan(sweep / 4) (positive = counter-clockwise from a to b), as a
+ * counter-clockwise arc { c, r, a0, a1 } (for a negative bulge it runs from b back to a). Same rule as AutoCAD.
+ */
+export function bulgeArc(a, b, bulge) {
+  const theta = 4 * Math.atan(bulge);
+  const chord = dist(a, b);
+  const r = chord / (2 * Math.sin(Math.abs(theta) / 2));
+  const m = mid(a, b);
+  const h = r * Math.cos(Math.abs(theta) / 2);
+  const d = normalize(sub(b, a));
+  const left = { x: -d.y, y: d.x };
+  const c = add(m, mul(left, h * (bulge > 0 ? 1 : -1)));
+  const aa = angleOf(c, a), ab = angleOf(c, b);
+  return bulge > 0 ? { c, r, a0: normAngle(aa), a1: normAngle(ab) } : { c, r, a0: normAngle(ab), a1: normAngle(aa) };
+}
+/** Bulge of the arc that leaves a in direction `tangent` and ends at b (PLINE arc mode). */
+export function bulgeFromTangent(a, tangent, b) {
+  const ch = sub(b, a);
+  const phi = Math.atan2(cross(tangent, ch), dot(tangent, ch));     // angle from the tangent to the chord
+  return Math.tan(phi / 2);                                          // sweep = 2·phi, bulge = tan(sweep / 4)
+}
+/** Area between an arc and its chord (the circular segment). */
+export const segmentArea = (r, sweep) => (r * r * (sweep - Math.sin(sweep))) / 2;
+
 // ---------------------------------------------------------------- polygons
 /** Signed area (shoelace). Positive = counter-clockwise. */
 export function signedArea(pts) {

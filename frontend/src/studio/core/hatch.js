@@ -118,7 +118,20 @@ export function boundarySegments(e, curvePoints) {
   };
   switch (e.type) {
     case "line": segs.push([e.a, e.b]); break;
-    case "polyline": for (let i = 1; i < e.pts.length; i++) segs.push([e.pts[i - 1], e.pts[i]]); if (e.closed && e.pts.length > 2) segs.push([e.pts[e.pts.length - 1], e.pts[0]]); break;
+    case "polyline": {
+      const n = e.pts.length, last = e.closed && n > 2 ? n : n - 1;
+      for (let i = 0; i < last; i++) {
+        const a = e.pts[i], b = e.pts[(i + 1) % n], bu = e.b?.[i] || 0;
+        if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) {
+          // follow the arc from a to b (its stored ccw form may run the other way)
+          const arc = G.bulgeArc(a, b, bu), sw = G.ccwSweep(arc.a0, arc.a1);
+          const before = segs.length;
+          arcSegs(arc.c, arc.r, arc.a0, sw);
+          if (bu < 0) { const part = segs.splice(before).reverse().map(([p, q]) => [q, p]); segs.push(...part); }
+        } else segs.push([a, b]);
+      }
+      break;
+    }
     case "circle": arcSegs(e.c, e.r, 0, G.TAU); break;
     case "arc": arcSegs(e.c, e.r, e.a0, G.ccwSweep(e.a0, e.a1) || G.TAU); break;
     default: {

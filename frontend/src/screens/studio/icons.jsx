@@ -53,6 +53,13 @@ const P = {
   attdef: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 14l2-5 2 5M7.8 12.3h2.4M14 10h4M14 14h3" /></>,
   attedit: <><rect x="3.5" y="7" width="17" height="10" /><path d="M7 12h6M15 15l4-4-1.5-1.5-4 4z" /></>,
   dimstyle: <><path d="M4 6v7M20 6v7M4 10h16" /><path d="M7 18h10M9 15h6" /></>,
+  gch: <><path d="M4 12h16" /><path d="M8 8v8M16 8v8" strokeDasharray="1.5 2" /></>,
+  gcv: <><path d="M12 4v16" /><path d="M8 8h8M8 16h8" strokeDasharray="1.5 2" /></>,
+  gcpa: <path d="M5 17L15 5M9 19L19 7" />,
+  gcpe: <><path d="M5 19h14M8 19V5" /><path d="M8 15h4v4" /></>,
+  gce: <><path d="M5 9h14M5 15h14" /></>,
+  gcc: <><path d="M4 18L12 10l8 8" /><circle cx="12" cy="10" r="2" /></>,
+  gcf: <><rect x="6" y="11" width="12" height="9" rx="1" /><path d="M9 11V8a3 3 0 0 1 6 0v3" /></>,
   planned: <><circle cx="12" cy="12" r="8" strokeDasharray="2.5 2.5" /><path d="M12 8v4l3 2" /></>,
 };
 

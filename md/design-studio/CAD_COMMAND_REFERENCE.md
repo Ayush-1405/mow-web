@@ -92,3 +92,15 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 | POLAR (status bar / F10) | | Tracks every 45° (5°-90° in Object snap settings) from the last point. |
 | OTRACK (status bar) | | Pause on a snap point to acquire it (pause again to release); dotted horizontal / vertical lines then guide the cursor, and two of them meet at their crossing. |
 | Snaps | | New: Insertion (text and blocks), Perpendicular and Tangent (from the last point). |
+
+## Phase 3 batch 4 (2026-12-01)
+| Command | Alias | What it does |
+|---|---|---|
+| PLINE … A / L | PL | A switches to arc segments that continue tangent from the last segment; L switches back to lines. |
+| FILLET … P | F | P = select a polyline: every corner between two straight segments is rounded with the current radius. |
+| JOIN | J | Now joins arcs too: the result is one polyline with arc segments. |
+| Associative dimensions | DLI / DAL | Points picked with an object snap stay attached: move or stretch the wall and the dimension follows. Dragging a dimension point detaches it. |
+| GCHORIZONTAL / GCVERTICAL | GCH / GCV | Keep a line horizontal / vertical. |
+| GCPARALLEL / GCPERPENDICULAR | GCPA / GCPE | Keep the second line parallel / at 90° to the first (it turns about its middle). |
+| GCEQUAL / GCCOINCIDENT / GCFIX | GCE / GCC / GCF | Same length; ends kept together (click near the ends); line fixed in place. |
+| DELCON | | Remove all constraints from the selected objects. |
