@@ -4,10 +4,10 @@
     "referenceCommands": 290,
     "applicable": 274,
     "excluded": 16,
-    "verified": 65,
+    "verified": 67,
     "implementedUnverified": 2,
-    "notStarted": 207,
-    "verifiedCoveragePercent": 23.7,
+    "notStarted": 205,
+    "verifiedCoveragePercent": 24.5,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -30,9 +30,11 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dxf.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -57,6 +59,7 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -87,12 +90,14 @@
         "unit": [
           "tests/studio_calc_lengthen.test.mjs",
           "tests/studio_commands.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
+          "dev/e2e_dxf.mjs",
           "dev/e2e_phase3b.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
@@ -120,9 +125,11 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dxf.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -145,6 +152,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -171,6 +179,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -198,6 +207,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -382,9 +392,11 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dxf.mjs",
           "dev/e2e_phase3b.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -461,10 +473,12 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dxf.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -491,6 +505,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2544,12 +2559,14 @@
       "evidence": {
         "unit": [
           "tests/studio_dimstyle.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
+          "dev/e2e_dxf.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -2574,6 +2591,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2626,6 +2644,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2653,6 +2672,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2973,6 +2993,7 @@
       "evidence": {
         "unit": [
           "tests/studio_draft2.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -3566,6 +3587,7 @@
       "evidence": {
         "unit": [
           "tests/studio_blocks.test.mjs",
+          "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -4148,35 +4170,43 @@
     {
       "command": "DXFIN",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "DXFIN",
       "studioAliases": [],
       "category": "Import/export",
       "specSection": 26,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Import a DXF (or DWG) file as a new drawing: units are checked and a report lists what was imported.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "DXFOUT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "DXFOUT",
       "studioAliases": [],
       "category": "Import/export",
       "specSection": 26,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Export the drawing as an AutoCAD DXF file (choose the unit; a report lists what was written).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

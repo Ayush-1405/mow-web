@@ -136,5 +136,7 @@ export const SWEEP = [
   { cmd: "LAYER", host: true, run: ["LAYER"], page: "!!document.querySelector('.mds-modal') && /layer/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "OSNAP", host: true, run: ["OSNAP"], page: "!!document.querySelector('.mds-modal') && /snap/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "DIMSTYLE", host: true, run: ["DIMSTYLE"], page: "!!document.querySelector('.mds-modal') && /dimension/i.test(document.querySelector('.mds-modal').innerText)" },
+  { cmd: "DXFIN", host: true, run: ["DXFIN"], page: "!!document.querySelector('.mds-modal') && document.querySelector('.mds-modal').innerText.includes('Import DWG / DXF') && !!document.querySelector('.mds-modal input[type=file]')" },
+  { cmd: "DXFOUT", host: true, run: ["DXFOUT"], page: "!!document.querySelector('.mds-modal') && /Export DXF/.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "SAVE", host: true, seed: [["LINE", "0,0", "1000,0", ""]], run: ["SAVE"], page: "/Saved/.test(document.body.innerText)" },
 ];

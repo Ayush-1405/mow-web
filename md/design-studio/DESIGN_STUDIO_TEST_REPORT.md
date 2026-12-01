@@ -207,3 +207,17 @@ dragged to 5000, Parallel from the Parametric ribbon (sin of the angle between =
 
 Changed expectation: `parseLength("2+2")` used to be refused. Since the calculator (spec §15) it gives 4. Code (`alert(1)`)
 and invalid input are still refused.
+
+## 15. DXF import and export (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dxf.test.mjs`: hand-written DXF, round trips (mm, inches), file structure, the 4 real drawings DWG → DXF → Studio | 9 / 9 pass |
+| All node tests | 281: 276 pass, 5 TODO, 0 fail |
+| `dev/e2e_dxf.mjs` (real browser: export by File menu in inches, the downloaded file read back, imported on the home page, saved and checked) | 11 / 11 pass |
+| `dev/e2e_command_sweep.mjs` (now including DXFIN and DXFOUT) | 68 / 68 pass |
+| `dev/e2e_dwg_import.mjs`, each of the 4 real drawings (file chooser now accepts .dwg and .dxf) | 11 / 11 pass each |
+| Earlier browser suites | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6: all pass |
+
+Not verified: an exported DXF opened in AutoCAD itself. No AutoCAD is available here, and the open-source checker could not be
+installed. See DXF_COMPATIBILITY_REPORT.md, "Not verified yet".

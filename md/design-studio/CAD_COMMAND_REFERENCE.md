@@ -112,3 +112,10 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 | CAL | QC, QUICKCALC | Calculator: `+ - * / ^ ( )`, `²`, `sqrt`, `sin/cos/tan` (degrees), `asin/acos/atan/atan2`, `abs/round/floor/ceil/min/max/hypot`, `ln/log/exp`, `pi`, and units (`8 ft + 6 in`, `2.4m`). Shows lengths, areas (m²) and volumes. **The same calculations can be typed at any prompt** that asks for a length, number or angle, e.g. `@2400-2*18,0` or circle radius `(1800-3*18)/2`. A length plus a plain number (`8 ft + 6`) is refused: write the unit on both. |
 | LENGTHEN | LEN | Click an object to see its length. DElta (negative shortens; `A` for an angle on arcs), Percent, Total (`A` = total arc angle), DYnamic (pick the new end). Then click objects near the end to change; Enter to finish. Lines, arcs, open polylines (straight or arc end segment). Each change is one undo step. |
 | CHAMFER | CHA | Added: **A**ngle (length on the first line + angle from it); **P**olyline (cuts every straight corner with the two distances, each segment gives at most half its length; one undo step). |
+
+### DXF (2026-12-01)
+
+| Command | Where | Notes |
+|---|---|---|
+| DXFIN | File › Import DWG / DXF…, Studio home | Choose a .dxf (or .dwg). The units are suggested, a report shows what was imported exactly, simplified or left out, then it is saved as a new drawing. Blocks, dimensions, hatches, ellipses and splines stay editable. |
+| DXFOUT | File › Export DXF… | AutoCAD 2000 DXF in mm, cm, m, inches or feet. The file downloads and the dialog lists what was written. See DXF_COMPATIBILITY_REPORT.md. |

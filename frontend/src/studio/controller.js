@@ -103,6 +103,8 @@ export class TabController {
       case "ORTHO": case "GRID": case "SNAP": { const k = name.toLowerCase(); this.env.setPref(k, !this.env.prefs()[k]); this.engine.log(`${name} ${this.env.prefs()[k] ? "on" : "off"}`); this.redraw(); break; }
       case "SELECTALL": this.setSelection(this.allEditable()); break;
       case "HELP": ui.openHelp(); break;
+      case "DXFOUT": ui.openDxfExport?.(); break;
+      case "DXFIN": ui.importFile?.(); break;
       default: break;
     }
   }

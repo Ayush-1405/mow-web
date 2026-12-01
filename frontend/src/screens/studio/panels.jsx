@@ -11,6 +11,7 @@ import { SNAP_TYPES } from "../../studio/core/snap.js";
 import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
 import { FEATURES, PHASE_NAMES } from "../../studio/features.js";
 import { SHORTCUTS } from "./menus.js";
+import { documentToDxf, EXPORT_UNITS } from "../../studio/io/dxfExport.js";
 
 export const STD_COLORS = [["#ff0000", "Red"], ["#ffff00", "Yellow"], ["#00ff00", "Green"], ["#00ffff", "Cyan"], ["#0000ff", "Blue"], ["#ff00ff", "Magenta"], ["#000000", "Black / White"], ["#808080", "Grey"], ["#b45309", "Brown"]];
 const VARIES = "*VARIES*";
@@ -485,6 +486,47 @@ export function HelpDialog({ tab = "commands", onClose }) {
       {t === "features" && (
         <table className="mds-table"><thead><tr><th>Phase</th><th>Area</th><th>Feature</th><th>Status</th></tr></thead>
           <tbody>{FEATURES.map(([area, f, ph, st]) => <tr key={f}><td>{ph} · {PHASE_NAMES[ph]}</td><td>{area}</td><td>{f}</td><td><span className={`mds-tag ${st.replace(" ", "")}`}>{st}</span></td></tr>)}</tbody></table>)}
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ DXF export
+const EXPORT_UNIT_LABEL = { mm: "Millimetres", cm: "Centimetres", m: "Metres", in: "Inches", ft: "Feet" };
+export function DxfExportDialog({ ctl, onClose }) {
+  const fmt = ctl.drawing.doc.settings.units.format;
+  const [unit, setUnit] = useState(EXPORT_UNITS[fmt] ? fmt : fmt === "ftin" ? "in" : "mm");
+  const [done, setDone] = useState(null);
+  const [err, setErr] = useState(null);
+  const save = () => {
+    setErr(null);
+    try {
+      const { text, report } = documentToDxf(JSON.parse(JSON.stringify(ctl.drawing.toJSON())), { unit });
+      const name = `${String(ctl.meta.name || "drawing").replace(/[\\/:*?"<>|]+/g, " ").trim() || "drawing"}.dxf`;
+      const url = URL.createObjectURL(new Blob([text], { type: "application/dxf" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setDone({ name, size: text.length, report });
+    } catch (e) { setErr(e.message || String(e)); }
+  };
+  const rows = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]);
+  return (
+    <Modal title="Export DXF" size="narrow" onClose={onClose}
+      foot={<><button type="button" className="mds-btn" onClick={onClose}>Close</button><button type="button" className="mds-btn primary" onClick={save}>Export</button></>}>
+      {err && <div className="mds-perr">{err}</div>}
+      <label style={{ display: "flex", gap: 8, padding: "4px 0", alignItems: "center" }}><span style={{ width: 120 }}>Units in the file</span>
+        <select aria-label="DXF units" value={unit} onChange={(e) => { setUnit(e.target.value); setDone(null); }}>
+          {Object.keys(EXPORT_UNITS).map((k) => <option key={k} value={k}>{EXPORT_UNIT_LABEL[k]}</option>)}
+        </select></label>
+      <p className="mds-note">AutoCAD 2000 DXF (opens in every AutoCAD since 2000 and most CAD programs). Lines, arcs, polylines with arcs, ellipses,
+        splines, text, dimensions, leaders, hatches and blocks with attributes are written as the same AutoCAD objects. One drawing unit = one {EXPORT_UNIT_LABEL[unit].toLowerCase().replace(/s$/, "")}.</p>
+      {done && (
+        <div className="mds-dxfdone">
+          <div><strong>{done.name}</strong> — {(done.size / 1024).toFixed(0)} KB, saved to your downloads.</div>
+          <div className="mds-note">Written: {rows(done.report.written).map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ") || "nothing"}</div>
+          {rows(done.report.skipped).length > 0 && <div className="mds-perr">Not written: {rows(done.report.skipped).map(([k, n]) => `${n} × ${k}`).join("; ")}</div>}
+        </div>
+      )}
     </Modal>
   );
 }

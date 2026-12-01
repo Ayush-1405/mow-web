@@ -1,11 +1,12 @@
-// Mood Design Studio — "Import DWG" on the Studio home page. The file is read in a background worker in this browser
-// (our own DWG reader; nothing is uploaded to any outside service). The person checks the units and the import
+// Mood Design Studio — "Import DWG / DXF" (Studio home page and File menu). The file is read in a background worker in this
+// browser (our own DWG and DXF readers; nothing is uploaded to any outside service). The person checks the units and the import
 // report, then the converted drawing is saved as a normal Studio drawing.
 import React, { useEffect, useRef, useState } from "react";
 import * as api from "../../studio/api.js";
 
 const L = (lang, en, gu) => (lang === "gu" ? gu : en);
-const MAX_FILE_MB = 80;
+const MAX_FILE_MB = 80;          // DWG (compressed)
+const MAX_DXF_MB = 200;          // DXF is plain text, several times larger
 const UNITS = [
   { mm: 1, en: "Millimetres", gu: "મિલીમીટર" },
   { mm: 10, en: "Centimetres", gu: "સેન્ટીમીટર" },
@@ -40,7 +41,7 @@ export default function DwgImport({ lang, projects, onDone, onCancel }) {
         else if (m.type === "converted") { setResult({ doc: m.doc, report: m.report }); setStage("review"); }
         else if (m.type === "error") { setErr(m.message); setStage(file ? "pick" : "pick"); }
       };
-      worker.current.onerror = (e) => { setErr(e.message || "The DWG reader stopped unexpectedly."); setStage("pick"); };
+      worker.current.onerror = (e) => { setErr(e.message || "The drawing reader stopped unexpectedly."); setStage("pick"); };
     }
     return worker.current;
   };
@@ -48,13 +49,15 @@ export default function DwgImport({ lang, projects, onDone, onCancel }) {
   const pick = async (f) => {
     setErr(null); setResult(null); setSummary(null); setProgress(null);
     if (!f) return;
-    if (!/\.dwg$/i.test(f.name)) { setErr(L(lang, "Choose a .dwg file.", ".dwg ફાઇલ પસંદ કરો.")); return; }
-    if (f.size > MAX_FILE_MB * 1024 * 1024) { setErr(L(lang, `The file is larger than ${MAX_FILE_MB} MB.`, `ફાઇલ ${MAX_FILE_MB} MB થી મોટી છે.`)); return; }
+    const kind = /\.dxf$/i.test(f.name) ? "dxf" : /\.dwg$/i.test(f.name) ? "dwg" : null;
+    if (!kind) { setErr(L(lang, "Choose a .dwg or .dxf file.", ".dwg અથવા .dxf ફાઇલ પસંદ કરો.")); return; }
+    const max = kind === "dxf" ? MAX_DXF_MB : MAX_FILE_MB;
+    if (f.size > max * 1024 * 1024) { setErr(L(lang, `The file is larger than ${max} MB.`, `ફાઇલ ${max} MB થી મોટી છે.`)); return; }
     setFile(f);
-    setName(f.name.replace(/\.dwg$/i, "").slice(0, 120));
+    setName(f.name.replace(/\.(dwg|dxf)$/i, "").slice(0, 120));
     setStage("reading");
     const buffer = await f.arrayBuffer();
-    getWorker().postMessage({ cmd: "read", buffer }, [buffer]);
+    getWorker().postMessage({ cmd: "read", buffer, kind }, [buffer]);
   };
 
   const convert = () => { setErr(null); setStage("converting"); getWorker().postMessage({ cmd: "convert", unitsMm }); };
@@ -71,15 +74,15 @@ export default function DwgImport({ lang, projects, onDone, onCancel }) {
   const rep = result?.report;
   return (
     <div className="card">
-      <div className="section-title" style={{ marginTop: 0 }}>{L(lang, "Import an AutoCAD drawing (DWG)", "AutoCAD ડ્રોઇંગ (DWG) આયાત કરો")}</div>
+      <div className="section-title" style={{ marginTop: 0 }}>{L(lang, "Import an AutoCAD drawing (DWG or DXF)", "AutoCAD ડ્રોઇંગ (DWG અથવા DXF) આયાત કરો")}</div>
       <p className="sub" style={{ marginTop: 0 }}>
-        {L(lang, "Read on this computer by the Studio's own DWG reader — the file is not sent to any outside service. AutoCAD 2004–2025 formats (2007–2009 format not yet). Model space is imported; layouts are listed in the report.",
+        {L(lang, "Read on this computer by the Studio's own DWG and DXF readers — the file is not sent to any outside service. DWG: AutoCAD 2004–2025 formats (2007–2009 format not yet). DXF: any ASCII DXF (R12 to 2018+); blocks, dimensions, hatches, ellipses and splines stay editable. Model space is imported; layouts are listed in the report.",
           "આ કમ્પ્યુટર પર Studio ના પોતાના DWG રીડરથી વંચાય છે — ફાઇલ બહાર ક્યાંય મોકલાતી નથી.")}
       </p>
 
       {(stage === "pick" || stage === "reading") && (
-        <label className="filter-date-label">{L(lang, "DWG file", "DWG ફાઇલ")}
-          <input type="file" accept=".dwg" disabled={stage === "reading"} onChange={(e) => pick(e.target.files?.[0])} />
+        <label className="filter-date-label">{L(lang, "DWG or DXF file", "DWG અથવા DXF ફાઇલ")}
+          <input type="file" accept=".dwg,.dxf" disabled={stage === "reading"} onChange={(e) => pick(e.target.files?.[0])} />
         </label>
       )}
       {stage === "reading" && (

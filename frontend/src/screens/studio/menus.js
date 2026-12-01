@@ -8,7 +8,7 @@ export const MENUS = [
     { label: "Save", a: "ui:save", key: "Ctrl+S" }, { label: "Save revision…", a: "ui:revision" }, { label: "Revisions…", a: "ui:revisions" },
     { label: "Save as copy…", a: "ui:saveCopy" }, { label: "Rename…", a: "ui:rename" }, "-",
     { label: "Close drawing", a: "ui:closeTab" }, { label: "Return to Staff Pilot", a: "ui:exit" }, "-",
-    P("Import DXF…", 4), P("Export DXF…", 4), P("Plot / PDF…", 4),
+    { label: "Import DWG / DXF…", a: "cmd:DXFIN", key: "DXFIN" }, { label: "Export DXF…", a: "cmd:DXFOUT", key: "DXFOUT" }, P("Plot / PDF…", 4),
   ] },
   { label: "Edit", items: [
     { label: "Undo", a: "ui:undo", key: "Ctrl+Z" }, { label: "Redo", a: "ui:redo", key: "Ctrl+Y" }, "-",
