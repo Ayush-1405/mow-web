@@ -498,7 +498,9 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await supabase.auth.signOut();
+    // Only this device: the default ("global") ends the session on every phone and computer of this user, so their
+    // other open tabs fail to refresh ("Refresh Token Not Found", 400) and are signed out.
+    await supabase.auth.signOut({ scope: "local" });
     setSession(null);
     profileKey.current = null;
     setProfile(null);
