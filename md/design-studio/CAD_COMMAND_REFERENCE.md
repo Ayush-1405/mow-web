@@ -119,3 +119,14 @@ When two snaps are equally close the order is endpoint, intersection, midpoint, 
 |---|---|---|
 | DXFIN | File › Import DWG / DXF…, Studio home | Choose a .dxf (or .dwg). The units are suggested, a report shows what was imported exactly, simplified or left out, then it is saved as a new drawing. Blocks, dimensions, hatches, ellipses and splines stay editable. |
 | DXFOUT | File › Export DXF… | AutoCAD 2000 DXF in mm, cm, m, inches or feet. The file downloads and the dialog lists what was written. See DXF_COMPATIBILITY_REPORT.md. |
+
+### Layouts and PDF (2026-12-01)
+
+| Command | Alias / where | Notes |
+|---|---|---|
+| LAYOUT | LO; + next to the Model tab | N new (A3 landscape, title block, one viewport with the whole drawing at a standard scale), C copy, R rename, D delete, S set (a layout name or `Model`), ? list. Names are unique; "Model" is reserved. |
+| MVIEW | MV; Output › Add viewport | On a layout: two corners on the sheet (or Enter = fill the free area). The new viewport shows the whole drawing at the largest standard scale that fits. |
+| PAGESETUP | Output › Page setup | Opens the page setup panel: paper, orientation, plot style, margin, viewports (scale, centre, position, size, frame), title block fields. |
+| PLOT | PRINT; Ctrl+P; File › Plot to PDF | Vector PDF at true scale: the current layout, or model space on a chosen paper (fit or a scale). Print it at 100 % / actual size. |
+| PUBLISH | File › Publish | Several layouts into one PDF, one page each. |
+| Mouse on a layout tab | | Click a viewport to select it; drag to move it; Ctrl+drag to pan the drawing inside it; wheel zooms the sheet. |

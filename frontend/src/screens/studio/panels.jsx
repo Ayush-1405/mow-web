@@ -34,7 +34,7 @@ export function Modal({ title, onClose, children, foot, size }) {
 }
 
 // ------------------------------------------------------------------------------------------------ editable fields
-function EditField({ text, parse, onCommit, readOnly }) {
+export function EditField({ text, parse, onCommit, readOnly }) {
   const [v, setV] = useState(text);
   const [bad, setBad] = useState(false);
   useEffect(() => { setV(text); setBad(false); }, [text]);
@@ -55,8 +55,8 @@ function EditField({ text, parse, onCommit, readOnly }) {
     </span>
   );
 }
-const Row = ({ label, children }) => <div className="mds-prow"><label title={label}>{label}</label>{children}</div>;
-const RO = ({ label, text }) => <Row label={label}><span className="v ro" title={text}>{text}</span></Row>;
+export const Row = ({ label, children }) => <div className="mds-prow"><label title={label}>{label}</label>{children}</div>;
+export const RO = ({ label, text }) => <Row label={label}><span className="v ro" title={text}>{text}</span></Row>;
 
 export function PropertiesPanel({ ctl, collapsed, onToggle }) {
   const [err, setErr] = useState(null);

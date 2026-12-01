@@ -12,6 +12,7 @@ import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { snapRef } from "./depend.js";
 import { evaluate } from "./expr.js";
+import * as LO from "./layout.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 
@@ -26,6 +27,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
   QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE",
+  LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -1166,6 +1168,88 @@ def("PASTECLIP", "Paste the clipboard at an insertion point.", function* (ctx) {
   ctx.setSelection(added.map((e) => e.id));
 });
 
+// ------------------------------------------------------------------------------------------------ paper layouts
+// Layouts live in doc.layouts and change only through tx.set("layouts", …) (one undo step each).
+// ctx.space (given by the screen): { layout() → the layout shown or null (model), set(id | null), defaults() → title fields }.
+const layoutsOf = (d) => d.doc.layouts || [];
+const layoutNamed = (d, name) => layoutsOf(d).find((l) => l.name.toLowerCase() === String(name).trim().toLowerCase());
+const setLayouts = (ctx, label, list) => ctx.drawing.transact(label, (tx) => tx.set("layouts", list));
+function* askLayoutName(ctx, prompt, dflt) {
+  const r = yield { want: "value", kind: "text", prompt, defaultText: dflt || "", allowNone: true };
+  return r.none || !r.value ? dflt || "" : r.value.trim();
+}
+def("LAYOUT", "Paper layouts (sheets to plot): New, Copy, Rename, Delete, Set (show a layout or Model), ? (list).", function* (ctx) {
+  const d = ctx.drawing, cur = ctx.space?.layout?.();
+  const o = yield { want: "value", kind: "option", prompt: "Enter layout option", options: [opt("N", "New"), opt("C", "Copy"), opt("R", "Rename"), opt("D", "Delete"), opt("S", "Set"), opt("?", "?")], allowNone: true, defaultText: "Set" };
+  const key = o.none ? "S" : o.option?.key;
+  const list = layoutsOf(d);
+  const nameFree = (n, except) => !layoutNamed(d, n) || layoutNamed(d, n).id === except;
+  if (key === "?") {
+    ctx.message(list.length ? `Layouts: ${list.map((l) => `${l.name} (${l.paper} ${l.orient}, ${l.viewports.length} viewport${l.viewports.length === 1 ? "" : "s"})`).join("; ")}` : "No layouts yet. Type LAYOUT N to make one.");
+    return;
+  }
+  if (key === "N") {
+    if (list.length >= LO.MAX_LAYOUTS) { ctx.message(`A drawing can have up to ${LO.MAX_LAYOUTS} layouts.`); return; }
+    const name = yield* askLayoutName(ctx, "Enter name of new layout", LO.nextLayoutName(list));
+    if (!name || name.toLowerCase() === "model" || !nameFree(name)) { ctx.message(`"${name}" is already used. Choose another name.`); return; }
+    const lo = LO.newLayout(list, { extents: d.extents(), units: ctx.units(), name, fields: ctx.space?.defaults?.() || {} });
+    setLayouts(ctx, `New layout ${name}`, [...list, lo]);
+    ctx.message(`Layout "${name}" created: ${lo.paper} ${lo.orient}, the whole drawing at ${LO.scaleLabel(lo.viewports[0].scale, LO.isImperial(ctx.units()))}.`);
+    ctx.space?.set?.(lo.id);
+    return;
+  }
+  const pick = yield* askLayoutName(ctx, key === "S" ? "Enter layout to make current (or Model)" : key === "C" ? "Enter name of layout to copy" : key === "R" ? "Enter layout to rename" : "Enter name of layout to delete", cur?.name || (key === "S" ? "Model" : ""));
+  if (key === "S" && pick.toLowerCase() === "model") { ctx.space?.set?.(null); return; }
+  const src = layoutNamed(d, pick);
+  if (!src) { ctx.message(`There is no layout named "${pick}".${list.length ? ` Layouts: ${list.map((l) => l.name).join(", ")}.` : ""}`); return; }
+  if (key === "S") { ctx.space?.set?.(src.id); return; }
+  if (key === "D") {
+    setLayouts(ctx, `Delete layout ${src.name}`, list.filter((l) => l.id !== src.id));
+    if (cur?.id === src.id) ctx.space?.set?.(null);
+    ctx.message(`Layout "${src.name}" deleted (Undo brings it back).`);
+    return;
+  }
+  if (key === "R") {
+    const name = yield* askLayoutName(ctx, "Enter new layout name", "");
+    if (!name || name.length > 255 || name.toLowerCase() === "model" || !nameFree(name, src.id)) { ctx.message(name ? `"${name}" cannot be used: it is taken or reserved.` : "A layout needs a name."); return; }
+    setLayouts(ctx, "Rename layout", list.map((l) => (l.id === src.id ? { ...l, name } : l)));
+    ctx.message(`Layout "${src.name}" renamed to "${name}".`);
+    return;
+  }
+  if (key === "C") {
+    if (list.length >= LO.MAX_LAYOUTS) { ctx.message(`A drawing can have up to ${LO.MAX_LAYOUTS} layouts.`); return; }
+    let dflt = `${src.name} (2)`;
+    for (let i = 3; !nameFree(dflt); i++) dflt = `${src.name} (${i})`;
+    const name = yield* askLayoutName(ctx, "Enter layout name for copy", dflt);
+    if (!name || name.toLowerCase() === "model" || !nameFree(name)) { ctx.message(`"${name}" is already used. Choose another name.`); return; }
+    const copy = { ...JSON.parse(JSON.stringify(src)), id: LO.nextId(list, "LO"), name };
+    setLayouts(ctx, `Copy layout ${src.name}`, [...list, copy]);
+    ctx.message(`Layout "${src.name}" copied as "${name}".`);
+    ctx.space?.set?.(copy.id);
+  }
+});
+def("MVIEW", "Add a viewport to the current layout: pick two corners on the sheet (or Fit = the free area). It shows the whole drawing at a standard scale.", function* (ctx) {
+  const lo = ctx.space?.layout?.();
+  if (!lo) { ctx.message("MVIEW works on a layout tab. Click a layout tab (or type LAYOUT N) first."); return; }
+  if (lo.viewports.length >= LO.MAX_VIEWPORTS) { ctx.message(`A layout can have up to ${LO.MAX_VIEWPORTS} viewports.`); return; }
+  const a = yield { want: "point", prompt: "Specify corner of viewport", options: [opt("F", "Fit")], allowNone: true, defaultText: "Fit", noOrtho: true };
+  let area;
+  if (a.none || a.option?.key === "F") area = LO.drawingArea(lo);
+  else if (a.point) {
+    const b = yield { want: "point", prompt: "Specify opposite corner", base: a.point, noOrtho: true,
+      preview: (p) => [{ type: "polyline", pts: [a.point, { x: p.x, y: a.point.y }, p, { x: a.point.x, y: p.y }], closed: true }] };
+    if (!b.point) return;
+    area = { x: Math.min(a.point.x, b.point.x), y: Math.min(a.point.y, b.point.y), w: Math.abs(b.point.x - a.point.x), h: Math.abs(b.point.y - a.point.y) };
+  } else return;
+  const vp = LO.fitViewport(area, ctx.drawing.extents(), ctx.units(), LO.nextId(lo.viewports, "V"));
+  const err = LO.viewportError(vp);
+  if (err) { ctx.message(err); return; }
+  const cur = layoutsOf(ctx.drawing).find((l) => l.id === lo.id);
+  setLayouts(ctx, "Add viewport", layoutsOf(ctx.drawing).map((l) => (l.id === lo.id ? { ...cur, viewports: [...cur.viewports, vp] } : l)));
+  ctx.message(`Viewport ${vp.w.toFixed(0)} × ${vp.h.toFixed(0)} mm at ${LO.scaleLabel(vp.scale, LO.isImperial(ctx.units()))}.`);
+  ctx.space?.select?.(vp.id);
+});
+
 // one-step commands handled by the host UI
 for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
@@ -1175,6 +1259,9 @@ for (const [name, help] of [
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
   ["DXFOUT", "Export the drawing as an AutoCAD DXF file (choose the unit; a report lists what was written)."],
   ["DXFIN", "Import a DXF (or DWG) file as a new drawing: units are checked and a report lists what was imported."],
+  ["PLOT", "Plot to a vector PDF at true scale: the current layout, or model space (extents) on a chosen paper size."],
+  ["PUBLISH", "Batch plot: several layouts into one multi-page PDF."],
+  ["PAGESETUP", "Page setup of the current layout: paper size, orientation, plot style, title block and viewports."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));
@@ -1209,6 +1296,7 @@ export class CommandEngine {
   start(nameOrAlias) {
     const name = this.resolve(nameOrAlias);
     if (!name) { this.log(`Unknown command "${String(nameOrAlias).trim()}". Type HELP to see the commands.`); return false; }
+    if (this.host.canStart && !this.host.canStart(name)) return false;
     if (this.gen) this.cancel(true);
     this.name = name;
     this.lastCommand = name;
@@ -1216,7 +1304,7 @@ export class CommandEngine {
     const h = this.host;
     const ctx = {
       drawing: h.drawing, selection: h.selection, setSelection: h.setSelection, units: h.units, view: h.view, clipboard: h.clipboard,
-      message: (m) => this.log(m), host: (n) => h.host(n),
+      message: (m) => this.log(m), host: (n) => h.host(n), space: h.space,
     };
     this.gen = COMMANDS[name].run(ctx);
     this._step(undefined);

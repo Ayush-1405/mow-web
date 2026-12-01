@@ -13,6 +13,8 @@ import { Icon } from "./icons.jsx";
 import { DimStyleDialog, DxfExportDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import DwgImport from "./DwgImport.jsx";
 import { Modal } from "./panels.jsx";
+import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.jsx";
+import { parseScale } from "../../studio/core/layout.js";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 
 const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
@@ -61,6 +63,7 @@ export default function StudioWorkspace() {
     setPref: (k, v) => setPref(k, v),
     ui: {
       openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
     },
   }), [setPref]);
@@ -196,6 +199,24 @@ export default function StudioWorkspace() {
     undo: () => ctl?.undo(), redo: () => ctl?.redo(),
     fullscreen: () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); } catch { /* not allowed */ } },
     guide: () => setDialog({ type: "help", tab: "guide" }), features: () => setDialog({ type: "help", tab: "features" }),
+    renameLayout: (lo) => setDialog({ type: "prompt", title: "Rename layout", label: "Layout name", initial: lo.name, okLabel: "Rename", onSubmit: async (name) => {
+      if (name.toLowerCase() === "model" || ctl.layouts.some((l) => l.id !== lo.id && l.name.toLowerCase() === name.toLowerCase())) throw new Error(`"${name}" is already used. Choose another name.`);
+      const err = ctl.updateLayout(lo.id, { name }, "Rename layout");
+      if (err) throw new Error(err);
+      setDialog(null); bump();
+    } }),
+    deleteLayout: (lo) => setDialog({ type: "confirm", title: "Delete layout", message: `Delete the layout "${lo.name}"? The drawing itself is not touched, and Undo brings the layout back.`, buttons: [
+      { label: "Cancel", onClick: () => setDialog(null) },
+      { label: "Delete layout", kind: "danger", onClick: () => { const err = ctl.changeLayouts(`Delete layout ${lo.name}`, (list) => list.filter((l) => l.id !== lo.id)); if (err) setNotice({ kind: "err", text: err }); ctl.setSpace(null); setDialog(null); bump(); } },
+    ] }),
+    customScale: (lo, vp) => setDialog({ type: "prompt", title: "Viewport scale", label: "Scale (for example 1:30, 2:1 or 3/8\"=1'-0\")", initial: "", okLabel: "Set scale",
+      note: "Paper : drawing. 1:30 means 30 mm of the drawing is 1 mm on paper.", onSubmit: async (text) => {
+        const sc = parseScale(text);
+        if (!sc) throw new Error(`"${text}" is not a scale. Type it like 1:30.`);
+        const err = ctl.updateViewport(lo.id, vp.id, { scale: sc }, "Viewport scale");
+        if (err) throw new Error(err);
+        setDialog(null); bump();
+      } }),
     tabsInfo: () => ctl?.engine.log(`${tabs.length} drawing(s) open. Click a tab above the canvas to switch; each keeps its own undo history.`),
   };
   const act = (a) => {
@@ -229,7 +250,7 @@ export default function StudioWorkspace() {
       if (inField) return;
       if (ctrl) {
         const k = e.key.toLowerCase();
-        const map = { z: "ui:undo", y: "ui:redo", s: "ui:save", c: "cmd:COPYCLIP", v: "cmd:PASTECLIP", a: "cmd:SELECTALL", n: "ui:new", o: "ui:open" };
+        const map = { z: "ui:undo", y: "ui:redo", s: "ui:save", c: "cmd:COPYCLIP", v: "cmd:PASTECLIP", a: "cmd:SELECTALL", n: "ui:new", o: "ui:open", p: "cmd:PLOT" };
         if (map[k]) { e.preventDefault(); actRef.current(map[k]); }
         return;
       }
@@ -281,20 +302,20 @@ export default function StudioWorkspace() {
             </div>)}
           {notice && <div className={`mds-banner ${notice.kind || "info"}`} style={{ top: ctl && ["conflict", "error", "offline"].includes(ctl.status) ? 52 : 8 }}><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>OK</button></div>}
         </div>
-        {ctl && <PropertiesPanel ctl={ctl} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />}
+        {ctl && (ctl.layout
+          ? <LayoutPanel ctl={ctl} act={act} bump={bump} ui={ui} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />
+          : <PropertiesPanel ctl={ctl} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />)}
       </div>
       <CommandLine ctl={ctl} inputRef={cmdInputRef} bump={bump} />
-      <div className="mds-ltabs">
-        <button type="button" className="mds-ltab active">Model</button>
-        <button type="button" className="mds-ltab" disabled title="Paper layouts with scaled viewports and title blocks arrive in Phase 4">Layout1</button>
-        <button type="button" className="mds-ltab" disabled title="Paper layouts arrive in Phase 4">Layout2</button>
-      </div>
+      <LayoutTabs ctl={ctl} bump={bump} />
       <StatusBar ctl={ctl} prefs={prefs} togglePref={togglePref} />
 
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dimstyle" && ctl && <DimStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
+      {dialog?.type === "plot" && ctl && <PlotDialog ctl={ctl} onClose={() => setDialog(null)} />}
+      {dialog?.type === "publish" && ctl && <PublishDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "import" && (
         <Modal title="Import DWG / DXF" onClose={() => setDialog(null)}>
           <DwgImport lang="en" projects={dialog.projects || []} onDone={(id) => { setDialog(null); openDrawing(id); }} onCancel={() => setDialog(null)} />
@@ -456,7 +477,7 @@ function CadCanvas({ ctl, prefs, act, bump }) {
           if (now - lastMiddle.current < 350) { ctl.zoomExtents(); lastMiddle.current = 0; return; }
           lastMiddle.current = now;
         }
-        ctl.pointerDown(e.button, pt(e), { shift: e.shiftKey });
+        ctl.pointerDown(e.button, pt(e), { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
         // follow the press on the whole window, so a selection window or grip drag that ends over the toolbars still completes
         const btn = e.button;
         const move = (ev) => ctl.pointerMove(pt(ev));
@@ -477,8 +498,8 @@ function CadCanvas({ ctl, prefs, act, bump }) {
       <canvas ref={overRef} />
       <div className="mds-viewcube" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" title="Zoom extents" onClick={() => ctl.zoomExtents()}><Icon name="zext" size={15} /></button>
-        <button type="button" title="Zoom in" onClick={() => { ctl.view.zoomAt({ x: ctl.view.w / 2, y: ctl.view.h / 2 }, 1.5); ctl.redraw(); }}><Icon name="zin" size={15} /></button>
-        <button type="button" title="Zoom out" onClick={() => { ctl.view.zoomAt({ x: ctl.view.w / 2, y: ctl.view.h / 2 }, 1 / 1.5); ctl.redraw(); }}><Icon name="zout" size={15} /></button>
+        <button type="button" title="Zoom in" onClick={() => { const v = ctl.activeView; v.zoomAt({ x: v.w / 2, y: v.h / 2 }, 1.5); ctl.redraw(); }}><Icon name="zin" size={15} /></button>
+        <button type="button" title="Zoom out" onClick={() => { const v = ctl.activeView; v.zoomAt({ x: v.w / 2, y: v.h / 2 }, 1 / 1.5); ctl.redraw(); }}><Icon name="zout" size={15} /></button>
       </div>
       {ctx && (
         <div className="mds-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 210), top: Math.min(ctx.y, window.innerHeight - 260) }} onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setCtx(null)}>
@@ -549,8 +570,8 @@ function StatusBar({ ctl, prefs, togglePref }) {
     <button type="button" className={`mds-stoggle ${!disabled && prefs[k] ? "on" : ""}`} disabled={disabled} title={title} onClick={() => togglePref(k)}>{label}</button>);
   return (
     <div className="mds-status">
-      <span className="mds-scoords">{p && u ? `${formatLength(p.x, u)}, ${formatLength(p.y, u)}, ${formatLength(0, u)}` : "—"}</span>
-      <span className="mds-sitem">MODEL</span>
+      <span className="mds-scoords">{p && u ? (ctl.space ? `${p.x.toFixed(1)}, ${p.y.toFixed(1)} mm on paper` : `${formatLength(p.x, u)}, ${formatLength(p.y, u)}, ${formatLength(0, u)}`) : "—"}</span>
+      <span className="mds-sitem" title={ctl?.space ? "Paper space: the sheet is in millimetres" : "Model space: the drawing at full size"}>{ctl?.space ? "PAPER" : "MODEL"}</span>
       <T k="grid" label="GRID" title="Grid (F7)" />
       <T k="snap" label="SNAP" title="Grid snap (F9)" />
       <T k="ortho" label="ORTHO" title="Ortho (F8)" />

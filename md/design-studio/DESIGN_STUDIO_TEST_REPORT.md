@@ -221,3 +221,17 @@ and invalid input are still refused.
 
 Not verified: an exported DXF opened in AutoCAD itself. No AutoCAD is available here, and the open-source checker could not be
 installed. See DXF_COMPATIBILITY_REPORT.md, "Not verified yet".
+
+## 16. Paper layouts and vector PDF (added 2026-12-01)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_plot.test.mjs`: 1:50 / 1:100 / 1:20 / imperial measurements read back from the PDF, curve accuracy, text, line weights, layers, clipping, title block, pdf-lib reading 2-page files, file structure, PdfCanvas rules, scales, layout checks, the LAYOUT command and undo, the 4 real drawings plotted on A1 | 15 / 15 pass |
+| `tests/studio_command_sweep.test.mjs` (now with LAYOUT, MVIEW, PLOT, PUBLISH, PAGESETUP) | 74 / 74 pass |
+| All node tests | 301: 296 pass, 5 TODO, 0 fail |
+| `dev/e2e_layout.mjs` (real browser: + tab, sheet on screen, page setup, title, mouse move / Ctrl+pan of a viewport, MVIEW by two clicks, Ctrl+P and the downloaded PDF **measured 100.0000 mm for 5000 mm at 1:50**, pdf-lib, PUBLISH 2 pages, undo / redo, close and reopen, model plot fit to paper measured 390.000 mm) | 24 / 24 pass |
+| `dev/e2e_command_sweep.mjs` | 73 / 73 pass (now with the 5 layout and plot commands) |
+| Earlier browser suites re-run on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11: all pass |
+| Downloaded PDF opened in Microsoft Edge's PDF viewer (separate renderer) | Looked at: drawn correctly (by eye, not automated) |
+
+Not verified: a printed sheet measured with a scale rule (needs a printer and someone to measure).
