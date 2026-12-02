@@ -1,13 +1,13 @@
 {
   "summary": {
     "generated": "2026-12-02",
-    "referenceCommands": 293,
-    "applicable": 277,
+    "referenceCommands": 294,
+    "applicable": 278,
     "excluded": 16,
-    "verified": 82,
+    "verified": 84,
     "implementedUnverified": 2,
-    "notStarted": 193,
-    "verifiedCoveragePercent": 29.6,
+    "notStarted": 192,
+    "verifiedCoveragePercent": 30.2,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -31,11 +31,13 @@
         "unit": [
           "tests/studio_commands.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
+          "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -128,6 +130,7 @@
       "evidence": {
         "unit": [
           "tests/studio_dxf.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -478,6 +481,7 @@
         "unit": [
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -485,6 +489,7 @@
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_phase3.mjs",
+          "dev/e2e_sysvars.mjs",
           "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -512,6 +517,7 @@
         "unit": [
           "tests/studio_draft2.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -657,6 +663,7 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -1040,6 +1047,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -1723,6 +1731,7 @@
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
+          "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs",
           "dev/e2e_phase3b.mjs (Drafting settings dialog)"
         ]
@@ -2588,6 +2597,7 @@
           "tests/studio_modify.test.mjs",
           "tests/studio_office_standard.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -2597,6 +2607,7 @@
           "dev/e2e_office.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_phase3d.mjs",
+          "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -2918,6 +2929,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -3968,18 +3980,47 @@
       "autocadAliases": [
         "SET"
       ],
-      "studioCommand": null,
+      "studioCommand": "SETVAR",
+      "studioAliases": [
+        "SET"
+      ],
+      "category": "Settings",
+      "specSection": 24,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Show or change a system variable (OSMODE, GRIDUNIT, LUPREC, DIMTXT, TEXTSIZE …); ? lists them. Typing a variable's name at the command line does the same.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_sysvars.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_sysvars.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SYSVDLG",
+      "autocadAliases": [],
+      "studioCommand": "SYSVDLG",
       "studioAliases": [],
       "category": "Settings",
       "specSection": 24,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "System variables: every variable with its value, scope and what it does; search and change them.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

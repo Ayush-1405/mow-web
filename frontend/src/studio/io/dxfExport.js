@@ -247,7 +247,8 @@ export function documentToDxf(doc, { unit = null } = {}) {
         // text point: for radius / diameter the Studio's "at" (where the note goes); otherwise the drawn text position
         xy(11, e.kind === "radius" || e.kind === "diameter" ? e.at : g.text ? g.text.p : G.mid(g.d1, g.d2));
         wi(70, 32 + kinds[e.kind]);
-        w(1, e.text ? dxfString(e.text) : "");
+        // DIMLFAC: AutoCAD would re-measure without the factor, so the scaled value is written as the dimension's text
+        w(1, e.text ? dxfString(e.text) : e.fmt?.lfac > 0 && e.fmt.lfac !== 1 && g.text ? dxfString(g.text.value) : "");
         w(3, "Standard");
         if (Number.isFinite(g.len)) w(42, e.kind === "angular" ? g.len : g.len);
         if (e.kind === "linear" || e.kind === "aligned") {
@@ -450,7 +451,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(0, "SECTION"); w(2, "HEADER");
   w(9, "$ACADVER"); w(1, "AC1015");
   w(9, "$DWGCODEPAGE"); w(3, "ANSI_1252");
-  w(9, "$INSBASE"); xy(10, { x: 0, y: 0 });
+  w(9, "$INSBASE"); xy(10, doc.settings?.insBase || { x: 0, y: 0 });   // INSBASE
   w(9, "$EXTMIN"); xy(10, { x: ex.minX, y: ex.minY });
   w(9, "$EXTMAX"); xy(10, { x: ex.maxX, y: ex.maxY });
   w(9, "$LUNITS"); wi(70, unitName === "in" || unitName === "ft" ? 4 : 2);

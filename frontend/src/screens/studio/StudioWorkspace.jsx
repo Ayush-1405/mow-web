@@ -17,10 +17,13 @@ import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.js
 import { parseScale } from "../../studio/core/layout.js";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 import { ShortcutsDialog } from "./shortcuts.jsx";
+import { SysvarsDialog } from "./sysvars.jsx";
+import { VAR_PREF_DEFAULTS } from "../../studio/core/sysvars.js";
 import { ACTION_BY_ID, chordFromEvent, decide, exclusivePatch, isAltGrChar, keyLabelFor, keymap, sanitizeShortcutPrefs } from "../../studio/core/shortcuts.js";
 
-const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false, clean: false, cmdHidden: false, cmdTall: false };
-const AUTOSAVE_MS = 15000;
+const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false, clean: false, cmdHidden: false, cmdTall: false, ...VAR_PREF_DEFAULTS };
+// autosave interval: SAVETIME (minutes, a preference; 0.25 = every 15 seconds)
+const autosaveMs = (p) => Math.round(Math.max(0.25, Math.min(60, Number(p.saveTime) || VAR_PREF_DEFAULTS.saveTime)) * 60000);
 const STATUS = {
   saved: ["Saved", "ok"], dirty: ["Unsaved changes", "warn"], saving: ["Saving…", "warn"], offline: ["Offline — kept on this device", "err"],
   conflict: ["Not saved — newer version exists", "err"], error: ["Not saved", "err"], readonly: ["Read-only revision", ""],
@@ -76,7 +79,7 @@ export default function StudioWorkspace() {
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
-      history: () => uiRef.current?.history(), shortcuts: () => uiRef.current?.shortcuts(),
+      history: () => uiRef.current?.history(), shortcuts: () => uiRef.current?.shortcuts(), openSysvars: () => uiRef.current?.sysvars(),
     },
   }), [setPref]);
 
@@ -129,15 +132,19 @@ export default function StudioWorkspace() {
   const saveActiveRef = useRef(null);
   saveActiveRef.current = () => saveTab(ctl);
 
+  const saveEvery = autosaveMs(prefs);
   useEffect(() => {
     const iv = setInterval(() => {
       for (const t of tabsRef.current) if (t.dirty && ["dirty", "offline", "error"].includes(t.status)) t.save({ silent: true }).then(bump);
-    }, AUTOSAVE_MS);
+    }, saveEvery);
+    return () => clearInterval(iv);
+  }, [bump, saveEvery]);
+  useEffect(() => {
     const on = () => { setOnline(true); for (const t of tabsRef.current) if (t.dirty && t.status === "offline") t.save({ silent: true }).then(bump); };
     const off = () => setOnline(false);
     const before = (e) => { if (tabsRef.current.some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("online", on); window.addEventListener("offline", off); window.addEventListener("beforeunload", before);
-    return () => { clearInterval(iv); window.removeEventListener("online", on); window.removeEventListener("offline", off); window.removeEventListener("beforeunload", before); };
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); window.removeEventListener("beforeunload", before); };
   }, [bump]);
 
   const closeTab = useCallback((t, force = false) => {
@@ -234,6 +241,7 @@ export default function StudioWorkspace() {
     contextHelp: () => setDialog({ type: "help", tab: "commands", query: ctl?.engine.name || "" }),
     keysRef: () => setDialog({ type: "help", tab: "keys" }),
     shortcuts: () => setDialog({ type: "shortcuts" }),
+    sysvars: () => setDialog({ type: "sysvars" }),
     history: () => { if (prefsRef.current.cmdHidden) { setPref("cmdHidden", false); setPref("cmdTall", true); } else setPref("cmdTall", !prefsRef.current.cmdTall); },
     commandLine: (on) => setPref("cmdHidden", on === undefined ? !prefsRef.current.cmdHidden : !on),
     toggleCommandLine: () => setPref("cmdHidden", !prefsRef.current.cmdHidden),
@@ -388,6 +396,7 @@ export default function StudioWorkspace() {
       )}
       {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
       {dialog?.type === "help" && <HelpDialog tab={dialog.tab} query={dialog.query} shortcuts={prefs.shortcuts} onClose={() => setDialog(null)} />}
+      {dialog?.type === "sysvars" && <SysvarsDialog env={ctl ? ctl.engine.sysvars() : { prefs: () => prefsRef.current, setPref, drawing: null, readOnly: false }} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "shortcuts" && <ShortcutsDialog shortcuts={prefs.shortcuts} onChange={(sp) => setPref("shortcuts", sp)} onClose={() => setDialog(null)} />}
       {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}
       {dialog?.type === "open" && <OpenDrawingDialog openIds={tabs.map((t) => t.meta.drawingId).filter(Boolean)} onClose={() => setDialog(null)} onOpen={(id) => { setDialog(null); openDrawing(id); }} />}

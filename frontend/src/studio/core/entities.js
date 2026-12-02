@@ -11,7 +11,8 @@
 //   dim       { kind: linear|aligned, p1, p2, at (a point on the dimension line), rot (direction; linear = 0 or 90°), h (text height), text? (override) }
 //             kind radius: p1 = centre, p2 = a point on the curve; diameter: p1, p2 = the two ends; angular: c = vertex,
 //             p1 / p2 on the two legs. at = where the dimension line / text goes.
-//             Optional: arrow: "arrow" (default) | "tick" (architectural oblique stroke) | "dot"; as = arrow size (default = h)
+//             Optional: arrow: "arrow" (default) | "tick" (architectural oblique stroke) | "dot"; as = arrow size (default = h);
+//             exe = extension line overshoot (default h/2, DIMEXE), exo = gap at the measured point (default h/4, DIMEXO)
 //   text.width (optional, > 0): multiline text wrapped to that width (MTEXT)
 //   ellipse   { c, ax, ratio, t0, t1 }            (see curves.js)
 //   spline    { deg, ctrl, knots, fit? }           (see curves.js)
@@ -256,7 +257,7 @@ function landing(segs, from, at, h, value) {
  * text (stack: true = fractions drawn stacked), len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
  */
 export function dimGeometry(e, units) {
-  const h = e.h, gap = h * 0.25, over = h * 0.5, ah = e.as > 0 ? e.as : h;
+  const h = e.h, gap = e.exo >= 0 ? e.exo : h * 0.25, over = e.exe >= 0 ? e.exe : h * 0.5, ah = e.as > 0 ? e.as : h;   // DIMEXO / DIMEXE
   const segs = [], arcs = [], marks = [];
   // dimension / extension lines first (they take the dimension's linetype), then the end marks (always solid)
   const done = (g) => ({ ...g, segments: [...segs, ...marks], lineCount: segs.length, text: g.text && (e.fmt?.stack || e.style) ? { ...g.text, ...(e.fmt?.stack ? { stack: true } : {}), ...(e.style ? { style: e.style } : {}) } : g.text });
@@ -514,6 +515,8 @@ const T = {
     transform: (e, m) => {
       const out = { ...e, p1: G.mApply(m, e.p1), p2: G.mApply(m, e.p2), at: G.mApply(m, e.at), h: e.h * G.mUniformScale(m) };
       if (e.as > 0) out.as = e.as * G.mUniformScale(m);
+      if (e.exe >= 0) out.exe = e.exe * G.mUniformScale(m);
+      if (e.exo >= 0) out.exo = e.exo * G.mUniformScale(m);
       if (e.c) out.c = G.mApply(m, e.c);
       if (e.kind === "linear") {
         const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) });
@@ -525,6 +528,7 @@ const T = {
     valid: (e) => DIM_KINDS.includes(e.kind) && finPt(e.p1) && finPt(e.p2) && finPt(e.at) && fin(e.h) && e.h > 0
       && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
       && (e.arrow === undefined || ARROW_TYPES.includes(e.arrow)) && (e.as === undefined || (fin(e.as) && e.as > 0))
+      && (e.exe === undefined || (fin(e.exe) && e.exe >= 0)) && (e.exo === undefined || (fin(e.exo) && e.exo >= 0))
       && (e.fmt === undefined || validDimFormat(e.fmt))
       && (e.assoc === undefined || (e.assoc && typeof e.assoc === "object" && Object.values(e.assoc).every((r) => r && typeof r.id === "string" && Number.isInteger(r.i))))
       && (e.kind === "angular"

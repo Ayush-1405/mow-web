@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-shortcuts` (worktree `wt-keys`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-sysvars` (worktree `wt-vars`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, and this batch (keyboard shortcuts).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, and this batch (system variables).
 
 ## Honest position
 
@@ -24,7 +24,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 0 | Research / audit, register, fixtures | **VERIFIED** | Matrix, computed command register, §44 dataset tests, command sweep (node and browser). |
 | 1 | Workspace, ribbon, properties, command line, tabs, status | **PARTIAL** (core verified) | §6 shortcut engine, clean screen, command line hide, F1 / F2 done (2026-12-02). Missing: docking/floating palettes, customisable toolbars, tool palettes (Ctrl+3), design content (Ctrl+2). |
 | 2 | Precision geometry, drawing, selection, coordinates, units, transforms, undo, persistence | **VERIFIED** (2D) | UCS and 3D input come later. |
-| 3 | Drafting productivity: editing, snaps, tracking, dynamic input, grips, shortcuts, variables | **PARTIAL** | Editing set verified. Missing: dynamic input, SETVAR / system variables, multifunction grips, more snaps (EXT, PAR, APP, NOD, GCE, FROM, M2P). |
+| 3 | Drafting productivity: editing, snaps, tracking, dynamic input, grips, shortcuts, variables | **PARTIAL** | Editing set verified. System variables done (35 of 55 working, SYSTEM_VARIABLES.md). Missing: dynamic input, multifunction grips, more snaps (EXT, PAR, APP, NOD, GCE, FROM, M2P). |
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
@@ -133,6 +133,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | Fixed: the matrix said Ctrl+N works. In a normal browser tab the browser opens a new window instead, and the earlier test could not see that (DevTools keys reach the page directly). Alt+N is now the key that always works. | KEYBOARD_SHORTCUTS.md |
 | Totals | Node: 358 tests, 353 pass, 5 TODO, 0 fail. Browser: e2e_shortcuts 56/56, command sweep 84/84, all earlier suites pass (TEST_REPORT §20). |
 
+## Batch "System variables (§24)" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| `core/sysvars.js`: the 55 §24 variables, each with group, type, scope (drawing / you / Studio), status, Studio default, accepted values, effect and AutoCAD comparison. Each reads and writes the setting the Studio already uses, so dialogs, status bar and SETVAR agree. 35 working, 19 fixed at the one supported value (other values refused with the reason), DIMSTYLE read only. | `tests/studio_sysvars.test.mjs` (21 tests) |
+| SETVAR (alias SET), typing a variable's name, `SETVAR ?` with wildcards, a refused value asks again; Tools › System variables (SYSVDLG) with search and editing. Drawing variables are one undo step; read-only revisions refuse them. | Node + `dev/e2e_sysvars.mjs` (30 checks) + command sweep |
+| New behaviour: CECOLOR / CELTYPE / CELWEIGHT on new objects; TEXTSIZE per drawing (was one height for the whole browser session); DIMSCALE, DIMEXE / DIMEXO (new optional `exe` / `exo` on dimensions), DIMLFAC (`lfac` in the number format; DXF writes the scaled text), DIMDEC, DIMZIN, DIMRND, DIMASSOC; PICKBOX, APERTURE, GRIPS, GRIPSIZE as preferences (were fixed pixels); SNAPUNIT separate from the grid; SAVETIME sets the autosave interval; INSBASE written to and read from DXF. | Same |
+| Correction: the matrix said §24 names 57 variables; it names 55. | SYSTEM_VARIABLES.md |
+| Totals | Node: 381 tests, 376 pass, 5 TODO, 0 fail. Browser: e2e_sysvars 30/30, command sweep 86/86, all earlier suites pass (TEST_REPORT §21). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -195,8 +205,8 @@ See OFFICE_STYLE_REFERENCE.md.
    the company's own title block (needs the file); a printed sheet measured with a scale rule (needs a printer).
 3. ~~§6 shortcut engine~~ **done 2026-12-02**, see KEYBOARD_SHORTCUTS.md. Open: F4 / F5 / F6 / F12 and Ctrl+2 / 3 / 4 need
    their features (3D, isometric drafting, dynamic input, palettes); Firefox / Safari; a person trying the keys in a real window.
-4. **§24 system variables:** typed registry plus SETVAR for the settings that already exist (OSMODE, ORTHOMODE, GRIDMODE,
-   SNAPMODE, POLARANG, LUNITS, LUPREC, DIMTXT, DIMASZ, CURSORSIZE…).
+4. ~~§24 system variables~~ **done 2026-12-02**, see SYSTEM_VARIABLES.md. Open: the 19 fixed variables wait for their features
+   (dynamic input, angle formats, linetype scale, annotative scale, selection cycling, the missing snaps).
 5. **Remaining draw commands:** POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, REGION/BOUNDARY, TABLE, WIPEOUT. Also
    MATCHPROP, ALIGN, PEDIT, GROUP, DRAWORDER, OVERKILL and REVERSE.
 6. **Selection:** fence, polygon, previous, select similar, quick select.
@@ -211,5 +221,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
+node dev/e2e_sysvars.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```
