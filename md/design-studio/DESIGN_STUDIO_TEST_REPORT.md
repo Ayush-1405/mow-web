@@ -422,3 +422,19 @@ profiles were deleted, every browser test now removes its own (`dev/edgeProfile.
 Not verified: Alternate Units and Tolerances are not built (part 2); AutoCAD's own dot and tick sizes are to be checked
 (DIMENSION_STYLES.md); a DXF with the new DIMSTYLE table has not been opened in AutoCAD yet; the dialogs were tried in Edge
 only.
+
+## 28. Dimension Style Manager, part 2: Alternate Units and Tolerances (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dimtol.test.mjs`: deviation, symmetrical, limits; negative lower value with a plus, zero without a sign; precision; DIMTZIN zeros; tolerance after the suffix; feet-inch values with fraction tolerances; angular tolerances in degrees; alternate value after / below, rounding, prefix / suffix, fractions, mm beside inches, its tolerance; switched-off values kept; `<>` / `[]` / plain text; stack baselines by DIMTOLJ and DIMTFAC, how far a stack reaches, text above the line moved clear of it, two lines spaced to clear the line; the renderer's runs, separators and signs lined up; style cleaning, dimLook, Modify follows, Compare rows, a document keeps them; DIMZIN / DIMTZIN / DIMALTZ numbers; typed DIMTP / DIMTM / DIMTOL / DIMLIM / DIMTDEC / DIMTFAC / DIMALT / DIMALTF / DIMALTD; DXF DIMSTYLE groups (71 72 47 48 272 283 146 170 171 273 143, DIMPOST `<>\X`, DIMAPOST), the block's `{\H0.7x;\S+0.10^-0.05;}` and limits, out and back; a drawn tolerance without one in the style (as DWG) kept after the live value | 10 / 10 pass |
+| All node tests | 505: 500 pass, 5 TODO, 0 fail |
+| `dev/e2e_dimtol.mjs` (headless Edge, real clicks and keys): New style TOL; Tolerances tab greyed out at None; Deviation (precision from the value, upper 0.5, lower 0.2, height 0.7, bottom); the preview gets more ink; None and back keeps the values; Alternate Units off at first, ticked = 0.03937 and 2 decimals, below, a " suffix; alternate tolerance opens; OK saves it all; a dimension drawn in TOL writes 4000 +0.50/-0.20 over the line and [157.48" +0.02/-0.01] under it; Modify › Limits: 4000.50/3999.80 and the inch limits; Basic ticks the Text tab's frame, the dimension is framed, the style keeps the values off; Properties: Tolerance None / Alt Off, Symmetrical shows only the upper value, 0.3 gives ±0.30 and the alternate value with the style's settings; one Ctrl+Z; DIMTP / DIMTM / DIMTOL typed give ± on a new dimension and <style overrides> in the manager | 24 / 24 pass |
+| Earlier browser suites on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, command sweep 116, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, draw2 23, edit2 21, table_region 18, select 28, textedit 23, dwg_import samples 1–4 11/11 each: all pass. sysvars and dimstylemgr failed 2 and 1 checks that counted the variables (11 → 20 DIM*, 61 → 70) and expected "not built yet" on the Alternate Units tab; updated, then 30 / 30 and 31 / 31 |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | The Tolerances and Alternate Units tabs with the preview; a dimension with deviation and the alternate value below; Properties. Fixed after looking: the alternate line's stack touched the dimension line (the two lines are now spaced to clear it) |
+
+Changed on purpose: DIMZIN written for feet-inch styles (0 and 3 were swapped) and decimal styles (no feet part).
+
+Not verified: an exported DXF with tolerances opened in AutoCAD; the AutoCAD behaviours listed under "To check" in
+DIMENSION_STYLES.md; Edge only.

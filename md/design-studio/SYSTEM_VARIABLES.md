@@ -157,3 +157,20 @@ Both are browser preferences (like PICKBOX), so they are not written to DXF.
 | SELECTSIMILARMODE | You | 130 | 0 to 255 | What SELECTSIMILAR compares besides the kind of object: 1 colour, 2 layer, 4 linetype, 8 linetype scale, 16 lineweight, 32 plot style, 64 object style, 128 name (block). 130 = layer and name, as AutoCAD. 8 and 32 change nothing here (objects have no linetype scale or plot style of their own). SELECTSIMILAR › SEttings switches the parts. |
 
 A browser preference like PICKSTYLE: not written to DXF. 41 variables now work (35 of §24 plus 6 that came with later work).
+## Added with tolerances and alternate units (2026-12-02, Dimension Style Manager part 2)
+
+They change the current dimension settings (shown as `<style overrides>` in DIMSTYLE), as the other DIM variables do. Details: DIMENSION_STYLES.md.
+
+| Variable | Scope | Default | Values | Effect |
+|---|---|---|---|---|
+| DIMTOL | Drawing | 0 | 0 or 1 | Tolerances after the value: ±DIMTP when DIMTP = DIMTM, otherwise +DIMTP over -DIMTM. Turns DIMLIM off. |
+| DIMLIM | Drawing | 0 | 0 or 1 | Limits: value + DIMTP over value - DIMTM, in place of the value. Turns DIMTOL off. |
+| DIMTP | Drawing | 0 | a number | Upper tolerance, in the unit dimensions are written in. Kept while DIMTOL and DIMLIM are 0, as AutoCAD. |
+| DIMTM | Drawing | 0 | a number | Lower tolerance, written with a minus (a negative value with a plus). Kept while off. |
+| DIMTDEC | Drawing | 2 | 0 to 8 | Decimal places of the tolerances. |
+| DIMTFAC | Drawing | 1 | > 0, up to 10 | Height of tolerances and stacked fractions against the text. |
+| DIMALT | Drawing | 0 | 0 or 1 | The alternate value in [brackets]. |
+| DIMALTF | Drawing | 0.03937 (1/25.4) | > 0 | Alternate value = written value × this. A new millimetre drawing starts at inches beside millimetres; AutoCAD's imperial template has 25.4. |
+| DIMALTD | Drawing | 2 | 0 to 8 (fractions 0 to 6) | Decimal places (or smallest fraction) of the alternate value. |
+
+All are written to DXF in the DIMSTYLE table. 50 variables now work (35 of §24 plus 15 that came with later work).

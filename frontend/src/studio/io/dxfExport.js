@@ -121,18 +121,27 @@ export function documentToDxf(doc, { unit = null } = {}) {
   }
   function writeText(t, owner, base, preset = null) {
     // t in export units; single line → TEXT, several lines or a box width → MTEXT
-    const multi = t.width > 0 || /\n/.test(t.value) || !!preset || !!t.stack;
+    const multi = t.width > 0 || /\n/.test(t.value) || !!preset || !!t.stack || DF.hasStack(t.value);
     if (multi) {
       common("MTEXT", owner, base, "AcDbMText", preset);
-      xy(10, t.p); w(40, t.h); w(41, t.width > 0 ? t.width : 0);
-      const v = { top: 1, middle: 4, bottom: 7, baseline: 7 }[t.vAlign || "top"] ?? 1;
+      // several lines on the first one's baseline (a dimension's alternate value below): MTEXT's top, a text height above it
+      const baseTop = t.vAlign === "baseline" && /\n/.test(t.value), r0 = t.rot || 0;
+      xy(10, baseTop ? { x: t.p.x - Math.sin(r0) * t.h, y: t.p.y + Math.cos(r0) * t.h } : t.p); w(40, t.h); w(41, t.width > 0 ? t.width : 0);
+      const v = baseTop ? 1 : { top: 1, middle: 4, bottom: 7, baseline: 7 }[t.vAlign || "top"] ?? 1;
       wi(71, v + ({ left: 0, center: 1, right: 2 }[t.hAlign || "left"] ?? 0)); wi(72, 1);
       let s = mtextString(t.value);
       // stacked fractions as AutoCAD writes them: 81\S1/2;" (no space between the whole number and the fraction)
       if (t.stack) s = s.replace(/(\d) (\d+)\/(\d+)/g, "$1\\S$2/$3;").replace(/(^|[^\dS])(\d+)\/(\d+)(?!;)/g, "$1\\S$2/$3;");
+      // tolerances as AutoCAD writes them: \S+0.10^-0.05; (a tolerance stack), at DIMTFAC × the height (\H0.7x;)
+      if (DF.hasStack(t.value)) {
+        const f = t.tol?.f > 0 ? t.tol.f : 1, H = f !== 1 ? `\\H${num(f)}x;` : "";
+        s = s.replace(/\\U\+E020(.*?)\\U\+E021(.*?)\\U\+E022/g, (m, a, b) => `{${H}\\S${a}^${b};}`)
+          .replace(/\\U\+E020(.*?)\\U\+E022/g, (m, a) => (H ? `{${H}${a}}` : a));
+      }
       for (let i = 0; i + 250 < s.length; i += 250) w(3, s.slice(i, i + 250));
       w(1, s.slice(Math.floor(Math.max(0, s.length - 1) / 250) * 250));
       w(7, dxfString(styleOfName(t.style))); w(11, Math.cos(t.rot || 0)); w(21, Math.sin(t.rot || 0)); w(31, 0);
+      if (t.ls > 0) { wi(73, 2); w(44, t.ls / E.TEXT_LINE_SPACING); }      // line spacing exactly, × AutoCAD's 5/3 of the height
       return;
     }
     common("TEXT", owner, base, "AcDbText");
@@ -512,7 +521,10 @@ export function documentToDxf(doc, { unit = null } = {}) {
     const L = (v) => v / U.mm, f = st.fmt || null, txt = st.textHeight > 0 ? L(st.textHeight) : stdDimH;
     const aci = (c) => (c && c !== "byblock" ? colourCodes(c).aci : 0);
     rec("DIMSTYLE", H_.dimstyle, "AcDbDimStyleTableRecord", 105); w(2, dxfString(st.name) || "Standard"); wi(70, 0);
-    if (f?.prefix || f?.suffix) w(3, dxfString(`${f.prefix || ""}<>${f.suffix || ""}`));
+    // DIMPOST (prefix<>suffix; \X = the alternate value below the line) and DIMAPOST (prefix[]suffix)
+    const below = !!st.alt?.below && !st.alt.off;
+    if (f?.prefix || f?.suffix || below) w(3, dxfString(`${f?.prefix || ""}<>${f?.suffix || ""}${below ? "\\X" : ""}`));
+    if (st.alt?.fmt.prefix || st.alt?.fmt.suffix) w(4, dxfString(`${st.alt.fmt.prefix || ""}[]${st.alt.fmt.suffix || ""}`));
     w(40, st.scale > 0 ? st.scale : 1); w(41, st.arrowSize > 0 ? L(st.arrowSize) : txt); w(42, st.exo >= 0 ? L(st.exo) : txt * 0.25); w(43, 0);
     w(44, st.exe >= 0 ? L(st.exe) : txt * 0.5);
     if (f?.rnd > 0) w(45, L(f.rnd * (f.kind === "dec" || f.kind === "sci" ? DF.MM_PER_UNIT[f.unit] : 25.4)));
@@ -532,6 +544,18 @@ export function documentToDxf(doc, { unit = null } = {}) {
     wi(277, f ? { sci: 1, dec: 2, eng: 3, arch: 4, frac: 5 }[f.kind] : doc.settings?.units?.format === "ftin" ? 4 : 2);
     wi(278, (f?.dsep ?? ".").charCodeAt(0)); wi(279, st.tmove ?? 0); wi(280, st.just ?? 0); wi(281, st.sd1 ? 1 : 0); wi(282, st.sd2 ? 1 : 0);
     wi(288, st.upt ? 1 : 0); wi(289, st.atfit ?? 3);
+    // tolerances (DIMTP / DIMTM in drawing units) and alternate units (DIMALTF from drawing units to the alternate value)
+    const shownMm = f ? (f.kind === "dec" || f.kind === "sci" ? DF.MM_PER_UNIT[f.unit] : 25.4) : (doc.settings?.units?.format === "ftin" ? 25.4 : DF.MM_PER_UNIT[doc.settings?.units?.format] || 1);
+    const T = st.tol, A = st.alt;
+    if (T) {
+      w(47, L(T.up * shownMm)); w(48, L((T.m === "sym" ? T.up : T.lo) * shownMm));
+      wi(71, !T.off && T.m !== "lim" ? 1 : 0); wi(72, !T.off && T.m === "lim" ? 1 : 0); wi(272, T.prec); wi(283, T.j ?? 1); wi(284, vz("DIMTZIN"));
+      wi(274, T.altPrec ?? 2); wi(286, vz("DIMALTTZ"));
+    }
+    if (A) {
+      wi(170, A.off ? 0 : 1); w(143, (A.f * U.mm) / shownMm); wi(171, vz("DIMALTD")); wi(273, vz("DIMALTU")); wi(285, vz("DIMALTZ"));
+      if (A.fmt.rnd > 0) w(148, A.fmt.rnd);
+    }
     w(340, styleHandles.get(styleOfName(st.textStyle).toUpperCase()) || styleH);
     wi(371, st.lineweight !== undefined ? Math.round(st.lineweight * 100) : -2); wi(372, (st.lwe ?? st.lineweight) !== undefined ? Math.round((st.lwe ?? st.lineweight) * 100) : -2);
   }

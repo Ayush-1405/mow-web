@@ -1,6 +1,7 @@
 // Mood Design Studio — AutoCAD's Dimension Style Manager (DIMSTYLE): the styles list with a preview, Set Current, New,
 // Modify, Override, Compare; the New / Modify / Override dialog with its tabs (Lines, Symbols and Arrows, Text, Fit,
-// Primary Units) and a live preview drawn by the Studio's own renderer, so the preview is exactly what the drawing shows.
+// Primary Units, Alternate Units, Tolerances) and a live preview drawn by the Studio's own renderer, so the preview is
+// exactly what the drawing shows.
 import React, { useEffect, useRef, useState } from "react";
 import * as E from "../../studio/core/entities.js";
 import * as DS from "../../studio/core/dimstyles.js";
@@ -291,6 +292,113 @@ function UnitsTab({ v, set, units }) {
     </Group>
   </>;
 }
+/** mm per unit the primary value is written in (a decimal unit, or inches for feet-inches, engineering and fractions). */
+const shownMmOf = (v, units) => (v.fmt ? (v.fmt.kind === "dec" || v.fmt.kind === "sci" ? MM_PER_UNIT[v.fmt.unit] : 25.4)
+  : units.format === "ftin" ? 25.4 : MM_PER_UNIT[units.format] || 1);
+const DECIMALS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((p) => [p, p ? `0.${"0".repeat(p)}` : "0"]);
+const ALT_KINDS = [["sci", "Scientific"], ["dec", "Decimal"], ["eng", "Engineering"], ["archs", "Architectural Stacked"], ["fracs", "Fractional Stacked"],
+  ["arch", "Architectural"], ["frac", "Fractional"]];
+/** The alternate units AutoCAD starts with: inches beside a metric drawing, millimetres beside an imperial one. */
+function defaultAlt(v, units) {
+  const mm = shownMmOf(v, units), metric = !(mm === 25.4 || mm === 304.8);
+  return metric ? { f: mm / 25.4, fmt: { kind: "dec", prec: 2 } } : { f: mm, fmt: { kind: "dec", prec: 0 } };
+}
+function AltTab({ v, set, units }) {
+  const a = v.alt || null;             // switched off: kept (off: true) with its settings, as AutoCAD keeps DIMALTF … with DIMALT 0
+  const f = a?.fmt || null;
+  const setA = (patch) => { const next = { ...a, ...patch }; for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]; set("alt", next); };
+  const setF = (patch) => { const next = { ...f, ...patch }; for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]; setA({ fmt: next }); };
+  const kindKey = f ? (f.stack && (f.kind === "arch" || f.kind === "frac") ? `${f.kind}s` : f.kind) : "dec";
+  const pickKind = (k) => {
+    const stackedKind = k === "archs" || k === "fracs", kind = stackedKind ? k.slice(0, -1) : k;
+    const fracKind = kind === "arch" || kind === "frac";
+    setF({ kind, ...(fracKind ? { den: f?.den || 16, prec: undefined, stack: stackedKind || undefined } : { prec: f?.prec ?? 2, den: undefined, stack: undefined }),
+      sep: kind === "arch" || kind === "eng" ? "-" : undefined });
+  };
+  const fracLike = f && (f.kind === "arch" || f.kind === "frac"), feet = f && (f.kind === "arch" || f.kind === "eng");
+  const off = !a || !!a.off;
+  return <>
+    <Check checked={!off} onChange={(c) => set("alt", a ? { ...a, off: c ? undefined : true } : c ? defaultAlt(v, units) : undefined)} label="Display alternate units" testid="ds-alt" />
+    <Group title="Alternate units">
+      <Row label="Unit format"><select aria-label="Alternate unit format" data-testid="ds-altu" disabled={off} value={kindKey} onChange={(e) => pickKind(e.target.value)}>
+        {ALT_KINDS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Row>
+      <Row label="Precision"><select aria-label="Alternate precision" data-testid="ds-altd" disabled={off} value={String(fracLike ? f.den : f?.prec ?? 2)} onChange={(e) => setF(fracLike ? { den: Number(e.target.value) } : { prec: Number(e.target.value) })}>
+        {fracLike ? [1, 2, 4, 8, 16, 32, 64].map((d) => <option key={d} value={String(d)}>{d === 1 ? "0\"" : `0 1/${d}"`}</option>)
+          : DECIMALS.map(([p, n]) => <option key={p} value={String(p)}>{n}</option>)}</select></Row>
+      <Row label="Multiplier for alt units" title="The alternate value is the primary value times this (DIMALTF)">
+        <NumberField value={a?.f ?? defaultAlt(v, units).f} onChange={(x) => setA({ f: x })} label="Multiplier for alt units" testid="ds-altf" disabled={off} minExclusive /></Row>
+      <Row label="Round distances to"><NumberField value={f?.rnd ?? 0} onChange={(x) => setF({ rnd: x || undefined })} label="Round distances to" testid="ds-altrnd" disabled={off} /></Row>
+      <Row label="Prefix"><input aria-label="Alternate prefix" data-testid="ds-altprefix" disabled={off} value={f?.prefix || ""} maxLength={40} onChange={(e) => setF({ prefix: e.target.value || undefined })} style={{ width: 110 }} /></Row>
+      <Row label="Suffix"><input aria-label="Alternate suffix" data-testid="ds-altsuffix" disabled={off} value={f?.suffix || ""} maxLength={40} onChange={(e) => setF({ suffix: e.target.value || undefined })} style={{ width: 110 }} /></Row>
+    </Group>
+    <Group title="Zero suppression">
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        <Check checked={f?.zLead} disabled={off || fracLike} onChange={(c) => setF({ zLead: c || undefined })} label="Leading" testid="ds-altzlead" />
+        <Check checked={f?.trim} disabled={off || fracLike} onChange={(c) => setF({ trim: c || undefined })} label="Trailing" testid="ds-altztrail" />
+        <Check checked={feet && !f.zeroFt} disabled={off || !feet} onChange={(c) => setF({ zeroFt: c ? undefined : true })} label="0 feet" testid="ds-altz0ft" />
+        <Check checked={f?.z0in} disabled={off || !feet} onChange={(c) => setF({ z0in: c || undefined })} label="0 inches" testid="ds-altz0in" />
+      </div>
+    </Group>
+    <Group title="Placement">
+      <Radio name="altpos" checked={!a?.below} disabled={off} onChange={() => setA({ below: undefined })} label="After primary value" testid="ds-alt-after" />
+      <Radio name="altpos" checked={!!a?.below} disabled={off} onChange={() => setA({ below: true })} label="Below primary value" testid="ds-alt-below" />
+    </Group>
+  </>;
+}
+const TOL_METHOD_LIST = [["", "None"], ["sym", "Symmetrical"], ["dev", "Deviation"], ["lim", "Limits"], ["basic", "Basic"]];
+function TolTab({ v, set, units }) {
+  const t = v.tol || null;             // None / Basic keep the values (off: true), as AutoCAD keeps DIMTP / DIMTM
+  const method = t && !t.off ? t.m : v.frame ? "basic" : "";
+  const kind = v.fmt?.kind || (units.format === "ftin" ? "arch" : "dec");
+  const fracLike = kind === "arch" || kind === "frac", feet = kind === "arch" || kind === "eng";
+  const setT = (patch) => { const next = { ...t, ...patch }; for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]; set("tol", next); };
+  const pick = (m) => {
+    if (!m || m === "basic") { if (t) set("tol", { ...t, off: true }); set("frame", m === "basic" ? true : undefined); return; }
+    const prec = t?.prec ?? (fracLike ? 4 : Math.max(0, Math.min(8, v.fmt?.prec ?? units.precision ?? 2)));
+    const { m: _m, off: _o, ...rest } = t || {};
+    set("tol", { ...rest, m, up: t?.up ?? 0, lo: m === "sym" ? t?.up ?? 0 : t?.lo ?? 0, prec });
+    if (method === "basic") set("frame", undefined);
+  };
+  const off = !t || !!t.off;
+  const altOn = !!v.alt && !v.alt.off;
+  const precList = fracLike ? [0, 1, 2, 3, 4, 5, 6].map((p) => [p, p ? `1/${2 ** p}` : "0\""]) : DECIMALS;
+  return <>
+    <Group title="Tolerance format">
+      <Row label="Method"><select aria-label="Tolerance method" data-testid="ds-tolm" value={method} onChange={(e) => pick(e.target.value)}>
+        {TOL_METHOD_LIST.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Row>
+      <Row label="Precision"><select aria-label="Tolerance precision" data-testid="ds-tdec" disabled={off} value={String(t?.prec ?? 2)} onChange={(e) => setT({ prec: Number(e.target.value) })}>
+        {precList.map(([p, n]) => <option key={p} value={String(p)}>{n}</option>)}</select></Row>
+      <Row label="Upper value" title="DIMTP, in the unit the value is written in">
+        <NumberField value={t?.up ?? 0} onChange={(x) => setT({ up: x, ...(t?.m === "sym" ? { lo: x } : {}) })} label="Upper value" testid="ds-tp" disabled={off} min={-1e9} /></Row>
+      <Row label="Lower value" title="DIMTM: written with a minus sign (a negative value is written with a plus)">
+        <NumberField value={t?.m === "sym" ? t.up : t?.lo ?? 0} onChange={(x) => setT({ lo: x })} label="Lower value" testid="ds-tm" disabled={off || t?.m === "sym"} min={-1e9} /></Row>
+      <Row label="Scaling for height" title="DIMTFAC: the height of the tolerance against the value (the same setting as the fraction height scale)">
+        <NumberField value={v.tfac ?? 1} onChange={(x) => set("tfac", x === 1 ? undefined : x)} label="Scaling for height" testid="ds-tfac2" disabled={off} minExclusive max={10} /></Row>
+      <Row label="Vertical position"><select aria-label="Vertical position" data-testid="ds-tolj" disabled={off} value={String(t?.j ?? 1)} onChange={(e) => setT({ j: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}>
+        <option value="2">Top</option><option value="1">Middle</option><option value="0">Bottom</option></select></Row>
+    </Group>
+    <Group title="Tolerance alignment">
+      <Radio name="taln" checked={(t?.aln ?? 0) === 0} disabled={off} onChange={() => setT({ aln: undefined })} label="Align decimal separators" testid="ds-taln-0" />
+      <Radio name="taln" checked={t?.aln === 1} disabled={off} onChange={() => setT({ aln: 1 })} label="Align operational symbols" testid="ds-taln-1" />
+    </Group>
+    <Group title="Zero suppression">
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        <Check checked={t?.zLead} disabled={off || fracLike} onChange={(c) => setT({ zLead: c || undefined })} label="Leading" testid="ds-tzlead" />
+        <Check checked={t?.trim} disabled={off || fracLike} onChange={(c) => setT({ trim: c || undefined })} label="Trailing" testid="ds-tztrail" />
+        <Check checked={t && feet && !t.zeroFt} disabled={off || !feet} onChange={(c) => setT({ zeroFt: c ? undefined : true })} label="0 feet" testid="ds-tz0ft" />
+        <Check checked={t?.z0in} disabled={off || !feet} onChange={(c) => setT({ z0in: c || undefined })} label="0 inches" testid="ds-tz0in" />
+      </div>
+    </Group>
+    <Group title="Alternate unit tolerance">
+      <Row label="Precision"><select aria-label="Alternate tolerance precision" data-testid="ds-alttd" disabled={off || !altOn} value={String(t?.altPrec ?? 2)} onChange={(e) => setT({ altPrec: Number(e.target.value) })}>
+        {DECIMALS.map(([p, n]) => <option key={p} value={String(p)}>{n}</option>)}</select></Row>
+      <div style={{ display: "flex", gap: 14 }}>
+        <Check checked={t?.altZLead} disabled={off || !altOn} onChange={(c) => setT({ altZLead: c || undefined })} label="Leading" testid="ds-alttzlead" />
+        <Check checked={t?.altTrim} disabled={off || !altOn} onChange={(c) => setT({ altTrim: c || undefined })} label="Trailing" testid="ds-alttztrail" />
+      </div>
+    </Group>
+  </>;
+}
 const TABS = [["lines", "Lines"], ["symbols", "Symbols and Arrows"], ["text", "Text"], ["fit", "Fit"], ["units", "Primary Units"], ["alt", "Alternate Units"], ["tol", "Tolerances"]];
 
 /** New / Modify / Override (AutoCAD's dialog of the same names). onOk(vars). */
@@ -312,7 +420,8 @@ export function DimStyleEditor({ title, initial, units, textStyles, onOk, onCanc
           {tab === "text" && <TextTab {...props} />}
           {tab === "fit" && <FitTab {...props} />}
           {tab === "units" && <UnitsTab {...props} />}
-          {(tab === "alt" || tab === "tol") && <p className="mds-note" data-testid="ds-notbuilt">{tab === "alt" ? "Alternate units (a second value in [brackets], for example inches beside millimetres)" : "Tolerances (± values, limits, basic dimensions)"} are not built yet. They come next.</p>}
+          {tab === "alt" && <AltTab {...props} />}
+          {tab === "tol" && <TolTab {...props} />}
         </div>
         <div><DimPreview vars={v} units={units} textStyles={textStyles} /></div>
       </div>

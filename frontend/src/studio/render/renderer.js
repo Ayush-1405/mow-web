@@ -184,11 +184,11 @@ function drawText(ctx, view, e, color) {
   setFont(ctx, family(+px.toFixed(1)));
   ctx.textAlign = e.hAlign === "center" ? "center" : e.hAlign === "right" ? "right" : "left";
   ctx.textBaseline = V_BASE[e.vAlign] || "alphabetic";
-  const step = px * E.TEXT_LINE_SPACING;
+  const step = px * (e.ls > 0 ? e.ls : E.TEXT_LINE_SPACING);
   // multi-line text grows downwards from the anchor (top / baseline) or around it (middle / bottom)
   const n = lines.length;
   const y0 = e.vAlign === "middle" ? -((n - 1) * step) / 2 : e.vAlign === "bottom" ? -(n - 1) * step : 0;
-  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, +px.toFixed(1), family, e.stack || false));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, +px.toFixed(1), family, e.stack || false, e.tol || null));
   ctx.restore();
 }
 

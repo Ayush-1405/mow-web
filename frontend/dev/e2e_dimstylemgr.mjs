@@ -205,7 +205,7 @@ try {
   check("the preview follows the edits (red dimension lines drawn)", (await redIn("dim-preview")) > 20, String(await redIn("dim-preview")));
   await shot("02-new-style-units");
   for (const t of ["lines", "symbols", "text", "fit", "alt"]) { await clickEl(`[data-testid=ds-tab-${t}]`); await shot(`03-tab-${t}`); }
-  check("Alternate Units says plainly that it is not built yet", /not built yet/.test(await textOf("[data-testid=ds-notbuilt]")));
+  check("Alternate Units opens its own page (Display alternate units, off to start with)", (await exists("ds-page-alt")) && (await evaluate(`${byTestId("ds-alt")}?.checked`)) === false);
   await clickEl("[data-testid=ds-ok]");
   await saveNow();
   let doc = await docOf();

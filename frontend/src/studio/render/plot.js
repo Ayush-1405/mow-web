@@ -105,7 +105,7 @@ let textStyles = null;
 function drawText(ctx, view, t, ink) {
   const size = t.h * view.scale;
   if (!(size > 0)) return;
-  const s = view.toScreen(t.p), lines = E.textLines(t), step = size * E.TEXT_LINE_SPACING, n = lines.length;
+  const s = view.toScreen(t.p), lines = E.textLines(t), step = size * (t.ls > 0 ? t.ls : E.TEXT_LINE_SPACING), n = lines.length;
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(-(t.rot || 0));
@@ -120,7 +120,7 @@ function drawText(ctx, view, t, ink) {
   ctx.textBaseline = V_BASE[t.vAlign] || "alphabetic";
   const y0 = t.vAlign === "middle" ? -((n - 1) * step) / 2 : t.vAlign === "bottom" ? -(n - 1) * step : 0;
   ctx.setLineDash([]);
-  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, f.css, t.stack || false));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, f.css, t.stack || false, t.tol || null));
   ctx.restore();
 }
 
