@@ -96,6 +96,9 @@
 .mds-prow input.bad { border-color: var(--c-err); }
 .mds-prow .ro { color: #c3cad5; }
 .mds-perr { color: var(--c-err); padding: 6px 8px; }
+.mds-pok { color: var(--c-ok); padding: 6px 8px; }
+.mds-varin { width: 100%; min-width: 120px; box-sizing: border-box; background: #14171b; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 3px 6px; font: inherit; }
+.mds-varin:focus { outline: none; border-color: var(--c-accent); }
 .mds-pnote { color: var(--c-soft); padding: 6px 8px; }
 
 /* command line */

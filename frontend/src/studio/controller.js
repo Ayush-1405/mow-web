@@ -10,18 +10,17 @@ import { View, drawBase, drawOverlay } from "./render/renderer.js";
 import { drawPaperView, viewportAt } from "./render/plot.js";
 import * as L from "./core/layout.js";
 import * as api from "./api.js";
+import { VAR_PREF_DEFAULTS, isSysvar } from "./core/sysvars.js";
 
-const PICK_PX = 6;       // pick box half-size in screen pixels
-const SNAP_PX = 12;      // object snap aperture in screen pixels
+// pick box (PICKBOX), object snap aperture (APERTURE) and grips (GRIPS, GRIPSIZE) are user preferences, in screen pixels
 const DRAG_PX = 4;       // movement before a press becomes a drag
-const GRIP_PX = 7;
 const TRACK_PX = 8;      // how close the cursor must be to a tracking path
 const DWELL_MS = 350;    // pause this long on a snap point to acquire it for object snap tracking
 const MAX_ACQUIRED = 5;
 
 // commands that make sense while a paper layout is shown (everything else draws in model space: switch to Model first)
 const PAPER_COMMANDS = new Set(["LAYOUT", "MVIEW", "PLOT", "PUBLISH", "PAGESETUP", "UNDO", "REDO", "SAVE", "HELP", "REGEN", "LAYER", "UNITS",
-  "DXFOUT", "DXFIN", "DIMSTYLE", "STYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST"]);
+  "DXFOUT", "DXFIN", "DIMSTYLE", "STYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST", "SETVAR", "SYSVDLG", "CUI"]);
 
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
@@ -65,8 +64,10 @@ export class TabController {
         zoomWindow: (r) => { this.view.fit(r, 0.02); this.redraw(); },
         panBy: (dx, dy) => { this.view.cx -= dx; this.view.cy -= dy; this.redraw(); },
         /** world distance of the pick box (TRIM / EXTEND / FILLET pick objects by clicking them) */
-        pickTolerance: () => PICK_PX / this.view.scale,
+        pickTolerance: () => this.pickPx / this.view.scale,
+        pickPx: () => this.pickPx,
       },
+      sysvars: () => ({ prefs: () => this.env.prefs(), setPref: (k, v) => { this.env.setPref(k, v); this.redraw(); }, drawing: this.drawing, readOnly: this.readOnly }),
       host: (name) => this.hostCommand(name),
       onLog: () => this.emit(),
       onPrompt: () => { this.emit(); this.redrawOverlay(); },
@@ -93,6 +94,8 @@ export class TabController {
 
   get dirty() { return !this.meta.readOnly && this.drawing.rev !== this.savedRev; }
   get readOnly() { return !!this.meta.readOnly; }
+  /** PICKBOX: half-size of the pick box in screen pixels. */
+  get pickPx() { return this.env.prefs().pickbox || VAR_PREF_DEFAULTS.pickbox; }
 
   onDrawingChange() {
     // a layout removed (undo, delete): back to model space; a removed viewport is no longer selected
@@ -136,6 +139,7 @@ export class TabController {
       case "COMMANDLINEHIDE": ui.commandLine?.(false); break;
       case "TEXTSCR": ui.history?.(); break;
       case "CUI": ui.shortcuts?.(); break;
+      case "SYSVDLG": ui.openSysvars?.(); break;
       case "PAGESETUP":
         if (!this.layout) { const first = (this.drawing.doc.layouts || [])[0]; if (first) this.setSpace(first.id); else { this.engine.log("There is no layout yet. Type LAYOUT N to make one."); break; } }
         ui.openPageSetup?.(); break;
@@ -164,7 +168,8 @@ export class TabController {
   }
   /** Run a command; when the user has typed it, the engine logs it. */
   run(name) {
-    if (this.readOnly && !["ZOOM", "PAN", "DIST", "AREA", "HELP", "REGEN", "SELECTALL", "COPYCLIP"].includes(this.engine.resolve(name))) {
+    // read-only revisions: viewing commands, and SETVAR (user settings change; drawing settings are refused by SETVAR itself)
+    if (this.readOnly && !["ZOOM", "PAN", "DIST", "AREA", "HELP", "REGEN", "SELECTALL", "COPYCLIP", "SETVAR", "SYSVDLG"].includes(this.engine.resolve(name)) && !isSysvar(name)) {
       this.engine.log("This is a read-only revision. Use File > Save revision as copy to edit it.");
       this.emit();
       return;
@@ -259,7 +264,7 @@ export class TabController {
         return;
       }
       if (this._needBase && this.baseCanvas) {
-        drawBase(this.baseCanvas, { drawing: this.drawing, view: this.view, selection: this.selection, themeName: p.theme, grid: p.grid, lwt: p.lwt, gridBase: this.drawing.doc.settings.grid || 100 });
+        drawBase(this.baseCanvas, { drawing: this.drawing, view: this.view, selection: this.selection, themeName: p.theme, grid: p.grid, lwt: p.lwt, gridBase: this.drawing.doc.settings.grid || 100, grips: p.grips !== false, gripSize: p.gripSize || VAR_PREF_DEFAULTS.gripSize });
         this._needBase = false;
       }
       if (this._needOverlay && this.overlayCanvas) { drawOverlay(this.overlayCanvas, this.view, this.overlayState(), p.theme); this._needOverlay = false; }
@@ -358,7 +363,7 @@ export class TabController {
     // picking an object (TRIM, EXTEND, FILLET ...): the exact cursor position, no snap / ortho / grid
     if (req?.pick && this.press?.mode !== "grip") return { raw, point: raw, snap: null };
     let snap = null, guides = null;
-    if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: SNAP_PX / this.view.scale, exclude, base });
+    if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: (p.aperture || VAR_PREF_DEFAULTS.aperture) / this.view.scale, exclude, base });
     let pt = snap ? snap.point : raw;
     // Shift held while giving a point reverses ortho for as long as it is held (AutoCAD's temporary override)
     const ortho = !!p.ortho !== !!(this.tempOrtho && base && !req?.noOrtho);
@@ -372,7 +377,7 @@ export class TabController {
     if (!snap && !guides) {
       if (ortho && base && !req?.noOrtho) pt = orthoPoint(base, pt);
       if (p.snap) {
-        const g = this.drawing.doc.settings.grid || 100;
+        const g = this.drawing.doc.settings.snapUnit || this.drawing.doc.settings.grid || 100;   // SNAPUNIT (0 = the grid)
         const q = gridSnap(pt, g);
         pt = ortho && base && !req?.noOrtho ? (pt.x === base.x ? { x: base.x, y: q.y } : { x: q.x, y: base.y }) : q;
         snap = { point: pt, type: "grid" };
@@ -418,7 +423,7 @@ export class TabController {
       press.preview = e ? E.moveGrip(e, press.grip.index, r.point) : null;
     }
     if (!press && (!this.engine.request || this.engine.request.want === "selection" || this.engine.request.pick)) {
-      const id = pickAt(this.drawing, r.raw, PICK_PX / this.view.scale);
+      const id = pickAt(this.drawing, r.raw, this.pickPx / this.view.scale);
       this.hover = id ? this.drawing.get(id) : null;
     } else this.hover = null;
     this.redrawOverlay();
@@ -426,7 +431,9 @@ export class TabController {
   }
   pointerLeave() { this.cursor = null; this.snap = null; this.hover = null; this.redrawOverlay(); }
   gripAt(s) {
-    if (this.readOnly || this.engine.request || this.selection.length > 200) return null;
+    const p = this.env.prefs();
+    if (this.readOnly || this.engine.request || this.selection.length > 200 || p.grips === false) return null;
+    const GRIP_PX = (p.gripSize || VAR_PREF_DEFAULTS.gripSize) + 3;
     for (const id of this.selection) {
       const e = this.drawing.get(id);
       if (!e || !this.drawing.isEditable(e)) continue;
@@ -475,7 +482,7 @@ export class TabController {
       const a = this.view.toWorld(press.start), b = this.view.toWorld(s);
       ids = rectSelect(this.drawing, G.rectFromCorners(a, b), s.x >= press.start.x ? "window" : "crossing");
     } else {
-      const id = pickAt(this.drawing, this.view.toWorld(s), PICK_PX / this.view.scale);
+      const id = pickAt(this.drawing, this.view.toWorld(s), this.pickPx / this.view.scale);
       ids = id ? [id] : [];
       if (!id && !press.shift && !inCommand) { this.setSelection([]); this.redrawOverlay(); return; }
     }

@@ -163,5 +163,8 @@ export const SWEEP = [
   { cmd: "COMMANDLINE", host: true, seed: [["COMMANDLINEHIDE"]], run: ["COMMANDLINE"], page: "!document.querySelector('[data-testid=command-line]').classList.contains('hidden') && !!document.querySelector('[data-testid=command-history]')" },
   { cmd: "TEXTSCR", host: true, run: ["TEXTSCR"], page: "document.querySelector('[data-testid=command-history]').classList.contains('tall')" },
   { cmd: "CUI", host: true, run: ["CUI"], page: "!!document.querySelector('.mds-modal') && /Keyboard shortcuts/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[aria-label=\"Shortcut profile\"]')" },
+  { cmd: "SETVAR", run: ["SETVAR", "GRIDUNIT", "250"],
+    check: ({ doc, log }) => ok(doc.settings.grid === 250 && /GRIDUNIT = 250/.test(log), "GRIDUNIT (grid spacing) set to 250 mm and reported") },
+  { cmd: "SYSVDLG", host: true, run: ["SYSVDLG"], page: "!!document.querySelector('[data-testid=sysvar-table]') && document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length >= 55" },
   { cmd: "SAVE", host: true, seed: [["LINE", "0,0", "1000,0", ""]], run: ["SAVE"], page: "/Saved/.test(document.body.innerText)" },
 ];

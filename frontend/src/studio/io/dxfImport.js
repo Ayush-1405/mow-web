@@ -176,6 +176,8 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   };
   const DISPLAY = { 1: "mm", 10: "cm", 1000: "m", 25.4: "in", 304.8: "ft" };
   if (DISPLAY[k]) doc.settings.units = { ...doc.settings.units, format: DISPLAY[k] };
+  const ib = dxf.header.$INSBASE;                                   // INSBASE: the drawing's base point, kept for DXF export
+  if (ib && typeof ib === "object" && Number.isFinite(ib.x) && Number.isFinite(ib.y) && (ib.x || ib.y)) doc.settings.insBase = { x: ib.x * k, y: ib.y * k };
   const report = {
     format: "DXF", version: DXF_VERSIONS[dxf.version] ? `AutoCAD ${DXF_VERSIONS[dxf.version]} DXF (${dxf.version})` : `DXF ${dxf.version}`,
     units: INSUNITS_NAME[dxf.header.$INSUNITS] ?? `code ${dxf.header.$INSUNITS}`, unitsMm: k,

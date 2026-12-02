@@ -184,7 +184,7 @@ function niceGrid(base, scale) {
   return s;
 }
 
-export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100 }) {
+export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100, grips = true, gripSize = 4 }) {
   const theme = THEMES[themeName] || THEMES.light;
   const ctx = setupCanvas(canvas, view.w, view.h);
   ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, view.w, view.h);
@@ -284,14 +284,15 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
   // selection highlight + grips
   if (sel.size) {
     ctx.strokeStyle = theme.sel; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-    const gripsToDraw = sel.size <= 200;
+    const gripsToDraw = grips && sel.size <= 200;            // GRIPS 0: no grips; GRIPSIZE: half-width in pixels
+    const gs = Math.max(1, Math.min(20, gripSize | 0 || 4));
     for (const id of sel) { const e = drawing.get(id); if (e) { tracePath(ctx, view, e); ctx.stroke(); } }
     ctx.setLineDash([]);
     if (gripsToDraw) {
       ctx.fillStyle = theme.grip; ctx.strokeStyle = theme.bg; ctx.lineWidth = 1;
       for (const id of sel) {
         const e = drawing.get(id); if (!e) continue;
-        for (const g of E.grips(e)) { const s = view.toScreen(g); ctx.fillRect(s.x - 4, s.y - 4, 8, 8); ctx.strokeRect(s.x - 4, s.y - 4, 8, 8); }
+        for (const g of E.grips(e)) { const s = view.toScreen(g); ctx.fillRect(s.x - gs, s.y - gs, 2 * gs, 2 * gs); ctx.strokeRect(s.x - gs, s.y - gs, 2 * gs, 2 * gs); }
       }
     }
   }

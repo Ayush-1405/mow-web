@@ -608,13 +608,14 @@ export function OsnapDialog({ prefs, setPref, onClose }) {
       <label style={{ display: "flex", gap: 8, padding: "3px 0" }}><input type="checkbox" checked={!!prefs.polar} onChange={(e) => setPref("polar", e.target.checked)} /> Polar tracking on (F10)</label>
       <label style={{ display: "flex", gap: 8, padding: "3px 0", alignItems: "center" }}>Every
         <select value={String(prefs.polarInc || 45)} onChange={(e) => setPref("polarInc", Number(e.target.value))}>
-          {[90, 45, 30, 22.5, 15, 10, 5].map((a) => <option key={a} value={String(a)}>{a}°</option>)}
+          {[...new Set([90, 45, 30, 22.5, 15, 10, 5, prefs.polarInc || 45])].map((a) => <option key={a} value={String(a)}>{a}°</option>)}
         </select></label>
       <label style={{ display: "flex", gap: 8, padding: "3px 0" }}><input type="checkbox" checked={!!prefs.otrack} onChange={(e) => setPref("otrack", e.target.checked)} /> Object snap tracking on — pause on a snap point to use it</label>
       <div className="mds-psec" style={{ marginTop: 8 }}>Cursor</div>
       <label style={{ display: "flex", gap: 8, padding: "3px 0", alignItems: "center" }}>Crosshair size
-        <input type="range" min="3" max="100" step="1" aria-label="Crosshair size" value={prefs.cursorSize ?? 100} onChange={(e) => setPref("cursorSize", Number(e.target.value))} />
+        <input type="range" min="1" max="100" step="1" aria-label="Crosshair size" value={prefs.cursorSize ?? 100} onChange={(e) => setPref("cursorSize", Number(e.target.value))} />
         <span style={{ minWidth: 70 }}>{(prefs.cursorSize ?? 100) >= 100 ? "Full screen" : `${prefs.cursorSize}% of screen`}</span></label>
+      <p className="mds-note">Any polar angle (POLARANG), the pick box (PICKBOX), snap distance (APERTURE) and grips (GRIPS, GRIPSIZE): Tools › System variables, or type the name.</p>
     </Modal>
   );
 }

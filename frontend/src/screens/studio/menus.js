@@ -27,7 +27,7 @@ export const MENUS = [
   ] },
   { label: "Insert", items: [{ label: "Block…", a: "cmd:INSERT", key: "I" }, { label: "Create block…", a: "cmd:BLOCK", key: "B" }, { label: "Attribute definition…", a: "cmd:ATTDEF", key: "ATT" }, { label: "Edit attributes…", a: "cmd:ATTEDIT", key: "ATE" }, "-", P("Reference image…", 4), P("DXF underlay…", 4)] },
   { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }] },
-  { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, "-", { label: "Keyboard shortcuts…", a: "ui:shortcuts", key: "CUI" }, P("Customize aliases", 3)] },
+  { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, "-", { label: "Keyboard shortcuts…", a: "ui:shortcuts", key: "CUI" }, { label: "System variables…", a: "ui:sysvars", key: "SYSVDLG" }, P("Customize aliases", 3)] },
   { label: "Draw", items: [
     { label: "Line", a: "cmd:LINE", key: "L" }, { label: "Polyline", a: "cmd:PLINE", key: "PL" }, { label: "Rectangle", a: "cmd:RECTANG", key: "REC" },
     { label: "Circle", a: "cmd:CIRCLE", key: "C" }, { label: "Arc", a: "cmd:ARC", key: "A" }, "-",

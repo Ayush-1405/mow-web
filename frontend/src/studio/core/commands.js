@@ -17,6 +17,7 @@ import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 import { validDimFormat } from "./dimformat.js";
 import { newTextProps, setCurrentTextStyle, styleOf } from "./textstyle.js";
+import { getVar, isSysvar, listVars, setVar, sysvarDef, textSizeOf } from "./sysvars.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -29,7 +30,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
   QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
-  LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES",
+  LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -54,8 +55,8 @@ function* selectObjects(ctx, prompt = "Select objects") {
   return r.ids;
 }
 
-function addEntity(ctx, label, e) {
-  try { return ctx.drawing.transact(label, (tx) => tx.add(e)); }
+function addEntity(ctx, label, e, also = null) {
+  try { return ctx.drawing.transact(label, (tx) => { const r = tx.add(e); also?.(tx); return r; }); }
   catch (err) { ctx.message(err.message); return null; }
 }
 
@@ -307,11 +308,13 @@ export function niceHeight(h) {
  */
 export function dimProps(ctx) {
   const st = ctx.drawing.doc.settings.dimStyle || {};
-  const worldPerPx = (ctx.view.pickTolerance?.() ?? 6) / 6;
-  const h = st.textHeight > 0 ? st.textHeight : niceHeight(14 * worldPerPx);
+  const worldPerPx = (ctx.view.pickTolerance?.() ?? 6) / ((ctx.view.pickPx?.() ?? 6) || 6);
+  const k = st.scale > 0 ? st.scale : 1;                                   // DIMSCALE
+  const h = st.textHeight > 0 ? st.textHeight * k : niceHeight(14 * worldPerPx);
   const layer = st.layer ? ctx.drawing.layerByName(st.layer) : null;      // like AutoCAD's DIMLAYER
   return {
-    h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize } : {}),
+    h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize * k } : {}),
+    ...(st.exe >= 0 ? { exe: st.exe * k } : {}), ...(st.exo >= 0 ? { exo: st.exo * k } : {}),          // DIMEXE / DIMEXO
     ...(st.fmt && validDimFormat(st.fmt) ? { fmt: { ...st.fmt } } : {}),
     ...(st.linetype && E.LINETYPES.includes(st.linetype) ? { linetype: st.linetype } : {}),
     ...(E.LINEWEIGHTS.includes(st.lineweight) ? { lineweight: st.lineweight } : {}),
@@ -319,7 +322,7 @@ export function dimProps(ctx) {
     ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
   };
 }
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, textH: 100, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -632,26 +635,30 @@ def("TEXT", "Write a line of text (start point, height, rotation, then type the 
   if (!s.point) return;
   const tp = newTextProps(ctx.drawing.doc);
   // a style with a fixed height gives the height (AutoCAD does not ask for it then)
-  const h = tp.h > 0 ? { value: tp.h } : yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
-  const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
+  const textSize = textSizeOf(ctx.drawing.doc);
+  const h = tp.h > 0 ? { value: tp.h } : yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(textSize, ctx.units()), allowNone: true };
+  const height = h.none ? textSize : h.point ? G.dist(s.point, h.point) : h.value;
   if (!(height > 0)) { ctx.message("The text height must be greater than zero."); return; }
-  LAST.textH = height;
+  let newSize = !(tp.h > 0) && height !== textSize ? height : null;      // a typed height becomes TEXTSIZE (with the first line)
   const a = yield { want: "value", kind: "angle", acceptPoint: true, base: s.point, prompt: "Specify rotation angle of text", defaultText: "0", allowNone: true };
   const rot = a.none ? 0 : a.point ? G.angleOf(s.point, a.point) : a.value;
   let at = s.point;
   for (;;) {
     const t = yield { want: "value", kind: "text", prompt: "Enter text (Enter on an empty line to finish)", allowNone: true };
     if (t.none || !t.value) return;
-    addEntity(ctx, "Text", { type: "text", p: at, h: height, rot: G.normAngle(rot), value: t.value.slice(0, 20000), hAlign: "left", vAlign: "baseline", ...(tp.style ? { style: tp.style } : {}) });
+    const size = newSize; newSize = null;
+    addEntity(ctx, "Text", { type: "text", p: at, h: height, rot: G.normAngle(rot), value: t.value.slice(0, 20000), hAlign: "left", vAlign: "baseline", ...(tp.style ? { style: tp.style } : {}) },
+      size ? (tx) => tx.set("settings.textSize", size) : null);
     at = G.add(at, G.mul({ x: Math.sin(rot), y: -Math.cos(rot) }, height * E.TEXT_LINE_SPACING));   // next line below
   }
 });
 
 function* dimCommand(ctx, kind) {
   const p1 = yield { want: "point", prompt: "Specify first extension line origin" }; if (!p1.point) return;
-  const r1 = snapRef(ctx.drawing, p1.snap);
+  const assocOn = ctx.drawing.doc.settings.dimAssoc !== 1;                 // DIMASSOC 1: new dimensions do not follow objects
+  const r1 = assocOn ? snapRef(ctx.drawing, p1.snap) : null;
   const p2 = yield { want: "point", prompt: "Specify second extension line origin", base: p1.point }; if (!p2.point) return;
-  const r2 = snapRef(ctx.drawing, p2.snap);
+  const r2 = assocOn ? snapRef(ctx.drawing, p2.snap) : null;
   const assoc = r1 || r2 ? { ...(r1 ? { p1: r1 } : {}), ...(r2 ? { p2: r2 } : {}) } : null;
   if (G.samePoint(p1.point, p2.point)) { ctx.message("The two points are the same."); return; }
   let force = null;
@@ -672,7 +679,8 @@ function* dimCommand(ctx, kind) {
     if (r.option?.key === "V") { force = Math.PI / 2; continue; }
     if (r.option?.key === "T") {
       const v = yield { want: "value", kind: "length", prompt: "Specify dimension text height (for this drawing)", defaultText: formatLength(dimProps(ctx).h, ctx.units()), allowNone: true };
-      if (!v.none && v.value > 0) ctx.drawing.transact("Dimension style", (tx) => tx.set("settings.dimStyle", { ...(ctx.drawing.doc.settings.dimStyle || {}), textHeight: v.value }));
+      const ds = ctx.drawing.doc.settings.dimStyle || {};
+      if (!v.none && v.value > 0) ctx.drawing.transact("Dimension style", (tx) => tx.set("settings.dimStyle", { ...ds, textHeight: v.value / (ds.scale > 0 ? ds.scale : 1) }));
       continue;
     }
     if (!r.point) return;
@@ -827,13 +835,14 @@ def("HATCH", "Fill an area with a pattern: click inside a closed area (islands a
 def("MTEXT", "Write a paragraph of text inside a box (the box width wraps the lines).", function* (ctx) {
   const a = yield { want: "point", prompt: "Specify first corner" }; if (!a.point) return;
   const tp = newTextProps(ctx.drawing.doc);
-  let height = tp.h > 0 ? tp.h : LAST.textH;
+  let height = tp.h > 0 ? tp.h : textSizeOf(ctx.drawing.doc);
+  let typed = false;
   for (;;) {
     const r = yield { want: "point", prompt: "Specify opposite corner", options: [opt("H", "Height")], base: a.point, noOrtho: true,
       preview: (p) => [{ type: "polyline", pts: G.bboxCorners(G.rectFromCorners(a.point, p)), closed: true }] };
     if (r.option?.key === "H") {
       const v = yield { want: "value", kind: "length", prompt: "Specify height", defaultText: formatLength(height, ctx.units()), allowNone: true };
-      if (!v.none) { if (v.value > 0) height = LAST.textH = v.value; else ctx.message("The height must be greater than zero."); }
+      if (!v.none) { if (v.value > 0) { height = v.value; typed = true; } else ctx.message("The height must be greater than zero."); }
       continue;
     }
     if (!r.point) return;
@@ -847,7 +856,8 @@ def("MTEXT", "Write a paragraph of text inside a box (the box width wraps the li
     }
     if (!lines.length) return;
     addEntity(ctx, "Multiline text", { type: "text", p: { x: Math.min(a.point.x, r.point.x), y: Math.max(a.point.y, r.point.y) }, h: height, rot: 0,
-      value: lines.join("\n").slice(0, 20000), width: w, hAlign: "left", vAlign: "top", ...(tp.style ? { style: tp.style } : {}) });
+      value: lines.join("\n").slice(0, 20000), width: w, hAlign: "left", vAlign: "top", ...(tp.style ? { style: tp.style } : {}) },
+      typed && height !== textSizeOf(ctx.drawing.doc) ? (tx) => tx.set("settings.textSize", height) : null);
     return;
   }
 });
@@ -1039,11 +1049,13 @@ def("ATTDEF", "Define an attribute field (tag, prompt, default) to include in a 
   const pr = yield { want: "value", kind: "text", prompt: "Enter attribute prompt", defaultText: tag, allowNone: true };
   const dv = yield { want: "value", kind: "text", prompt: "Enter default value", allowNone: true };
   const s = yield { want: "point", prompt: "Specify start point" }; if (!s.point) return;
-  const h = yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(LAST.textH, ctx.units()), allowNone: true };
-  const height = h.none ? LAST.textH : h.point ? G.dist(s.point, h.point) : h.value;
+  const textSize = textSizeOf(ctx.drawing.doc);
+  const h = yield { want: "value", kind: "length", acceptPoint: true, base: s.point, prompt: "Specify height", defaultText: formatLength(textSize, ctx.units()), allowNone: true };
+  const height = h.none ? textSize : h.point ? G.dist(s.point, h.point) : h.value;
   if (!(height > 0)) { ctx.message("The height must be greater than zero."); return; }
   addEntity(ctx, "Attribute definition", { type: "attdef", p: s.point, h: height, rot: 0, tag, prompt: pr.none || !pr.value ? tag : pr.value.slice(0, 200),
-    value: dv.none ? "" : String(dv.value || "").slice(0, 1000), hAlign: "left", vAlign: "baseline", ...(newTextProps(ctx.drawing.doc).style ? { style: newTextProps(ctx.drawing.doc).style } : {}) });
+    value: dv.none ? "" : String(dv.value || "").slice(0, 1000), hAlign: "left", vAlign: "baseline", ...(newTextProps(ctx.drawing.doc).style ? { style: newTextProps(ctx.drawing.doc).style } : {}) },
+    height !== textSize ? (tx) => tx.set("settings.textSize", height) : null);
 });
 
 def("ATTEDIT", "Change the attribute values of a block copy.", function* (ctx) {
@@ -1249,7 +1261,7 @@ def("PASTEBLOCK", "Paste the clipboard as one block (Ctrl+Shift+V): a new block 
     ins = ctx.drawing.transact("Paste as block", (tx) => {
       pasteBlockDefs(ctx, tx, layerOk);
       tx.set(`blocks.${id}`, def);
-      return tx.add({ type: "insert", block: id, p: r.point, s: 1, rot: 0, attrs, layer: ctx.drawing.doc.currentLayer });
+      return tx.add({ type: "insert", block: id, p: r.point, s: 1, rot: 0, attrs });   // current layer and CECOLOR / CELTYPE / CELWEIGHT
     });
   } catch (err) { ctx.message(err.message); return; }
   ctx.setSelection([ins.id]);
@@ -1338,6 +1350,34 @@ def("MVIEW", "Add a viewport to the current layout: pick two corners on the shee
   ctx.space?.select?.(vp.id);
 });
 
+// ------------------------------------------------------------------ system variables (§24)
+def("SETVAR", "Show or change a system variable (OSMODE, GRIDUNIT, LUPREC, DIMTXT, TEXTSIZE …); ? lists them. Typing a variable's name at the command line does the same.", function* (ctx) {
+  const env = ctx.sysvars();
+  let name = ctx.arg;
+  if (!name) {
+    const r = yield { want: "value", kind: "text", prompt: "Enter variable name or [?]", defaultText: LAST.setvar || undefined, allowNone: true };
+    if (r.none || !String(r.value || "").trim()) { if (!LAST.setvar) return; name = LAST.setvar; } else name = String(r.value).trim();
+  }
+  if (name === "?") {
+    const p = yield { want: "value", kind: "text", prompt: "Enter variable(s) to list", defaultText: "*", allowNone: true };
+    const rows = listVars(env, p.none || !String(p.value || "").trim() ? "*" : String(p.value).trim());
+    for (const v of rows) ctx.message(`${v.name.padEnd(17)}${v.text}${v.status === "fixed" ? "   (fixed)" : v.status === "readonly" ? "   (read only)" : ""}`);
+    ctx.message(rows.length ? `${rows.length} variable${rows.length === 1 ? "" : "s"}. Tools › System variables shows what each one does.` : "No variable matches that name.");
+    return;
+  }
+  const g = getVar(env, name);
+  if (!g.ok) { ctx.message(g.error); return; }
+  LAST.setvar = g.def.name;
+  if (g.def.status === "readonly") { ctx.message(`${g.def.name} = ${g.text} (read only). ${g.def.why}`); return; }
+  for (;;) {
+    const v = yield { want: "value", kind: "text", prompt: `Enter new value for ${g.def.name}`, defaultText: getVar(env, g.def.name).text, allowNone: true };
+    if (v.none || !String(v.value || "").trim()) return;
+    const r = setVar(env, g.def.name, v.value);
+    if (r.ok) { ctx.message(r.message); return; }
+    ctx.message(r.error);   // a refused value asks again, as AutoCAD does
+  }
+});
+
 // one-step commands handled by the host UI
 for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
@@ -1358,6 +1398,7 @@ for (const [name, help] of [
   ["COMMANDLINEHIDE", "Hide the command line: typing still works in a small line at the bottom of the drawing (Ctrl+9)."],
   ["TEXTSCR", "Expanded command history on / off (F2)."],
   ["CUI", "Keyboard shortcuts: change keys, keep profiles, see conflicts, reset to defaults."],
+  ["SYSVDLG", "System variables: every variable with its value, scope and what it does; search and change them."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));
@@ -1376,6 +1417,7 @@ export class CommandEngine {
     this.name = null;
     this.lastCommand = null;
     this.lastPoint = null;
+    this._prefs = {};    // user preferences when the host has none (tests): SETVAR still works on them
     this.history = [];   // lines shown in the command history
     this.aliases = { ...DEFAULT_ALIASES, ...(host.aliases || {}) };
   }
@@ -1389,18 +1431,26 @@ export class CommandEngine {
     if (this.aliases[t] && COMMANDS[this.aliases[t]]) return this.aliases[t];
     return null;
   }
+  /** The system-variable environment: the host's (preferences, read-only state), or a local one. */
+  sysvars() {
+    const h = this.host;
+    if (h.sysvars) return h.sysvars();
+    return { prefs: () => this._prefs, setPref: (k, v) => { this._prefs = { ...this._prefs, [k]: v }; }, drawing: h.drawing, readOnly: false };
+  }
   start(nameOrAlias) {
-    const name = this.resolve(nameOrAlias);
+    let name = this.resolve(nameOrAlias), arg;
+    // a system variable's name typed as a command (OSMODE, GRIDUNIT …) runs SETVAR for it; commands win (DIMSTYLE)
+    if (!name && isSysvar(nameOrAlias)) { name = "SETVAR"; arg = sysvarDef(nameOrAlias).name; }
     if (!name) { this.log(`Unknown command "${String(nameOrAlias).trim()}". Type HELP to see the commands.`); return false; }
     if (this.host.canStart && !this.host.canStart(name)) return false;
     if (this.gen) this.cancel(true);
     this.name = name;
-    this.lastCommand = name;
-    this.log(`Command: ${name}`);
+    this.lastCommand = arg || name;
+    this.log(`Command: ${arg || name}`);
     const h = this.host;
     const ctx = {
       drawing: h.drawing, selection: h.selection, setSelection: h.setSelection, units: h.units, view: h.view, clipboard: h.clipboard,
-      message: (m) => this.log(m), host: (n) => h.host(n), space: h.space,
+      message: (m) => this.log(m), host: (n) => h.host(n), space: h.space, sysvars: () => this.sysvars(), arg,
     };
     this.gen = COMMANDS[name].run(ctx);
     this._step(undefined);

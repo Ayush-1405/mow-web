@@ -291,3 +291,18 @@ Not verified: the fonts on the office PCs (whether SSParis and Humanst521 Lt BT 
 
 Not verified: which keys the browser keeps when a person presses them (the test's keys reach the page directly, so the list comes
 from Chromium's reserved keys); Firefox and Safari; full-screen behaviour of F11.
+
+## 21. System variables (§24) (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_sysvars.test.mjs`: the registry holds exactly the 55 §24 names in their groups, each typed, scoped and explained (35 working, 19 fixed, 1 read only); every default matches a new drawing; OSMODE codes and names (4133 refused by name with "use 37"; +16384 = snap off); AUTOSNAP 63 / 24 refused, 59 / 51; on / off and pixel variables with their ranges; POLARANG any angle; drawing variables one undo step, unchanged value no step; SNAPUNIT x,y; LUNITS / LUPREC (decimal places or fraction) / AUPREC; fixed and read-only refusals with reasons; CLAYER / CECOLOR / CELTYPE / CELWEIGHT on new lines, copies keep theirs, BYLAYER clears, BYBLOCK refused; DIMSCALE × DIMTXT / DIMASZ / DIMEXE / DIMEXO (extension line from 31.25 to 562.5); DIMLFAC, DIMDEC, DIMZIN, DIMRND, DIMASSOC; feet-inch DIMDEC / DIMZIN; the units-following format writes exactly what dimensions wrote before (mm, cm, m, in, ft, feet-inches); TEXTSIZE in TEXT / MTEXT and undone with the text; SAVETIME; INSBASE to DXF and back; DIMLFAC text in DXF; read-only revision; SETVAR prompts, ? with wildcards, refused value asks again; typing a name; DIMSTYLE stays the command | 21 / 21 pass |
+| All node tests | 381: 376 pass, 5 TODO, 0 fail |
+| `dev/e2e_sysvars.mjs` (headless Edge, real keys and mouse): typed OSMODE, refusal and retry, the snap dialog agrees; AUTOSNAP / ORTHOMODE / OSMODE in the status bar; GRIDUNIT saved and undone; a new line takes WALL / red / dashed / 0.3 and the ribbon shows WALL; TEXTSIZE in TEXT; DIMSCALE × DIMTXT = 125; PICKBOX 2 misses and 8 catches a click 5 px off a line; GRIPSIZE 9 draws a bigger grip (pixel check); GRIPS 0 draws none and a drag does not edit; SETVAR ? DIM*; LTSCALE refused; Tools › System variables (55 rows, search, edit GRIDUNIT, refused LUPREC explained, fixed rows have no input, PICKBOX edited); saved drawing holds the settings; after a reload PICKBOX and the snaps are still set | 30 / 30 pass |
+| Command sweep with SETVAR and SYSVDLG | 86 / 86 pass |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | The System variables dialog (groups, values, kept by, refusal reasons); grips at GRIPSIZE 9 |
+
+Not verified: the test server keeps drawings in memory, so the drawing settings were checked in the saved copy, not after a reload
+from a real server (the save path itself is the one every other setting uses).

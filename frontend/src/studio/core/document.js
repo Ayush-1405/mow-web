@@ -7,6 +7,7 @@ import { bboxUnion } from "./geom.js";
 import { DEFAULT_UNIT_SETTINGS } from "./units.js";
 import { sanitizeLayouts } from "./layout.js";
 import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
+import { currentProps } from "./sysvars.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -259,7 +260,8 @@ class Tx {
   add(e) {
     const d = this.d;
     if (d.doc.order.length >= MAX_ENTITIES) throw new Error(`A drawing can hold up to ${MAX_ENTITIES.toLocaleString()} objects.`);
-    const ent = { color: null, linetype: null, lineweight: null, ...clone(e) };
+    // a new object (no layer given) takes the current layer and CECOLOR / CELTYPE / CELWEIGHT; copies keep their own
+    const ent = { color: null, linetype: null, lineweight: null, ...(e.layer ? {} : currentProps(d.doc.settings)), ...clone(e) };
     if (!ent.id) ent.id = d.newId();
     if (!ent.layer) ent.layer = d.doc.currentLayer;
     if (d.doc.entities[ent.id]) throw new Error("Duplicate object id.");

@@ -7,7 +7,8 @@
 //         rnd: round to this step first, in the unit (0 = no extra rounding),
 //         mark: text after the number (dec: e.g. "" or "\""),
 //         sep: between feet and inches (arch, usually "-"), zeroFt: write 0' when under a foot (arch),
-//         stack: draw the fractions stacked, ½ as a small 1 over 2 (frac, arch; the text value stays "81 1/2\"") }
+//         stack: draw the fractions stacked, ½ as a small 1 over 2 (frac, arch; the text value stays "81 1/2\""),
+//         lfac: measurement scale factor (AutoCAD's DIMLFAC; the length is multiplied by it before it is written) }
 // Examples: 2020.02 mm → "2020" (dec mm, prec 0); 81.5" → "81 1/2\"" (frac, den 2); 102" → "8'-6\"" (arch, den 2).
 // On import the format is worked out from what AutoCAD printed on the dimensions (inferDimFormat).
 
@@ -35,12 +36,13 @@ export function validDimFormat(f) {
   if (f.kind !== "dec" && !DENS.includes(f.den)) return false;
   if (f.rnd !== undefined && !(Number.isFinite(f.rnd) && f.rnd >= 0)) return false;
   if (f.stack !== undefined && typeof f.stack !== "boolean") return false;
+  if (f.lfac !== undefined && !(Number.isFinite(f.lfac) && f.lfac > 0)) return false;
   return true;
 }
 
 /** The value of a length (mm) as the dimension writes it. */
 export function formatDimValue(mm, f) {
-  const a = Math.abs(mm);
+  const a = Math.abs(mm) * (f.lfac > 0 ? f.lfac : 1);   // DIMLFAC: a detail drawn at another scale shows its real size
   if (f.kind === "dec") {
     const v = roundTo(a / MM_PER_UNIT[f.unit], f.rnd || 0);
     const q = 10 ** f.prec;
