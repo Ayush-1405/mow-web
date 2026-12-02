@@ -8,6 +8,7 @@ import * as E from "../core/entities.js";
 import * as H from "../core/hatch.js";
 import { aciHex } from "./acad.js";
 import { isShx, sanitizeTextStyles } from "../core/textstyle.js";
+import { liveGroups, members } from "../core/groups.js";
 
 export const EXPORT_UNITS = { mm: { mm: 1, insunits: 4, metric: 1 }, cm: { mm: 10, insunits: 5, metric: 1 }, m: { mm: 1000, insunits: 6, metric: 1 }, in: { mm: 25.4, insunits: 1, metric: 0 }, ft: { mm: 304.8, insunits: 2, metric: 0 } };
 const R2D = 180 / Math.PI;
@@ -92,8 +93,20 @@ export function documentToDxf(doc, { unit = null } = {}) {
   const styleOfName = (n) => (n ? textStyles.find((x) => x.name.toUpperCase() === String(n).toUpperCase())?.name : null) || "Standard";
   let dimBlockSeq = 0;
 
+  // groups: the GROUP objects (written in OBJECTS) are known before the entities, which name them in their reactors
+  const groupList = liveGroups(doc).map((g) => ({ g, hd: h(), ids: members(doc, g) }));
+  const groupsOfEnt = new Map();
+  for (const x of groupList) for (const id of x.ids) groupsOfEnt.set(id, [...(groupsOfEnt.get(id) || []), x.hd]);
+  const entHandle = new Map();                       // top-level object id → its handle (group member lists)
+  let top = null;                                    // the top-level object being written: { id, hd }
   function common(type, owner, e, sub, preset = null) {
-    w(0, type); const hd = preset || h(); w(5, hd); w(330, owner); w(100, "AcDbEntity");
+    w(0, type); const hd = preset || h(); w(5, hd);
+    if (top && !top.hd) {
+      top.hd = hd;
+      const gs = groupsOfEnt.get(top.id);
+      if (gs) { w(102, "{ACAD_REACTORS"); gs.forEach((g) => w(330, g)); w(102, "}"); }
+    }
+    w(330, owner); w(100, "AcDbEntity");
     if (e.paper) wi(67, 1);
     w(8, layerName(e.layer));
     const lt = LT(e.linetype); if (lt) w(6, lt);
@@ -319,9 +332,11 @@ export function documentToDxf(doc, { unit = null } = {}) {
     const e = doc.entities[id];
     if (!e) continue;
     const before = out.length;
-    try { writeEntity(e, H_.brModel); ext = G.bboxUnion(ext, E.bbox(e)); }
+    top = { id, hd: null };
+    try { writeEntity(e, H_.brModel); ext = G.bboxUnion(ext, E.bbox(e)); if (top.hd) entHandle.set(id, top.hd); }
     catch (err) { out.length = before; bump("skipped", `objects that could not be written (${err.message})`); }
   }
+  top = null;
   w(0, "ENDSEC");
   const entities = out.splice(entStart);
   // BLOCKS
@@ -374,6 +389,14 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(0, "DICTIONARY"); w(5, H_.root); w(330, "0"); w(100, "AcDbDictionary"); wi(281, 1);
   w(3, "ACAD_GROUP"); w(350, H_.groups); w(3, "ACAD_LAYOUT"); w(350, H_.layouts); w(3, "ACAD_PLOTSTYLENAME"); w(350, H_.plotstyles);
   w(0, "DICTIONARY"); w(5, H_.groups); w(330, H_.root); w(100, "AcDbDictionary"); wi(281, 1);
+  const groupsOut = groupList.map((x) => ({ ...x, hs: x.ids.map((id) => entHandle.get(id)).filter(Boolean) })).filter((x) => x.hs.length);
+  for (const x of groupsOut) { w(3, dxfString(x.g.name) || x.g.name); w(350, x.hd); }
+  for (const x of groupsOut) {
+    w(0, "GROUP"); w(5, x.hd); w(102, "{ACAD_REACTORS"); w(330, H_.groups); w(102, "}"); w(330, H_.groups); w(100, "AcDbGroup");
+    w(300, dxfString(x.g.desc || "")); wi(70, x.g.unnamed ? 1 : 0); wi(71, 1);
+    x.hs.forEach((hd) => w(340, hd));
+  }
+  if (groupsOut.length) report.written.GROUP = groupsOut.length;
   w(0, "DICTIONARY"); w(5, H_.layouts); w(330, H_.root); w(100, "AcDbDictionary"); wi(281, 1); w(3, "Layout1"); w(350, H_.layPaper); w(3, "Model"); w(350, H_.layModel);
   w(0, "ACDBDICTIONARYWDFLT"); w(5, H_.plotstyles); w(330, H_.root); w(100, "AcDbDictionary"); wi(281, 1); w(3, "Normal"); w(350, H_.placeholder); w(100, "AcDbDictionaryWithDefault"); w(340, H_.placeholder);
   w(0, "ACDBPLACEHOLDER"); w(5, H_.placeholder); w(330, H_.plotstyles);

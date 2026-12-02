@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-draw` (worktree `wt-draw`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-edit` (worktree `wt-edit`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, and this batch (draw commands, second set).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, draw commands (second set), and this batch (editing commands, second set).
 
 ## Honest position
 
@@ -154,6 +154,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done (next batch): TABLE, REGION, MLINE, GRADIENT, HELIX; REVCLOUD freehand; XLINE / RAY / WIPEOUT from DWG (our DWG reader does not decode them yet). | DRAW_COMMANDS_2.md |
 | Totals | Node: 411 tests, 406 pass, 5 TODO, 0 fail. Browser: e2e_draw2 23/23, command sweep 97/97, all earlier suites pass (TEST_REPORT §22). Commands verified: 95 / 279 = 34.1 %. |
 
+## Batch "Editing commands, second set" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| Groups: GROUP (named / unnamed, description), UNGROUP, GROUPEDIT (Add / Remove / Rename). With PICKSTYLE 1 a click, a window or `L` on one member selects the whole group; Ctrl+Shift+A and Tools › Group selection switch it. COPY of a whole group makes an unnamed group. Groups go to DXF (GROUP objects, member reactors) and come back. | `tests/studio_edit_more.test.mjs` (18 tests) |
+| MATCHPROP (layer, colour, linetype, lineweight; text, dimension, hatch, polyline and leader settings; Settings), ALIGN (one or two pairs, optional scale, exact quarter turns), REVERSE (lines, polylines, splines), OVERKILL (duplicates, overlapping lines and arcs, polyline vertices; tolerance, ignored properties). | Node + `dev/e2e_edit2.mjs` (21 checks) + command sweep |
+| PEDIT: lines / arcs to polylines (PEDITACCEPT), Close / Open, Join (fuzz bridges gaps), Width, Edit vertex (Next, Previous, Insert, Move, Straighten, Break), Fit (two arcs per segment, a square gives its circumscribed circle exactly), Spline (cubic B-spline, 8 pieces per segment), Decurve (back to the corners; only straightens after a grip edit), Reverse, Undo, Multiple. | Same |
+| Fixed on the way: the ribbon's groups squeezed into each other when the tab was wider than the window (now: never shrink; less-used groups, then all small tools, show icons only; then the row scrolls). ALIGN / REVERSE / PEDIT left objects selected for the next command. Enter at Select objects did nothing without a screen. | e2e_edit2 (ribbon check), node |
+| Not done (next batch): TABLE, REGION (+ UNION / SUBTRACT / INTERSECT); PEDIT per-vertex width, Tangent, Ltype gen; groups from DWG; the group dialog; grouping ARRAY / MIRROR / paste copies. | EDIT_COMMANDS_2.md |
+| Totals | Node: 437 tests, 432 pass, 5 TODO, 0 fail. Browser: e2e_edit2 21/21, command sweep 105/105, all earlier suites pass (TEST_REPORT §23). Commands verified: 103 / 279 = 36.9 %. |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -219,7 +230,8 @@ See OFFICE_STYLE_REFERENCE.md.
 4. ~~§24 system variables~~ **done 2026-12-02**, see SYSTEM_VARIABLES.md. Open: the 19 fixed variables wait for their features
    (dynamic input, angle formats, linetype scale, annotative scale, selection cycling, the missing snaps).
 5. **Remaining draw commands:** ~~POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, BOUNDARY, WIPEOUT, DRAWORDER~~ **done 2026-12-02**
-   (DRAW_COMMANDS_2.md). Still to do: TABLE, REGION; MATCHPROP, ALIGN, PEDIT, GROUP, OVERKILL and REVERSE.
+   (DRAW_COMMANDS_2.md). ~~MATCHPROP, ALIGN, PEDIT, GROUP, OVERKILL and REVERSE~~ **done 2026-12-02** (EDIT_COMMANDS_2.md).
+   Still to do: TABLE, REGION (with UNION / SUBTRACT / INTERSECT).
 6. **Selection:** fence, polygon, previous, select similar, quick select.
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
@@ -232,6 +244,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

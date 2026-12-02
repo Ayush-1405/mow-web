@@ -279,7 +279,35 @@ export function readDxf(input, { onProgress } = {}) {
   const ent = sections.find((s) => s.name === "ENTITIES");
   if (!ent) throw new DxfError("This DXF has no ENTITIES section, so there is nothing to draw.");
   out.entities = entityList(records(P, ent.from, ent.to), out, onProgress);
+  const obj = sections.find((s) => s.name === "OBJECTS");
+  out.groups = obj ? readGroups(records(P, obj.from, obj.to)) : [];
   return out;
+}
+
+/**
+ * Named groups: the ACAD_GROUP dictionary (name → GROUP handle) and the GROUP objects (description, unnamed flag, member
+ * handles). Returns [{ name, desc, unnamed, handles }].
+ */
+export const MAX_DXF_GROUPS = 5000;
+function readGroups(recs) {
+  const dicts = new Map(), groups = new Map();
+  let root = null;
+  for (const r of recs) {
+    const f = firsts(r.g);
+    if (r.type === "DICTIONARY") {
+      const entries = [];
+      let name = null;
+      for (const [code, v] of r.g) { if (code === 3) name = v; else if ((code === 350 || code === 360) && name !== null) { entries.push([name, v]); name = null; } }
+      const d = { handle: f.get(5), owner: f.get(330), entries };
+      dicts.set(d.handle, d);
+      if (!root && (d.owner === "0" || d.owner === undefined)) root = d;
+    } else if (r.type === "GROUP" && groups.size < MAX_DXF_GROUPS) {
+      groups.set(f.get(5), { desc: String(f.get(300) ?? ""), unnamed: int(f.get(70) ?? 0) === 1, handles: r.g.filter(([code]) => code === 340).map(([, v]) => v) });
+    }
+  }
+  const gd = root && dicts.get(root.entries.find(([n]) => n.toUpperCase() === "ACAD_GROUP")?.[1]);
+  if (!gd) return [];
+  return gd.entries.filter(([, hd]) => groups.has(hd)).map(([name, hd]) => ({ name, ...groups.get(hd) }));
 }
 
 function readHeader(P, s, out) {

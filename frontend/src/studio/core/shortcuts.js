@@ -158,6 +158,7 @@ export const ACTIONS = [
   A("undo", "Edit", "Undo", ["Ctrl+Z"], "ui:undo", { cmd: "UNDO (U)", menu: "Edit › Undo" }),
   A("redo", "Edit", "Redo", ["Ctrl+Y"], "ui:redo", { cmd: "REDO", menu: "Edit › Redo" }),
   A("selectAll", "Edit", "Select all eligible objects (unlocked, visible layers)", ["Ctrl+A"], "cmd:SELECTALL", { cmd: "SELECTALL", menu: "Edit › Select all" }),
+  A("pickstyle", "Edit", "Group selection on / off (PICKSTYLE)", ["Ctrl+Shift+A"], "pref:pickstyle", { cmd: "PICKSTYLE", menu: "Tools › Group selection" }),
   A("copy", "Edit", "Copy to the clipboard", ["Ctrl+C"], "cmd:COPYCLIP", { cmd: "COPYCLIP", menu: "Edit › Copy" }),
   A("cut", "Edit", "Cut to the clipboard", ["Ctrl+X"], "cmd:CUTCLIP", { cmd: "CUTCLIP", menu: "Edit › Cut" }),
   A("paste", "Edit", "Paste", ["Ctrl+V"], "cmd:PASTECLIP", { cmd: "PASTECLIP", menu: "Edit › Paste" }),

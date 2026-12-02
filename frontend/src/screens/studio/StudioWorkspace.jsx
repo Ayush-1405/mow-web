@@ -1,5 +1,5 @@
 // Mood Design Studio — the full-screen professional CAD workspace (Phase 1/2).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import "./studio.css";
 import { TabController } from "../../studio/controller.js";
@@ -478,6 +478,20 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor }) {
   const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
   const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
   const d = ctl?.drawing;
+  // fitting the tab into the window: 0 = every label shown; 1 = the less-used groups show icons only; 2 = every small tool
+  // shows its icon only (the name is in its tooltip). Beyond that the row scrolls sideways: groups never squeeze into each other.
+  const bodyRef = useRef(null);
+  const [winW, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const fitKey = `${tab}|${winW}|${prefs.ribbonCollapsed ? 1 : 0}`;
+  const [fit, setFit] = useState({ key: "", level: 0 });
+  const level = fit.key === fitKey ? fit.level : 0;
+  useLayoutEffect(() => {
+    const b = bodyRef.current;
+    if (!b) return;
+    if (b.scrollWidth > b.clientWidth + 1 && level < 2) setFit({ key: fitKey, level: level + 1 });
+    else if (fit.key !== fitKey) setFit({ key: fitKey, level });
+  }, [level, fitKey, fit.key]);
   return (
     <div className="mds-ribbon">
       <div className="mds-rtabs">
@@ -485,9 +499,9 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor }) {
         <button type="button" className="mds-rtab mds-rcollapse" title={prefs.ribbonCollapsed ? "Show the ribbon" : "Collapse the ribbon (more drawing space)"} onClick={() => setPref("ribbonCollapsed", !prefs.ribbonCollapsed)}>{prefs.ribbonCollapsed ? "▾" : "▴"}</button>
       </div>
       {!prefs.ribbonCollapsed && (
-        <div className="mds-rbody">
+        <div className={`mds-rbody fit${level}`} ref={bodyRef} data-fit={level}>
           {def.groups.map((g) => (
-            <div key={g.name} className="mds-rgroup">
+            <div key={g.name} className={`mds-rgroup ${g.compact ? "compactable" : ""}`}>
               {g.special === "layers" ? (
                 <div className="mds-layerbox">
                   <select disabled={!d || ctl.readOnly} value={d?.doc.currentLayer || ""} title="Current layer (new objects go here)" onChange={(e) => { try { d.transact("Set current layer", (tx) => tx.set("currentLayer", e.target.value)); } catch { /* shown in history */ } }}>

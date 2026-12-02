@@ -18,6 +18,7 @@ import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, pa
 import { validDimFormat } from "./dimformat.js";
 import { newTextProps, setCurrentTextStyle, styleOf } from "./textstyle.js";
 import { getVar, isSysvar, listVars, setVar, sysvarDef, textSizeOf } from "./sysvars.js";
+import * as GR from "./groups.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -32,6 +33,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -230,7 +232,11 @@ def("COPY", "Copy objects (repeat second points; Enter to finish).", function* (
     const r = yield { want: "point", prompt: "Specify second point", base: s.base, allowNone: true, preview: (p) => transformAll(ctx.drawing, s.ids, G.mTranslate(p.x - s.base.x, p.y - s.base.y)).map(ghost) };
     if (!r.point) break;
     const m = G.mTranslate(r.point.x - s.base.x, r.point.y - s.base.y);
-    ctx.drawing.transact("Copy", (tx) => transformAll(ctx.drawing, s.ids, m).forEach((e) => tx.add({ ...e, id: undefined, assoc: undefined })));
+    ctx.drawing.transact("Copy", (tx) => {
+      const made = new Map();
+      transformAll(ctx.drawing, s.ids, m).forEach((e) => { made.set(e.id, tx.add({ ...e, id: undefined, assoc: undefined }).id); });
+      copyGroups(ctx.drawing, tx, made);
+    });
     n += 1;
   }
   if (n) ctx.message(`Made ${n} cop${n === 1 ? "y" : "ies"} of ${s.ids.length} object(s).`);
@@ -323,7 +329,7 @@ export function dimProps(ctx) {
     ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
   };
 }
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, overkill: { tol: 1e-6, ignore: [], overlap: true, endToEnd: false, polylines: true }, pedit: { fuzz: 0 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -1716,6 +1722,475 @@ for (const [name, help] of [
   ["SYSVDLG", "System variables: every variable with its value, scope and what it does; search and change them."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
+// ------------------------------------------------------------------------------------------------ editing commands, second set
+// GROUP / UNGROUP / GROUPEDIT, MATCHPROP, ALIGN, PEDIT, OVERKILL, REVERSE
+const editableIds = (ctx) => ctx.selection().filter((id) => { const e = ctx.drawing.get(id); return e && ctx.drawing.isEditable(e); });
+/** COPY of every member of a group: the copies form a new unnamed group (as AutoCAD does). `made`: old id → new id. */
+function copyGroups(drawing, tx, made) {
+  for (const g of GR.liveGroups(drawing.doc)) {
+    const mem = GR.members(drawing.doc, g);
+    if (!mem.length || !mem.every((id) => made.has(id))) continue;
+    const id = GR.newGroupId(drawing.doc);
+    tx.set(`groups.${id}`, { id, name: GR.anonymousName(drawing.doc), desc: g.desc || "", unnamed: true, ids: mem.map((x) => made.get(x)) });
+  }
+}
+function* askGroupName(ctx, prompt = "Enter a group name", exceptId = null) {
+  for (;;) {
+    const v = yield { want: "value", kind: "text", prompt, allowNone: true };
+    const t = String(v.value ?? "").trim();
+    if (!t) return null;
+    const bad = GR.checkGroupName(ctx.drawing.doc, t, exceptId);
+    if (bad) { ctx.message(bad); continue; }
+    return t;
+  }
+}
+const groupList = (doc) => GR.liveGroups(doc).filter((g) => !g.unnamed).map((g) => g.name).slice(0, 12).join(", ");
+/** Click a member of a group, or type N and its name. */
+function* pickGroup(ctx, prompt = "Select group") {
+  const doc = ctx.drawing.doc;
+  for (;;) {
+    const r = yield { want: "point", pick: true, prompt, options: [opt("N", "Name")], allowNone: true };
+    if (r.none) return null;
+    if (r.option?.key === "N") {
+      const v = yield { want: "value", kind: "text", prompt: `Enter a group name${groupList(doc) ? ` (${groupList(doc)})` : ""}`, allowNone: true };
+      if (!String(v.value ?? "").trim()) continue;
+      const g = GR.groupByName(doc, v.value);
+      if (!g) { ctx.message(`There is no group named "${String(v.value).trim()}".`); continue; }
+      return g;
+    }
+    const e = nearestEditable(ctx, r.point, null);
+    if (!e) { ctx.message("Nothing to pick there — click an object of the group."); continue; }
+    const gs = GR.groupsWith(doc, e.id);
+    if (!gs.length) { ctx.message(`That ${E.entityLabel(e).toLowerCase()} is not in a group.`); continue; }
+    if (gs.length > 1) ctx.message(`That object is in ${gs.length} groups (${gs.map((g) => g.name).join(", ")}); using ${gs[0].name}. Type N to choose another by name.`);
+    return gs[0];
+  }
+}
+
+def("GROUP", "Make a named group: with group selection on (PICKSTYLE 1, Ctrl+Shift+A), clicking one object picks the whole group.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  let name = null, desc = "", ids = editableIds(ctx);
+  while (!ids.length) {
+    const r = yield { want: "selection", prompt: "Select objects", options: [opt("N", "Name"), opt("D", "Description")] };
+    if (r.option?.key === "N") { const v = yield* askGroupName(ctx); if (v) name = v; continue; }
+    if (r.option?.key === "D") { const v = yield { want: "value", kind: "text", prompt: "Enter group description", allowNone: true }; desc = String(v.value ?? "").trim().slice(0, 1000); continue; }
+    if (!r.ids?.length) { ctx.message("Nothing selected."); return; }
+    ids = r.ids;
+  }
+  if (GR.liveGroups(doc).length >= GR.MAX_GROUPS) { ctx.message(`A drawing can hold up to ${GR.MAX_GROUPS} groups.`); return; }
+  const id = GR.newGroupId(doc), g = { id, name: name || GR.anonymousName(doc), desc, unnamed: !name, ids: [...new Set(ids)] };
+  ctx.drawing.transact("Group", (tx) => tx.set(`groups.${id}`, g));
+  ctx.setSelection([]);
+  ctx.message(name ? `Group "${name}" made of ${g.ids.length} object(s).` : `Unnamed group made of ${g.ids.length} object(s) (${g.name}).`);
+});
+
+def("UNGROUP", "Dissolve groups (the objects stay).", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  let gs = [];
+  const pre = editableIds(ctx);
+  if (pre.length) gs = GR.liveGroups(doc).filter((g) => g.ids.some((id) => pre.includes(id)));
+  else { const g = yield* pickGroup(ctx, "Select group"); if (!g) return; gs = [g]; }
+  if (!gs.length) { ctx.message("None of the selected objects is in a group."); return; }
+  ctx.drawing.transact("Ungroup", (tx) => gs.forEach((g) => tx.set(`groups.${g.id}`, null)));
+  ctx.setSelection([]);
+  ctx.message(gs.length === 1 ? `Group ${gs[0].name} ungrouped.` : `${gs.length} groups ungrouped.`);
+});
+
+def("GROUPEDIT", "Add objects to a group, remove objects from it, or rename it.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  const g = yield* pickGroup(ctx, "Select group");
+  if (!g) return;
+  ctx.setSelection(GR.members(doc, g));
+  const k = yield { want: "value", kind: "option", prompt: `Group ${g.name}: enter an option`, options: [opt("A", "Add objects"), opt("R", "Remove objects"), opt("REN", "REName")], allowNone: true };
+  if (!k.option) { ctx.setSelection([]); return; }
+  if (k.option.key === "REN") {
+    const name = yield* askGroupName(ctx, `Enter a new name for group ${g.name}`, g.id);
+    if (!name) return;
+    ctx.drawing.transact("Rename group", (tx) => tx.set(`groups.${g.id}`, { ...g, name, unnamed: false }));
+    ctx.message(`Group renamed to "${name}".`);
+    return;
+  }
+  ctx.setSelection([]);
+  const r = yield { want: "selection", prompt: k.option.key === "A" ? "Select objects to add to the group" : "Select objects to remove from the group", noGroups: true };
+  const picked = r.ids || [];
+  if (!picked.length) { ctx.message("Nothing selected."); return; }
+  const now = GR.members(doc, g);
+  const ids = k.option.key === "A" ? [...new Set([...now, ...picked])] : now.filter((id) => !picked.includes(id));
+  const changed = Math.abs(ids.length - now.length);
+  if (!changed) { ctx.message(k.option.key === "A" ? "Those objects are already in the group." : "None of those objects is in the group."); return; }
+  ctx.drawing.transact("Edit group", (tx) => tx.set(`groups.${g.id}`, ids.length ? { ...g, ids } : null));
+  ctx.setSelection([]);
+  ctx.message(!ids.length ? `Every object was removed, so group ${g.name} was deleted.` : `${changed} object(s) ${k.option.key === "A" ? "added to" : "removed from"} group ${g.name} (${ids.length} now).`);
+});
+
+// ---- MATCHPROP
+const MATCH_SETTINGS = [
+  ["C", "Color", "color"], ["LA", "LAyer", "layer"], ["LT", "Ltype", "linetype"], ["LW", "LWeight", "lineweight"],
+  ["T", "Text", "text"], ["D", "Dim", "dim"], ["H", "Hatch", "hatch"], ["P", "Polyline", "polyline"], ["LE", "LEader", "leader"],
+];
+const MATCH = Object.fromEntries(MATCH_SETTINGS.map(([, , k]) => [k, true]));
+const setOrDrop = (o, k, v) => { if (v === undefined || v === null) delete o[k]; else o[k] = typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+/**
+ * What `dst` becomes when it takes the properties of `src` that are switched on in `s` (AutoCAD's MATCHPROP settings).
+ * General: layer, colour, linetype, lineweight. Special (same kind of object only): text style / height / width factor;
+ * dimension look (text height, arrows, extension lines, number format, text style); hatch pattern / scale / angle;
+ * polyline width; leader text height and style.
+ */
+export function matchProps(src, dst, s = MATCH) {
+  const out = { ...dst };
+  if (s.layer) out.layer = src.layer;
+  if (s.color) out.color = src.color ?? null;
+  if (s.linetype) out.linetype = src.linetype ?? null;
+  if (s.lineweight) out.lineweight = src.lineweight ?? null;
+  const textLike = (e) => e.type === "text" || e.type === "attdef";
+  if (s.text && textLike(src) && textLike(dst)) { out.h = src.h; setOrDrop(out, "style", src.style); setOrDrop(out, "wf", src.wf); }
+  if (s.dim && src.type === "dim" && dst.type === "dim") { out.h = src.h; for (const k of ["arrow", "as", "exe", "exo", "fmt", "style"]) setOrDrop(out, k, src[k]); }
+  if (s.hatch && src.type === "hatch" && dst.type === "hatch") { out.pattern = src.pattern; out.scale = src.scale; out.angle = src.angle ?? 0; setOrDrop(out, "def", src.def); }
+  if (s.polyline && src.type === "polyline" && dst.type === "polyline") setOrDrop(out, "w", src.w > 0 ? src.w : undefined);
+  if (s.leader && src.type === "leader" && dst.type === "leader") { out.h = src.h; setOrDrop(out, "style", src.style); setOrDrop(out, "arrow", src.arrow); }
+  return out;
+}
+const matchOn = () => MATCH_SETTINGS.filter(([, , k]) => MATCH[k]).map(([, l]) => l.toLowerCase().replace(/^./, (c) => c.toUpperCase())).join(", ") || "none";
+
+def("MATCHPROP", "Copy properties from one object to others: layer, colour, linetype, lineweight, and text, dimension, hatch, polyline and leader settings.", function* (ctx) {
+  const pre = editableIds(ctx);
+  let src = pre.length === 1 ? ctx.drawing.get(pre[0]) : null;
+  if (!src) {
+    const r = yield* pickObject(ctx, "Select source object", { types: null, what: "an object" });
+    if (!r.e) return;
+    src = r.e;
+  }
+  ctx.setSelection([]);
+  ctx.message(`Current active settings: ${matchOn()}.`);
+  let total = 0;
+  for (;;) {
+    const r = yield { want: "selection", prompt: "Select destination object(s)", options: [opt("S", "Settings")] };
+    if (r.option?.key === "S") {
+      for (;;) {
+        const k = yield { want: "value", kind: "option", prompt: `Switch a setting on or off (on: ${matchOn()})`, options: MATCH_SETTINGS.map(([key, label]) => opt(key, label)), allowNone: true, defaultText: "done" };
+        if (!k.option) break;
+        const key = MATCH_SETTINGS.find(([x]) => x === k.option.key)[2];
+        MATCH[key] = !MATCH[key];
+      }
+      ctx.message(`Current active settings: ${matchOn()}.`);
+      continue;
+    }
+    const ids = (r.ids || []).filter((id) => id !== src.id);
+    if (!ids.length) break;
+    src = ctx.drawing.get(src.id) || src;
+    let n = 0;
+    try {
+      ctx.drawing.transact("Match properties", (tx) => {
+        for (const id of ids) {
+          const e = ctx.drawing.get(id);
+          if (!e) continue;
+          const out = matchProps(src, e, MATCH);
+          if (JSON.stringify(out) !== JSON.stringify(e)) { tx.update(out); n++; }
+        }
+      });
+    } catch (err) { ctx.message(err.message); continue; }
+    total += n;
+    ctx.setSelection([]);
+    ctx.message(n ? `Properties copied to ${n} object(s).` : "Those objects already have these properties.");
+  }
+  if (total) ctx.message(`MATCHPROP changed ${total} object(s).`);
+});
+
+// ---- ALIGN
+def("ALIGN", "Move and turn objects so one or two source points land on destination points (optionally scaling them).", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  ctx.setSelection(ids);
+  const ghosts = (m) => (m ? transformAll(ctx.drawing, ids, m).map(ghost) : []);
+  const s1 = yield { want: "point", prompt: "Specify first source point" }; if (!s1.point) return;
+  const d1 = yield { want: "point", prompt: "Specify first destination point", base: s1.point,
+    preview: (p) => [{ type: "line", a: s1.point, b: p }, ...ghosts(M.alignMatrix(s1.point, p))] };
+  if (!d1.point) return;
+  const link1 = { type: "line", a: s1.point, b: d1.point };
+  const s2 = yield { want: "point", prompt: "Specify second source point or <continue>", allowNone: true, preview: (p) => (G.samePoint(p, s1.point) ? [link1] : [link1, { type: "line", a: s1.point, b: p }]) };
+  let m;
+  if (!s2.point) m = M.alignMatrix(s1.point, d1.point);
+  else {
+    if (G.samePoint(s1.point, s2.point)) { ctx.message("The two source points must be different."); return; }
+    const d2 = yield { want: "point", prompt: "Specify second destination point", base: s2.point,
+      preview: (p) => [link1, { type: "line", a: s2.point, b: p }, ...ghosts(M.alignMatrix(s1.point, d1.point, s2.point, p))] };
+    if (!d2.point) return;
+    if (G.samePoint(d1.point, d2.point)) { ctx.message("The two destination points must be different."); return; }
+    const s3 = yield { want: "point", prompt: "Specify third source point or <continue>", allowNone: true };
+    if (s3.point) ctx.message("A third pair of points only matters in 3D; the drawing is 2D, so it is not used.");
+    const k = yield { want: "value", kind: "option", prompt: "Scale objects based on alignment points?", options: [opt("Y", "Yes"), opt("N", "No")], allowNone: true, defaultText: "N" };
+    m = M.alignMatrix(s1.point, d1.point, s2.point, d2.point, k.option?.key === "Y");
+  }
+  if (!m) { ctx.message("Those points cannot be aligned."); return; }
+  try { ctx.drawing.transact("Align", (tx) => transformAll(ctx.drawing, ids, m).forEach((e) => tx.update(e))); }
+  catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  const k = G.mUniformScale(m);
+  ctx.message(`Aligned ${ids.length} object(s)${Math.abs(k - 1) > 1e-12 ? `, scaled by ${+k.toPrecision(8)}` : ""}.`);
+});
+
+// ---- REVERSE
+def("REVERSE", "Run lines, polylines and splines the other way (their start becomes their end).", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  let n = 0;
+  try {
+    ctx.drawing.transact("Reverse", (tx) => {
+      for (const id of ids) { const e = ctx.drawing.get(id), r = e && M.reverseEntity(e); if (r) { tx.update(r); n++; } }
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  ctx.message(n ? `Reversed ${n} object(s).${n < ids.length ? ` ${ids.length - n} other object(s) have no direction to reverse (only lines, polylines and splines do).` : ""}` : "Only lines, polylines and splines can be reversed.");
+});
+
+// ---- OVERKILL
+const OK_PROPS = [["C", "Color", "color"], ["LA", "LAyer", "layer"], ["LT", "Ltype", "linetype"], ["LW", "LWeight", "lineweight"]];
+def("OVERKILL", "Delete duplicate objects and merge overlapping lines and arcs (one undo step).", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  ctx.setSelection(ids);
+  const st = LAST.overkill;
+  const yn = (b) => (b ? "yes" : "no");
+  for (;;) {
+    const ign = st.ignore.length ? st.ignore.join(", ") : "none";
+    const r = yield { want: "value", kind: "option", allowNone: true, defaultText: "done",
+      prompt: `Tolerance ${+st.tol.toPrecision(4)} mm, ignore ${ign}, optimize polylines ${yn(st.polylines)}, merge partial overlaps ${yn(st.overlap)}, merge end to end ${yn(st.endToEnd)}. Enter an option`,
+      options: [opt("D", "Done"), opt("O", "tOlerance"), opt("I", "Ignore"), opt("P", "optimize Plines"), opt("C", "combine partial overlap"), opt("E", "combine End to end")] };
+    if (!r.option || r.option.key === "D") break;
+    if (r.option.key === "O") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify tolerance", allowNone: true };
+      if (v.none) continue;
+      if (!(v.value >= 0) || v.value > 1000) { ctx.message("The tolerance must be between 0 and 1000 mm."); continue; }
+      st.tol = v.value;
+    } else if (r.option.key === "I") {
+      const k = yield { want: "value", kind: "option", prompt: `Property to ignore or compare again (ignored: ${ign})`, options: [...OK_PROPS.map(([key, l]) => opt(key, l)), opt("N", "None")], allowNone: true };
+      if (k.option?.key === "N") st.ignore = [];
+      else if (k.option) { const p = OK_PROPS.find(([x]) => x === k.option.key)[2]; st.ignore = st.ignore.includes(p) ? st.ignore.filter((x) => x !== p) : [...st.ignore, p]; }
+    } else if (r.option.key === "P") st.polylines = !st.polylines;
+    else if (r.option.key === "C") st.overlap = !st.overlap;
+    else if (r.option.key === "E") st.endToEnd = !st.endToEnd;
+  }
+  const ents = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  const res = M.overkill(ents, st);
+  ctx.setSelection([]);
+  const { duplicates, merged, vertices } = res.stats;
+  if (!res.remove.length && !res.update.length && !res.add.length) { ctx.message("No duplicates or overlaps found."); return; }
+  if (!applyResult(ctx, "Overkill", res)) return;
+  ctx.message(`${duplicates} duplicate(s) deleted, ${merged} overlapping object(s) merged${vertices ? `, ${vertices} polyline vertex/vertices removed` : ""}.`);
+});
+
+// ---- PEDIT
+const polylineOf = (e) => {
+  const base = { id: e.id, type: "polyline", layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null, closed: false };
+  if (e.type === "line") return { ...base, pts: [{ ...e.a }, { ...e.b }] };
+  if (e.type === "arc") return { ...base, pts: [G.arcPoint(e.c, e.r, e.a0), G.arcPoint(e.c, e.r, e.a1)], b: [Math.tan((G.ccwSweep(e.a0, e.a1) || G.TAU) / 4), 0] };
+  return e;
+};
+/** Close or open a polyline (a Fit / Spline curve closes or opens its frame and is curved again). */
+function setClosed(e, closed) {
+  if (M.curvedFrom(e)) {
+    const f = { ...e, pts: e.frame.pts, closed, b: e.frame.b, frame: undefined };
+    if (closed && f.b) f.b = [...f.b];
+    if (!closed && f.b) { f.b = [...f.b]; f.b[f.b.length - 1] = 0; }
+    const r = e.frame.kind === "fit" ? M.fitPolyline(f) : M.splinePolyline(f);
+    return r;
+  }
+  const out = { ...e, closed };
+  if (out.b) { out.b = [...out.b]; if (!closed) out.b[out.b.length - 1] = 0; if (!out.b.some((x) => x)) delete out.b; }
+  if (closed && e.pts.length < 3 && !(out.b?.some((x) => x))) return { error: "A polyline needs three points (or an arc) to be closed." };
+  return out;
+}
+const vMarker = (ctx, p) => { const k = (ctx.view.pickTolerance?.() ?? 5) * 2.5; return [{ type: "line", a: { x: p.x - k, y: p.y - k }, b: { x: p.x + k, y: p.y + k } }, { type: "line", a: { x: p.x - k, y: p.y + k }, b: { x: p.x + k, y: p.y - k } }]; };
+const bulges = (e) => e.pts.map((_, i) => e.b?.[i] || 0);
+const withBulges = (e, pts, b) => { const out = { ...e, pts }; delete out.frame; if (b.some((x) => Math.abs(x) > 1e-12)) out.b = b; else delete out.b; return out; };
+/** PEDIT Edit vertex: Next / Previous / Break / Insert / Move / Straighten / eXit. Returns the number of changes made. */
+function* editVertices(ctx, id) {
+  let i = 0, steps = 0;
+  const upd = (label, e) => { try { ctx.drawing.transact(label, (tx) => tx.update(e)); steps++; return true; } catch (err) { ctx.message(err.message); return false; } };
+  for (;;) {
+    const e = ctx.drawing.get(id);
+    if (!e) return steps;
+    i = Math.max(0, Math.min(i, e.pts.length - 1));
+    const r = yield { want: "value", kind: "option", prompt: `Vertex ${i + 1} of ${e.pts.length}: enter a vertex editing option`, defaultText: "N", allowNone: true,
+      options: [opt("N", "Next"), opt("P", "Previous"), opt("B", "Break"), opt("I", "Insert"), opt("M", "Move"), opt("S", "Straighten"), opt("X", "eXit")],
+      preview: () => vMarker(ctx, e.pts[i]) };
+    const key = r.option?.key || "N";
+    if (key === "X") return steps;
+    if (key === "N") { if (i < e.pts.length - 1) i++; else ctx.message("That is the last vertex."); continue; }
+    if (key === "P") { if (i > 0) i--; else ctx.message("That is the first vertex."); continue; }
+    if (key === "I") {
+      const p = yield { want: "point", prompt: "Specify location for new vertex", base: e.pts[i],
+        preview: (q) => [{ type: "line", a: e.pts[i], b: q }, ...(i + 1 < e.pts.length || e.closed ? [{ type: "line", a: q, b: e.pts[(i + 1) % e.pts.length] }] : [])] };
+      if (!p.point) continue;
+      const pts = [...e.pts], b = bulges(e);
+      pts.splice(i + 1, 0, p.point); b[i] = 0; b.splice(i + 1, 0, 0);
+      if (upd("Insert vertex", withBulges(e, pts, b))) i++;
+      continue;
+    }
+    if (key === "M") {
+      const p = yield { want: "point", prompt: "Specify new location for marked vertex", base: e.pts[i], preview: (q) => [{ ...withBulges(e, e.pts.map((x, k) => (k === i ? q : x)), bulges(e)), id: "~pv" }] };
+      if (!p.point) continue;
+      upd("Move vertex", withBulges(e, e.pts.map((x, k) => (k === i ? p.point : x)), bulges(e)));
+      continue;
+    }
+    // Break / Straighten: mark this vertex, move to another (or stay), then Go
+    const first = i;
+    let j = i;
+    for (;;) {
+      const q = yield { want: "value", kind: "option", prompt: `${key === "B" ? "Break" : "Straighten"} from vertex ${first + 1} to vertex ${j + 1}: enter an option`, defaultText: "N", allowNone: true,
+        options: [opt("N", "Next"), opt("P", "Previous"), opt("G", "Go"), opt("X", "eXit")], preview: () => [...vMarker(ctx, e.pts[first]), ...vMarker(ctx, e.pts[j])] };
+      const k2 = q.option?.key || "N";
+      if (k2 === "X") break;
+      if (k2 === "N") { if (j < e.pts.length - 1) j++; continue; }
+      if (k2 === "P") { if (j > 0) j--; continue; }
+      const lo = Math.min(first, j), hi = Math.max(first, j), n = e.pts.length, b = bulges(e);
+      if (key === "S") {
+        if (hi === lo && !e.closed && lo === n - 1) { ctx.message("There is no segment after the last vertex."); break; }
+        const pts = [...e.pts.slice(0, lo + 1), ...e.pts.slice(hi)], bb = [...b.slice(0, lo + 1), ...b.slice(hi)];
+        bb[lo] = 0;
+        if (pts.length < 2 || (e.closed && pts.length < 3)) { ctx.message("That would leave fewer than the points a polyline needs."); break; }
+        upd("Straighten", withBulges(e, pts, bb));
+        i = lo;
+        break;
+      }
+      // Break
+      let parts;
+      if (e.closed) {
+        const order = [];
+        for (let k = 0; k <= n; k++) order.push((hi + k) % n);
+        const end = hi === lo ? n : (lo - hi + n) % n;
+        const idx = order.slice(0, end + 1);
+        parts = [withBulges({ ...e, closed: false }, idx.map((k) => e.pts[k]), [...idx.slice(0, -1).map((k) => b[k]), 0])];
+      } else {
+        if (hi === lo && (lo === 0 || lo === n - 1)) { ctx.message("Breaking at an end vertex leaves the polyline as it is; pick a vertex inside it or move to a second vertex."); break; }
+        const A = e.pts.slice(0, lo + 1), B = e.pts.slice(hi);
+        parts = [];
+        if (A.length >= 2) parts.push(withBulges(e, A, [...b.slice(0, lo), 0]));
+        if (B.length >= 2) parts.push(withBulges({ ...e, id: parts.length ? undefined : e.id }, B, [...b.slice(hi, n - 1), 0]));
+      }
+      if (!parts.length) { ctx.message("Nothing would be left of the polyline."); break; }
+      const keep = parts[0].id === e.id;
+      try {
+        ctx.drawing.transact("Break polyline", (tx) => {
+          if (!keep) tx.remove(e.id);
+          parts.forEach((x) => (x.id === e.id ? tx.update(x) : tx.add({ ...x, id: undefined })));
+        });
+        steps++;
+      } catch (err) { ctx.message(err.message); break; }
+      if (!keep) { ctx.message("The polyline was broken; Edit vertex ends."); return steps; }
+      i = Math.min(lo, ctx.drawing.get(id).pts.length - 1);
+      break;
+    }
+  }
+}
+
+def("PEDIT", "Edit polylines: Close / Open, Join, Width, Edit vertex, Fit, Spline, Decurve, Reverse, Undo. M edits several at once; lines and arcs can be turned into polylines.", function* (ctx) {
+  const d = ctx.drawing;
+  let ids = editableIds(ctx).filter((id) => ["polyline", "line", "arc"].includes(d.get(id)?.type));
+  let multiple = ids.length > 1;
+  if (!ids.length) {
+    const r = yield* pickObject(ctx, "Select polyline", { types: ["polyline", "line", "arc"], options: [opt("M", "Multiple")], what: "a polyline, line or arc" });
+    if (r.none) return;
+    if (r.option?.key === "M") {
+      const s = yield { want: "selection", prompt: "Select objects" };
+      ids = (s.ids || []).filter((id) => ["polyline", "line", "arc"].includes(d.get(id)?.type));
+      multiple = true;
+      if (!ids.length) { ctx.message("No polylines, lines or arcs were selected."); return; }
+    } else ids = [r.e.id];
+  }
+  let steps = 0;
+  const conv = ids.filter((id) => d.get(id).type !== "polyline");
+  if (conv.length) {
+    let yes = !!ctx.sysvars?.().prefs?.().peditAccept;
+    if (!yes) {
+      const k = yield { want: "value", kind: "option", prompt: !multiple ? "Object selected is not a polyline. Do you want to turn it into one?" : `Convert ${conv.length} line(s) and arc(s) to polylines?`, options: [opt("Y", "Yes"), opt("N", "No")], allowNone: true, defaultText: "Y" };
+      yes = k.option?.key !== "N";
+    }
+    if (yes) {
+      try { d.transact("Convert to polyline", (tx) => conv.forEach((id) => tx.update(polylineOf(d.get(id))))); steps++; }
+      catch (err) { ctx.message(err.message); return; }
+    } else ids = ids.filter((id) => !conv.includes(id));
+  }
+  ctx.setSelection(ids);
+  for (;;) {
+    ids = ids.filter((id) => d.get(id)?.type === "polyline");
+    if (!ids.length) { ctx.setSelection([]); return; }
+    const one = !multiple && ids.length === 1 ? d.get(ids[0]) : null;
+    const options = [
+      ...(one ? [one.closed ? opt("O", "Open") : opt("C", "Close")] : [opt("C", "Close"), opt("O", "Open")]),
+      opt("J", "Join"), opt("W", "Width"), ...(one ? [opt("E", "Edit vertex")] : []), opt("F", "Fit"), opt("S", "Spline"), opt("D", "Decurve"), opt("R", "Reverse"), opt("U", "Undo"),
+    ];
+    const r = yield { want: "value", kind: "option", prompt: "Enter an option", options, allowNone: true };
+    if (!r.option) { ctx.setSelection([]); return; }
+    const key = r.option.key;
+    const each = (label, f) => {
+      const outs = [];
+      for (const id of ids) {
+        const res = f(d.get(id));
+        if (res?.error) { ctx.message(res.error); continue; }
+        if (res) outs.push(res);
+      }
+      if (!outs.length) return 0;
+      try { d.transact(label, (tx) => outs.forEach((x) => tx.update(x))); steps++; return outs.length; }
+      catch (err) { ctx.message(err.message); return 0; }
+    };
+    if (key === "U") {
+      if (!steps) { ctx.message("Nothing to undo in this PEDIT."); continue; }
+      ctx.message(`Undone: ${d.undo()}.`); steps--;
+      continue;
+    }
+    if (key === "C" || key === "O") { const n = each(key === "C" ? "Close polyline" : "Open polyline", (e) => (!!e.closed === (key === "C") ? null : setClosed(e, key === "C"))); if (n) ctx.message(`${n} polyline(s) ${key === "C" ? "closed" : "opened"}.`); continue; }
+    if (key === "W") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify new width for all segments", allowNone: true };
+      if (v.none) continue;
+      if (!(v.value >= 0)) { ctx.message("The width cannot be negative."); continue; }
+      each("Polyline width", (e) => { const out = { ...e }; if (v.value > 0) out.w = v.value; else delete out.w; return out; });
+      continue;
+    }
+    if (key === "F" || key === "S") {
+      const n = each(key === "F" ? "Fit polyline" : "Spline polyline", (e) => (key === "F" ? M.fitPolyline(e) : M.splinePolyline(e)));
+      if (n) ctx.message(key === "F" ? `${n} polyline(s) fitted with arcs through every vertex. Decurve (D) brings the corners back.` : `${n} polyline(s) turned into a spline curve (${M.SPLINE_SEGS} straight pieces per segment). Decurve (D) brings the corners back.`);
+      continue;
+    }
+    if (key === "D") {
+      let restored = 0, straightened = 0;
+      each("Decurve polyline", (e) => {
+        if (!e.b && !e.frame) return null;
+        const res = M.decurve(e);
+        if (res.restored) restored++; else straightened++;
+        return res.e;
+      });
+      if (restored || straightened) ctx.message(`${restored ? `${restored} curve(s) returned to their corners` : ""}${restored && straightened ? "; " : ""}${straightened ? `${straightened} polyline(s) with arcs made straight` : ""}.`);
+      else ctx.message("Nothing to decurve: the polylines are already straight.");
+      continue;
+    }
+    if (key === "R") { const n = each("Reverse polyline", (e) => M.reverseEntity(e)); if (n) ctx.message(`${n} polyline(s) reversed.`); continue; }
+    if (key === "E") { steps += yield* editVertices(ctx, ids[0]); continue; }
+    if (key === "J") {
+      let fuzz = 0;
+      if (multiple) {
+        const f = yield { want: "value", kind: "length", prompt: "Enter fuzz distance (ends this far apart are joined by a straight segment)", allowNone: true, defaultText: formatLength(LAST.pedit.fuzz, ctx.units()) };
+        if (!f.none) { if (!(f.value >= 0)) { ctx.message("The fuzz distance cannot be negative."); continue; } LAST.pedit.fuzz = f.value; }
+        fuzz = LAST.pedit.fuzz;
+      }
+      const s = multiple ? { ids: [] } : yield { want: "selection", prompt: "Select objects to join" };
+      const pool = [...new Set([...ids, ...(s.ids || [])])].map((id) => d.get(id)).filter(Boolean);
+      const res = M.join(pool, Math.max(1e-3, fuzz));
+      if (res.error) { ctx.message(res.error); continue; }
+      const removed = new Set(res.remove), made = [];
+      try {
+        d.transact("Join", (tx) => {
+          removed.forEach((id) => tx.remove(id));
+          res.add.forEach((p) => made.push(tx.add({ ...p, id: undefined }).id));
+        });
+        steps++;
+      } catch (err) { ctx.message(err.message); continue; }
+      ids = [...ids.filter((id) => !removed.has(id)), ...made];
+      const out = made;
+      ctx.setSelection(ids);
+      ctx.message(`${res.joined} objects joined into ${out.length} polyline(s).`);
+      continue;
+    }
+  }
+});
+
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));
 export const hasCommand = (name) => !!COMMANDS[name];
 
@@ -1803,7 +2278,7 @@ export class CommandEngine {
   submitEnter() {
     const q = this.req;
     if (!q) { if (this.lastCommand) return this.start(this.lastCommand); return false; }
-    if (q.want === "selection") { this.host.onSelectionEnter?.(); return true; }
+    if (q.want === "selection") { if (this.host.onSelectionEnter) this.host.onSelectionEnter(); else this._step({ ids: [] }); return true; }
     if (q.allowNone || q.want === "value") { this._step({ none: true }); return true; }
     return false;
   }
@@ -1827,7 +2302,9 @@ export class CommandEngine {
         // the newest object that can be edited (AutoCAD's Last)
         const d = this.host.drawing, id = [...d.doc.order].reverse().find((k) => d.isEditable(d.get(k)));
         if (!id) { this.log("There is no object to select."); return false; }
-        if (this.host.onSelectIdsForCommand) this.host.onSelectIdsForCommand([id]); else this.submitSelection([id]);
+        // with group selection on (PICKSTYLE 1) the last object brings its group
+        const ids = !q.noGroups && (this.sysvars().prefs().pickstyle ?? 1) ? GR.expandGroups(d.doc, [id], (e) => d.isEditable(e)) : [id];
+        if (this.host.onSelectIdsForCommand) this.host.onSelectIdsForCommand(ids); else this.submitSelection(ids);
         return true;
       }
       this.log("Click objects, drag a window, or type ALL or L (the last object). Press Enter when done.");

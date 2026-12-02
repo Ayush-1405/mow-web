@@ -477,7 +477,9 @@ const T = {
     grips: (e) => e.pts,
     moveGrip: (e, i, p) => ({ ...e, pts: e.pts.map((q, k) => (k === i ? cp(p) : q)) }),
     // mirroring turns every arc segment the other way
-    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), ...(e.b ? { b: G.mDet(m) < 0 ? e.b.map((x) => -x) : [...e.b] } : {}), ...(e.w > 0 ? { w: e.w * G.mUniformScale(m) } : {}) }),
+    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), ...(e.b ? { b: G.mDet(m) < 0 ? e.b.map((x) => -x) : [...e.b] } : {}), ...(e.w > 0 ? { w: e.w * G.mUniformScale(m) } : {}),
+      // the corners a Fit / Spline curve was made from (PEDIT Decurve) move with it
+      ...(e.frame ? { frame: { ...e.frame, pts: e.frame.pts.map((p) => G.mApply(m, p)), ...(e.frame.b ? { b: G.mDet(m) < 0 ? e.frame.b.map((x) => -x) : [...e.frame.b] } : {}) } } : {}) }),
     length: (e) => (hasBulge(e) ? pieces(e).reduce((L, s) => L + (s.k === "seg" ? G.dist(s.a, s.b) : s.r * G.ccwSweep(s.a0, s.a1)), 0) : G.polylineLength(e.pts, e.closed)),
     area: (e) => {
       if (!e.closed || e.pts.length < 2 || (e.pts.length < 3 && !hasBulge(e))) return null;
@@ -487,7 +489,8 @@ const T = {
     },
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100000 && e.pts.every(finPt) && G.polylineLength(e.pts) >= G.TOL.zeroLength
       && (e.fill === undefined || typeof e.fill === "boolean") && (e.w === undefined || (fin(e.w) && e.w >= 0))
-      && (e.b === undefined || (Array.isArray(e.b) && e.b.length === e.pts.length && e.b.every((x) => fin(x) && Math.abs(x) <= 1e6))),
+      && (e.b === undefined || (Array.isArray(e.b) && e.b.length === e.pts.length && e.b.every((x) => fin(x) && Math.abs(x) <= 1e6)))
+      && (e.frame === undefined || validFrame(e.frame)),
   },
   circle: {
     label: "Circle",
@@ -758,6 +761,10 @@ const T = {
 };
 /** An attribute definition is shown (outside a block) as its tag, like AutoCAD. */
 export const asTag = (e) => ({ ...e, value: e.tag });
+/** The stored corners of a PEDIT Fit / Spline polyline. */
+const validFrame = (f) => !!f && typeof f === "object" && (f.kind === "fit" || f.kind === "spline") && typeof f.closed === "boolean"
+  && Array.isArray(f.pts) && f.pts.length >= 2 && f.pts.length <= 100000 && f.pts.every(finPt)
+  && (f.b === undefined || (Array.isArray(f.b) && f.b.length === f.pts.length && f.b.every((x) => fin(x) && Math.abs(x) <= 1e6)));
 const DIM_KINDS = ["linear", "aligned", "radius", "diameter", "angular"];
 
 export const typeOf = (e) => T[e?.type];

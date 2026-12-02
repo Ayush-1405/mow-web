@@ -577,7 +577,10 @@ export function join(ents, tol = 1e-3) {
         else if (G.samePoint(aS, bE, tol)) { first = CB; second = CA; }
         else if (G.samePoint(aS, bS, tol)) { first = rev(CB); second = CA; }
         if (first) {
-          const pts = [...first.pts, ...second.pts.slice(1)], bs = [...first.bs, ...second.bs];
+          // ends within 0.001 meet; a wider gap (PEDIT's fuzz distance) is bridged by a straight segment (AutoCAD's "Add")
+          const gap = G.dist(first.pts[first.pts.length - 1], second.pts[0]) > 1e-3;
+          const pts = gap ? [...first.pts, ...second.pts] : [...first.pts, ...second.pts.slice(1)];
+          const bs = gap ? [...first.bs, 0, ...second.bs] : [...first.bs, ...second.bs];
           chains[i] = { pts, bs, ids: [...CA.ids, ...CB.ids], src: CA.src };
           chains.splice(j, 1);
           merged = true;
@@ -766,4 +769,373 @@ export function curveWalker(e) {
     return { point: { ...(segs[0]?.a || e.p) }, angle: 0 };
   };
   return { length, closed, at };
+}
+
+// ------------------------------------------------------------------ ALIGN
+/**
+ * The move (+ turn, + scale) that takes source point s1 to d1 and, when a second pair is given, the direction s1→s2 onto
+ * d1→d2. With `scale`, the length s1–s2 becomes d1–d2 (ALIGN's "Scale objects based on alignment points").
+ */
+export function alignMatrix(s1, d1, s2 = null, d2 = null, scale = false) {
+  if (!s2 || !d2) return G.mTranslate(d1.x - s1.x, d1.y - s1.y);
+  const ls = G.dist(s1, s2), ld = G.dist(d1, d2);
+  if (ls < G.TOL.zeroLength || ld < G.TOL.zeroLength) return null;
+  const k = scale ? ld / ls : 1;
+  const ang = G.angleOf(d1, d2) - G.angleOf(s1, s2);
+  // quarter turns are exact (cos 90° is not exactly 0 in floating point)
+  const q = Math.round(ang / (Math.PI / 2));
+  let rot = G.mRotate(ang, s1);
+  if (Math.abs(ang - (q * Math.PI) / 2) < 1e-12) {
+    const [co, si] = [[1, 0], [0, 1], [-1, 0], [0, -1]][((q % 4) + 4) % 4];
+    rot = [co, si, -si, co, s1.x - co * s1.x + si * s1.y, s1.y - si * s1.x - co * s1.y];
+  }
+  return G.mMultiply(G.mTranslate(d1.x - s1.x, d1.y - s1.y), G.mMultiply(rot, G.mScale(k, s1)));
+}
+
+// ------------------------------------------------------------------ REVERSE
+/** The same curve run the other way (lines, polylines, splines); null for anything else. */
+export function reverseEntity(e) {
+  if (e.type === "line") return { ...e, a: { ...e.b }, b: { ...e.a } };
+  if (e.type === "polyline") {
+    const r = reversePolyline(e);
+    if (e.frame) r.frame = { ...e.frame, ...reversePolyline({ pts: e.frame.pts, b: e.frame.b, closed: e.frame.closed }) };
+    if (r.frame && !r.frame.b) delete r.frame.b;
+    return r;
+  }
+  if (e.type === "spline") {
+    if (e.fit) { const s = C.splineThrough([...e.fit].reverse()); if (s) return { ...e, ...s }; }
+    const a = e.knots[0], b = e.knots[e.knots.length - 1];
+    const out = { ...e, ctrl: [...e.ctrl].reverse(), knots: [...e.knots].reverse().map((k) => a + b - k) };
+    if (e.weights) out.weights = [...e.weights].reverse();
+    delete out.fit;
+    return out;
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ PEDIT: Fit, Spline, Decurve
+const unit = (v) => { const L = Math.hypot(v.x, v.y); return L > 0 ? { x: v.x / L, y: v.y / L } : null; };
+/** Polyline vertices with repeated points removed (and the closing point of a closed one). */
+function frameVertices(e) {
+  const pts = [];
+  for (const p of e.pts) if (!pts.length || G.dist(p, pts[pts.length - 1]) > G.TOL.zeroLength) pts.push({ x: p.x, y: p.y });
+  if (e.closed && pts.length > 2 && G.dist(pts[0], pts[pts.length - 1]) <= G.TOL.zeroLength) pts.pop();
+  return pts;
+}
+/**
+ * Two arcs from P0 (heading T0) to P1 (arriving along T1), meeting in a smooth point J (a biarc with equal arms).
+ * Returns { J, b0, b1 }: J and the bulges of P0→J and J→P1.
+ */
+export function biarc(P0, T0, P1, T1) {
+  const v = G.sub(P1, P0), t = G.add(T0, T1);
+  const vt = G.dot(v, t), vv = G.dot(v, v), den = 2 * (1 - G.dot(T0, T1));
+  let d;
+  if (Math.abs(den) < 1e-12) { const vT = G.dot(v, T1); d = Math.abs(vT) < 1e-12 ? null : vv / (4 * vT); }
+  else d = (-vt + Math.sqrt(vt * vt + den * vv)) / den;
+  const J = d === null || !Number.isFinite(d) ? G.mid(P0, P1) : G.mid(G.add(P0, G.mul(T0, d)), G.sub(P1, G.mul(T1, d)));
+  const b0 = G.bulgeFromTangent(P0, T0, J);
+  const ch = G.sub(P1, J), phi = Math.atan2(G.cross(ch, T1), G.dot(ch, T1));
+  return { J, b0, b1: Math.tan(phi / 2) };
+}
+/** Fit (PEDIT F): a smooth curve of arcs through every vertex, two arcs per segment (as AutoCAD's arc-fit polyline). */
+export function fitPolyline(e) {
+  e = fromFrame(e);
+  const P = frameVertices(e), closed = !!e.closed && P.length > 2, n = P.length;
+  if (n < 2) return { error: "The polyline has fewer than two separate points." };
+  if (n === 2 && !closed) return { ...e, pts: P, closed: false, b: undefined, frame: frameOf(e, "fit") };
+  const dirTo = (i, j) => unit(G.sub(P[j], P[i]));
+  const T = new Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!closed && (i === 0 || i === n - 1)) continue;
+    const a = dirTo((i - 1 + n) % n, i), b = dirTo(i, (i + 1) % n);
+    T[i] = unit(G.add(a, b)) || unit(G.sub(P[(i + 1) % n], P[(i - 1 + n) % n])) || b;
+  }
+  if (!closed) {
+    // the end tangents make the first and last segment one arc (the circle through the end and the next tangent)
+    const u0 = dirTo(0, 1), un = dirTo(n - 2, n - 1);
+    T[0] = n > 2 ? G.sub(G.mul(u0, 2 * G.dot(T[1], u0)), T[1]) : u0;
+    T[n - 1] = n > 2 ? G.sub(G.mul(un, 2 * G.dot(T[n - 2], un)), T[n - 2]) : un;
+  }
+  const pts = [], b = [];
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const j = (i + 1) % n, r = biarc(P[i], T[i], P[j], T[j]);
+    pts.push(P[i], r.J); b.push(r.b0, r.b1);
+  }
+  if (!closed) { pts.push(P[n - 1]); b.push(0); }
+  return { ...e, pts, b, closed, frame: frameOf(e, "fit") };
+}
+export const SPLINE_SEGS = 8;
+/** Spline (PEDIT S): the vertices become the control frame of a cubic B-spline, drawn as SPLINE_SEGS straight pieces per segment. */
+export function splinePolyline(e, segs = SPLINE_SEGS) {
+  e = fromFrame(e);
+  const P = frameVertices(e), closed = !!e.closed && P.length > 2, n = P.length;
+  if (n < 3) return { error: "A spline-fit polyline needs at least three separate points." };
+  const deg = Math.min(3, n - 1);
+  let s, count;
+  if (closed) {
+    const ctrl = [...P, ...P.slice(0, deg)];
+    s = { deg, ctrl, knots: Array.from({ length: ctrl.length + deg + 1 }, (_, i) => i) };
+    count = n * segs;
+  } else {
+    const inner = n - deg - 1;
+    s = { deg, ctrl: P, knots: [...new Array(deg + 1).fill(0), ...Array.from({ length: inner }, (_, i) => i + 1), ...new Array(deg + 1).fill(inner + 1)] };
+    count = (n - 1) * segs;
+  }
+  const [a, z] = C.splineDomain(s);
+  const pts = [];
+  for (let k = 0; k <= count; k++) {
+    if (closed && k === count) break;
+    const p = C.splinePoint(s, a + ((z - a) * k) / count);
+    if (!pts.length || G.dist(p, pts[pts.length - 1]) > G.TOL.zeroLength) pts.push(p);
+  }
+  if (!closed) pts[pts.length - 1] = { ...P[n - 1] };
+  const out = { ...e, pts, closed, frame: frameOf(e, "spline") };
+  delete out.b;
+  return out;
+}
+/** A Fit / Spline curve that was not edited since is curved again from its frame (as AutoCAD does). */
+function fromFrame(e) {
+  if (!e.frame || !curvedFrom(e)) return e;
+  const out = { ...e, pts: e.frame.pts, closed: e.frame.closed };
+  if (e.frame.b) out.b = e.frame.b; else delete out.b;
+  return out;
+}
+function frameOf(e, kind) {
+  const f = e.frame && curvedFrom(e) ? e.frame : { pts: e.pts.map((p) => ({ x: p.x, y: p.y })), closed: !!e.closed, ...(e.b?.some((x) => x) ? { b: [...e.b] } : {}) };
+  return { ...f, kind };
+}
+const samePts = (A, B, tol) => A.length === B.length && A.every((p, i) => G.dist(p, B[i]) <= tol);
+/** True when e is still exactly the Fit / Spline curve of its stored frame (not edited since). */
+export function curvedFrom(e) {
+  const f = e.frame;
+  if (!f || (f.kind !== "fit" && f.kind !== "spline")) return false;
+  const base = { ...e, pts: f.pts, closed: f.closed, b: f.b, frame: undefined };
+  const again = f.kind === "fit" ? fitPolyline(base) : splinePolyline(base);
+  if (again.error) return false;
+  const b = E.bbox({ ...e, w: 0 }), tol = 1e-7 * Math.max(1, b.maxX - b.minX, b.maxY - b.minY);
+  if (!samePts(again.pts, e.pts, tol) || !!again.closed !== !!e.closed) return false;
+  const bs = (x) => x.pts.map((_, i) => x.b?.[i] || 0);
+  return bs(again).every((v, i) => Math.abs(v - bs(e)[i]) <= 1e-7);
+}
+/** Decurve (PEDIT D): back to the frame of a Fit / Spline curve; otherwise every arc segment becomes straight. */
+export function decurve(e) {
+  if (curvedFrom(e)) {
+    const out = { ...e, pts: e.frame.pts.map((p) => ({ ...p })), closed: e.frame.closed };
+    if (e.frame.kind === "fit" && e.frame.b) out.b = [...e.frame.b]; else delete out.b;
+    delete out.frame;
+    return { e: out, restored: true };
+  }
+  const out = { ...e };
+  delete out.b; delete out.frame;
+  return { e: out, restored: false };
+}
+
+// ------------------------------------------------------------------ OVERKILL
+export const OVERKILL_PROPS = ["color", "layer", "linetype", "lineweight"];
+/** Deep comparison with a numeric tolerance (ids and the ignored properties left out). */
+function sameDeep(a, b, tol, skip) {
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= tol;
+  if (a === b) return true;
+  if (a == null || b == null) return (a ?? null) === (b ?? null);
+  if (typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => sameDeep(x, b[i], tol));
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (skip?.has(k)) continue;
+    if (!sameDeep(a[k], b[k], tol)) return false;
+  }
+  return true;
+}
+const near = (p, q, tol) => Math.abs(p.x - q.x) <= tol && Math.abs(p.y - q.y) <= tol && G.dist(p, q) <= tol;
+function sameGeometry(a, b, tol, skip) {
+  if (a.type !== b.type) return false;
+  if (a.type === "line") return (near(a.a, b.a, tol) && near(a.b, b.b, tol)) || (near(a.a, b.b, tol) && near(a.b, b.a, tol));
+  if (a.type === "arc") {
+    const pa = [G.arcPoint(a.c, a.r, a.a0), G.arcPoint(a.c, a.r, a.a1)], pb = [G.arcPoint(b.c, b.r, b.a0), G.arcPoint(b.c, b.r, b.a1)];
+    return near(a.c, b.c, tol) && Math.abs(a.r - b.r) <= tol && near(pa[0], pb[0], tol) && near(pa[1], pb[1], tol);
+  }
+  if (a.type === "polyline") {
+    if (!!a.closed !== !!b.closed || a.pts.length !== b.pts.length || Math.abs((a.w || 0) - (b.w || 0)) > tol || !!a.fill !== !!b.fill) return false;
+    const n = a.pts.length, bs = (x) => x.pts.map((_, i) => x.b?.[i] || 0);
+    const ab = bs(a);
+    const match = (o) => {
+      const ob = bs(o);
+      const shifts = a.closed ? n : 1;
+      for (let s = 0; s < shifts; s++) {
+        let ok = true;
+        for (let i = 0; i < n && ok; i++) ok = near(a.pts[i], o.pts[(i + s) % n], tol) && Math.abs(ab[i] - ob[(i + s) % n]) <= 1e-9 + tol * 1e-3;
+        if (ok) return true;
+      }
+      return false;
+    };
+    return match(b) || match(reversePolyline(b));
+  }
+  return sameDeep(a, b, tol, skip);
+}
+const propKey = (e, ignore) => OVERKILL_PROPS.filter((k) => !ignore.includes(k)).map((k) => String(e[k] ?? "")).join("|");
+/** Remove repeated vertices and the middle vertex of straight runs inside a polyline; null when nothing changes. */
+export function optimizePolyline(e, tol) {
+  let pts = e.pts.map((p) => ({ ...p })), b = e.pts.map((_, i) => e.b?.[i] || 0);
+  const closed = !!e.closed;
+  let changed = false;
+  for (let guard = 0; guard < 4 * e.pts.length + 4; guard++) {
+    const n = pts.length;
+    let k = -1;
+    for (let i = 0; i < n && k < 0; i++) {
+      const j = (i + 1) % n;
+      if (!closed && j === 0) break;
+      if (near(pts[i], pts[j], tol) && n > (closed ? 3 : 2)) k = j;                          // zero-length segment: drop its end
+    }
+    if (k < 0) {
+      for (let i = closed ? 0 : 1; i < (closed ? n : n - 1) && k < 0; i++) {
+        const h = (i - 1 + n) % n, j = (i + 1) % n;
+        if (Math.abs(b[h]) > 1e-12 || Math.abs(b[i]) > 1e-12 || n <= (closed ? 3 : 2)) continue;
+        const u = G.sub(pts[i], pts[h]), v = G.sub(pts[j], pts[i]);
+        if (G.dot(u, v) <= 0) continue;
+        if (G.pointSegmentDistance(pts[i], pts[h], pts[j]) <= tol) k = i;                     // straight run: drop the middle vertex
+      }
+    } else {
+      // keep the bulge of the segment that leaves the dropped point
+      b[(k - 1 + n) % n] = b[k];
+    }
+    if (k < 0) break;
+    pts.splice(k, 1); b.splice(k, 1);
+    changed = true;
+  }
+  if (!changed) return null;
+  const out = { ...e, pts };
+  if (b.some((x) => Math.abs(x) > 1e-12)) out.b = b; else delete out.b;
+  if (!closed) { if (out.b) out.b[out.b.length - 1] = 0; }
+  delete out.frame;
+  return out;
+}
+/**
+ * OVERKILL: delete duplicate objects and merge overlapping ones.
+ *   tol        – how close two points must be to count as the same (drawing units)
+ *   ignore     – properties that may differ (color, layer, linetype, lineweight)
+ *   overlap    – merge straight lines (and arcs of one circle) that partly overlap
+ *   endToEnd   – also merge straight lines that only touch end to end
+ *   polylines  – optimize segments inside polylines (repeated vertices, straight runs)
+ * Returns { remove: [ids], update: [objects], stats: { duplicates, merged, vertices } }.
+ */
+export function overkill(ents, { tol = 1e-6, ignore = [], overlap = true, endToEnd = false, polylines = true } = {}) {
+  const skip = new Set(["id", ...ignore]);
+  const removed = new Set(), updated = new Map();
+  const cur = (e) => updated.get(e.id) || e;
+  const stats = { duplicates: 0, merged: 0, vertices: 0 };
+  // 1 polylines: repeated vertices and straight runs
+  if (polylines) for (const e of ents) {
+    if (e.type !== "polyline") continue;
+    const o = optimizePolyline(e, tol);
+    if (o) { stats.vertices += e.pts.length - o.pts.length; updated.set(e.id, o); }
+  }
+  // 2 duplicates: same type, same (compared) properties, same geometry. The first drawn one stays.
+  const list = ents.map((e, i) => ({ e: cur(e), i, b: E.bbox(cur(e)), key: `${e.type}|${propKey(e, ignore)}` }));
+  list.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : p.b.minX - q.b.minX || p.i - q.i));
+  for (let i = 0; i < list.length; i++) {
+    const A = list[i];
+    if (removed.has(A.e.id)) continue;
+    for (let j = i + 1; j < list.length && list[j].key === A.key && list[j].b.minX - A.b.minX <= tol; j++) {
+      const B = list[j];
+      if (removed.has(B.e.id)) continue;
+      if (Math.abs(B.b.minY - A.b.minY) > tol || Math.abs(B.b.maxX - A.b.maxX) > tol || Math.abs(B.b.maxY - A.b.maxY) > tol) continue;
+      if (!sameGeometry(A.e, B.e, tol, skip)) continue;
+      const drop = A.i < B.i ? B : A;
+      removed.add(drop.e.id); stats.duplicates++;
+      if (drop === A) break;
+    }
+  }
+  // 3 straight lines on one line: contained ones always go; partly overlapping (and touching, with endToEnd) ones merge
+  const order = new Map(ents.map((e, i) => [e.id, i]));
+  const lines = ents.filter((e) => e.type === "line" && !removed.has(e.id)).map((e) => {
+    let u = G.normalize(G.sub(e.b, e.a));
+    if (u.x < -1e-12 || (Math.abs(u.x) <= 1e-12 && u.y < 0)) u = { x: -u.x, y: -u.y };
+    const ang = Math.atan2(u.y, u.x), c = G.cross(u, e.a);
+    return { e, u, ang, c, key: propKey(e, ignore), L: G.dist(e.a, e.b) };
+  });
+  lines.sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : p.ang - q.ang || p.c - q.c));
+  const clusters = [];
+  for (const l of lines) {
+    const last = clusters[clusters.length - 1], f = last?.[0];
+    const angTol = tol / Math.max(l.L, f?.L || 1, 1);
+    if (f && f.key === l.key && Math.abs(l.ang - f.ang) <= angTol + 1e-12 && Math.abs(l.c - f.c) <= tol
+      && G.pointLineDistance(l.e.a, f.e.a, f.e.b) <= tol && G.pointLineDistance(l.e.b, f.e.a, f.e.b) <= tol) last.push(l);
+    else clusters.push([l]);
+  }
+  for (const cl of clusters) {
+    if (cl.length < 2) continue;
+    const base = cl.reduce((m, l) => (order.get(l.e.id) < order.get(m.e.id) ? l : m)), O = base.e.a, u = base.u;
+    const iv = cl.map((l) => { const s0 = G.dot(G.sub(l.e.a, O), u), s1 = G.dot(G.sub(l.e.b, O), u); return { l, s0: Math.min(s0, s1), s1: Math.max(s0, s1) }; })
+      .sort((p, q) => p.s0 - q.s0 || q.s1 - p.s1);
+    let run = null;
+    const flush = () => {
+      if (!run || run.items.length < 2) return;
+      const keep = run.items.reduce((m, x) => (order.get(x.l.e.id) < order.get(m.l.e.id) ? x : m));
+      const e = keep.l.e, ea = G.dot(G.sub(e.a, O), u) <= G.dot(G.sub(e.b, O), u);
+      const pa = G.add(O, G.mul(u, run.s0)), pb = G.add(O, G.mul(u, run.s1));
+      const merged = { ...e, a: ea ? pa : pb, b: ea ? pb : pa };
+      if (!near(merged.a, e.a, 0) || !near(merged.b, e.b, 0)) updated.set(e.id, merged);
+      for (const x of run.items) if (x !== keep) { removed.add(x.l.e.id); stats.merged++; }
+    };
+    for (const x of iv) {
+      const contained = !!run && x.s1 <= run.s1 + tol;
+      const partial = !!run && x.s0 < run.s1 - tol, touching = !!run && x.s0 <= run.s1 + tol;
+      const joins = contained || (overlap && partial) || (endToEnd && touching && !partial);
+      if (joins) { run.items.push(x); run.s1 = Math.max(run.s1, x.s1); }
+      else { flush(); run = { s0: x.s0, s1: x.s1, items: [x] }; }
+    }
+    flush();
+  }
+  // 4 arcs of one circle: inside a circle or another arc they go; partly overlapping arcs merge (a full turn becomes a circle)
+  const round = (e) => (e.type === "arc" || e.type === "circle") && !removed.has(e.id);
+  const rounds = ents.filter(round);
+  const groups = [];
+  for (const e of rounds) {
+    const key = propKey(e, ignore);
+    const g = groups.find((x) => x.key === key && near(x.c, e.c, tol) && Math.abs(x.r - e.r) <= tol);
+    if (g) g.items.push(e); else groups.push({ key, c: e.c, r: e.r, items: [e] });
+  }
+  const add = [];
+  for (const g of groups) {
+    if (g.items.length < 2) continue;
+    const circle = g.items.find((e) => e.type === "circle");
+    if (circle) { for (const e of g.items) if (e !== circle && e.type === "arc") { removed.add(e.id); stats.merged++; } continue; }
+    const angTol = tol / Math.max(g.r, 1e-9);
+    let arcs = g.items.map((e) => ({ e, a0: G.normAngle(e.a0), sw: G.ccwSweep(e.a0, e.a1) || G.TAU, ids: [e.id] }));
+    const inArc = (A, t) => { const d = G.normAngle(t - A.a0); return d <= A.sw + angTol || d >= G.TAU - angTol; };
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < arcs.length && !changed; i++) for (let j = i + 1; j < arcs.length && !changed; j++) {
+        const A = arcs[i], B = arcs[j];
+        const from = (X, t) => { const d = G.normAngle(t - X.a0); return d > G.TAU - angTol ? 0 : d; };
+        const contains = (X, Y) => inArc(X, Y.a0) && from(X, Y.a0) + Y.sw <= X.sw + angTol;
+        let U = null;
+        if (contains(A, B)) U = { ...A };
+        else if (contains(B, A)) U = { ...B };
+        else if (overlap && inArc(A, B.a0) && G.normAngle(B.a0 - A.a0) < A.sw - angTol) U = { a0: A.a0, sw: G.normAngle(B.a0 - A.a0) + B.sw };
+        else if (overlap && inArc(B, A.a0) && G.normAngle(A.a0 - B.a0) < B.sw - angTol) U = { a0: B.a0, sw: G.normAngle(A.a0 - B.a0) + A.sw };
+        if (!U) continue;
+        const keep = order.get(A.e.id) <= order.get(B.e.id) ? A.e : B.e;
+        arcs.splice(j, 1);
+        arcs[i] = { e: keep, a0: U.a0, sw: Math.min(U.sw, G.TAU), ids: [...A.ids, ...B.ids] };
+        changed = true;
+      }
+    }
+    for (const A of arcs) {
+      if (A.ids.length < 2) continue;
+      const others = A.ids.filter((id) => id !== A.e.id);
+      others.forEach((id) => removed.add(id)); stats.merged += others.length;
+      if (A.sw >= G.TAU - angTol) {
+        removed.add(A.e.id);
+        const c = { ...A.e, type: "circle" }; delete c.a0; delete c.a1; delete c.id;
+        add.push(c);
+      } else {
+        const a0 = G.normAngle(A.a0), a1 = G.normAngle(A.a0 + A.sw);
+        if (Math.abs(G.normAngle(A.e.a0) - a0) > 1e-12 || Math.abs(G.normAngle(A.e.a1) - a1) > 1e-12) updated.set(A.e.id, { ...A.e, a0, a1 });
+      }
+    }
+  }
+  for (const id of removed) updated.delete(id);
+  return { remove: [...removed], update: [...updated.values()], add, stats };
 }

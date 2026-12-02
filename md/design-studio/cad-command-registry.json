@@ -4,10 +4,10 @@
     "referenceCommands": 295,
     "applicable": 279,
     "excluded": 16,
-    "verified": 95,
+    "verified": 103,
     "implementedUnverified": 2,
-    "notStarted": 182,
-    "verifiedCoveragePercent": 34.1,
+    "notStarted": 174,
+    "verifiedCoveragePercent": 36.9,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -32,12 +32,14 @@
           "tests/studio_commands.test.mjs",
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
+          "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -65,10 +67,12 @@
         "unit": [
           "tests/studio_commands.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_edit2.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -97,6 +101,7 @@
           "tests/studio_commands.test.mjs",
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_phase3_final.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -104,6 +109,7 @@
         "browser": [
           "dev/e2e_dimstyle.mjs",
           "dev/e2e_dxf.mjs",
+          "dev/e2e_edit2.mjs",
           "dev/e2e_office.mjs",
           "dev/e2e_phase3b.mjs",
           "dev/e2e_phase3c.mjs",
@@ -139,6 +145,7 @@
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
+          "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -164,6 +171,7 @@
         "unit": [
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -707,6 +715,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -735,6 +744,7 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -1117,6 +1127,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -1131,18 +1142,26 @@
       "autocadAliases": [
         "AL"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "ALIGN",
+      "studioAliases": [
+        "AL"
+      ],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Move and turn objects so one or two source points land on destination points (optionally scaling them).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1243,18 +1262,26 @@
       "autocadAliases": [
         "PE"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "PEDIT",
+      "studioAliases": [
+        "PE"
+      ],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Edit polylines: Close / Open, Join, Width, Edit vertex, Fit, Spline, Decurve, Reverse, Undo. M edits several at once; lines and arcs can be turned into polylines.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1300,18 +1327,27 @@
       "autocadAliases": [
         "MA"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "MATCHPROP",
+      "studioAliases": [
+        "MA",
+        "PAINTER"
+      ],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Copy properties from one object to others: layer, colour, linetype, lineweight, and text, dimension, hatch, polyline and leader settings.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1353,35 +1389,47 @@
     {
       "command": "OVERKILL",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "OVERKILL",
       "studioAliases": [],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Delete duplicate objects and merge overlapping lines and arcs (one undo step).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "REVERSE",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "REVERSE",
       "studioAliases": [],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Run lines, polylines and splines the other way (their start becomes their end).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1439,52 +1487,71 @@
       "autocadAliases": [
         "G"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "GROUP",
+      "studioAliases": [
+        "G"
+      ],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Make a named group: with group selection on (PICKSTYLE 1, Ctrl+Shift+A), clicking one object picks the whole group.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "UNGROUP",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "UNGROUP",
       "studioAliases": [],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Dissolve groups (the objects stay).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_edit2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "GROUPEDIT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "GROUPEDIT",
       "studioAliases": [],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Add objects to a group, remove objects from it, or rename it.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_edit_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -4098,10 +4165,12 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_edit_more.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_edit2.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]

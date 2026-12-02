@@ -15,7 +15,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 
 | Measure | Numerator / denominator | % | How measured |
 |---|---|---|---|
-| Commands (§4) | **95 / 279** applicable | **34.1 %** | Registry. 16 more commands are excluded (desktop-only or proprietary services; reasons listed). PAN and REGEN are built, but no browser test can see their effect. |
+| Commands (§4) | **103 / 279** applicable | **36.9 %** | Registry. 16 more commands are excluded (desktop-only or proprietary services; reasons listed). PAN and REGEN are built, but no browser test can see their effect. |
 | Spec §44 math dataset | **15 / 20** rows pass (§44 numbers 1–14 and 16; 3 and 4 are one test, 7 and 8 are one test) | 75 % | `tests/studio_math_dataset.test.mjs`. Rows 15, 17, 18, 19 and 20 are reported as TODO because 3D, furniture rules, walls and materials do not exist yet. |
 | §6 shortcut table (30 rows) | **23 / 30** working | 77 % | All but F4, F5, F6, F12, Ctrl+2, 3, 4 (features not built; the keys explain that). Ctrl+N and Ctrl+Tab are kept by the browser in a normal tab: Alt+N and Ctrl+F6 always work. See KEYBOARD_SHORTCUTS.md. |
 | §24 system variables | **35 / 55** working (OSMODE now includes the node snap) (+19 fixed at the one supported value, 1 read only) | 64 % | Typed registry, SETVAR (and typing a name), SETVAR ?, Tools › System variables. Scopes: drawing (undoable) / you (browser) / Studio (fixed). Unsupported values are refused with the reason. See SYSTEM_VARIABLES.md. (The earlier "57" was a miscount: §24 names 55.) |
@@ -33,8 +33,8 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | 6 | Shortcuts | PARTIALLY_IMPLEMENTED (engine verified) | One central configurable map (`studio/core/shortcuts.js`): the key's place decides (drawing / command line / field / dialog), so typing, AltGr characters and text-editing keys are never taken over. Profiles with conflict detection, Replace, per-action and full reset, kept in the browser. Browser-kept keys refused, with substitutes (Alt+N, Ctrl+F6 / Ctrl+Shift+F6, Alt+F11). Searchable reference (Help › Keyboard and mouse reference); editor (Tools › Keyboard shortcuts, CUI). 23 of 30 §6 keys; Esc, Enter, Space, Del, Up / Down (also from the drawing), Tab suggestions, Shift held = temporary ortho, right-click menu; ortho and polar exclusive. Node: `studio_shortcuts.test.mjs`; browser: `e2e_shortcuts.mjs` (real key events in Edge). | F4, F5 (isometric), F6, F12 and Tab between dynamic fields (dynamic input); Ctrl+2 / 3 / 4 palettes; Ctrl+click part of an object; Firefox and Safari; a person pressing the keys in a real window (the test's keys reach the page directly, so it cannot show which keys the browser keeps). |
 | 7 | Command line | VERIFIED_WORKING (core) | State-machine engine (generators): aliases, options, prompts, history, repeat, cancel, preview. Toolbar, menu and typed input all use the same commands; there is no eval. The command sweep covers every built command by name. | Transparent commands ('ZOOM inside a command), autocomplete list, temporary snap overrides typed at a prompt (END, MID…). |
 | 8 | Draw commands | PARTIALLY_IMPLEMENTED | Verified: LINE, PLINE (incl. arcs), RECTANG, CIRCLE (C/R, D, 2P, 3P), ARC (3P, centre), ELLIPSE (incl. arc), SPLINE (fit), POLYGON, HATCH, TEXT, MTEXT, **POINT** (PDMODE / PDSIZE styles, node snap), **DIVIDE** and **MEASURE** (points or blocks, aligned), **XLINE** (Hor, Ver, Ang, Bisect, Offset) and **RAY** (left out of zoom extents; TRIM turns them into rays / lines), **DONUT** (polyline width), **REVCLOUD** (rectangular, polygonal, object), **BOUNDARY** (with islands), **WIPEOUT** (corners, polyline, frames). See DRAW_COMMANDS_2.md. | MLINE, REGION, GRADIENT, TABLE, HELIX. REVCLOUD freehand and calligraphy style; BOUNDARY keeps arcs as short straight pieces (within 0.05 mm); XLINE / RAY / WIPEOUT from DWG files (the DWG reader does not decode them yet; DXF does). Wipeouts go to DXF as white solid hatches. Missing options: circle TTR; arc start-end-radius; rectangle chamfer/fillet/rotation; varying polyline width. |
-| 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies), CUTCLIP, COPYBASE, PASTEBLOCK, **DRAWORDER**, **TEXTTOFRONT**; L (last object) at Select objects. | ALIGN, ARRAYPATH and associative arrays, PEDIT, SPLINEDIT, HATCHEDIT, MATCHPROP, OVERKILL, REVERSE, GROUP, PASTEORIG, BREAKATPOINT. Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
-| 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove, ALL; grips on line ends, vertices, centres and dimensions (drag). Browser-tested. | Polygon window, fence, lasso, previous/last, cycling, select similar, quick filters, groups; multifunction grips (rotate, scale, mirror, add vertex). |
+| 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies), CUTCLIP, COPYBASE, PASTEBLOCK, **DRAWORDER**, **TEXTTOFRONT**, **ALIGN** (one or two pairs, optional scale), **PEDIT** (convert, Close / Open, Join with fuzz, Width, Edit vertex, Fit, Spline, Decurve, Reverse, Undo, Multiple), **MATCHPROP** (with Settings), **OVERKILL**, **REVERSE**, **GROUP / UNGROUP / GROUPEDIT**; L (last object) at Select objects. See EDIT_COMMANDS_2.md. | ARRAYPATH and associative arrays, SPLINEDIT, HATCHEDIT, PASTEORIG, BREAKATPOINT. PEDIT per-vertex width, Tangent, Ltype gen, Extend join type. MATCHPROP text justification / oblique. The group dialog (CLASSICGROUP). Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
+| 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove, ALL, L (last); **groups** (PICKSTYLE 1: a click or window on one member picks the group; Ctrl+Shift+A); grips on line ends, vertices, centres and dimensions (drag). Browser-tested. | Polygon window, fence, lasso, previous, cycling, select similar, quick filters; multifunction grips (rotate, scale, mirror, add vertex). |
 | 11 | Snaps and tracking | PARTIALLY_IMPLEMENTED | Endpoint, midpoint, centre, quadrant, intersection, insertion, perpendicular, tangent, nearest; polar and object snap tracking. Browser-tested. | Geometric centre, node, apparent intersection, extension, parallel, none; mid-between-2-points; FROM; per-pick override typed at a prompt. |
 | 12 | Grid, ortho, polar, dynamic input | PARTIALLY_IMPLEMENTED | Grid, grid snap, ortho, polar (5–90°). | Isometric snap, extra polar angles, dynamic input (pointer and dimension fields, Tab). |
 | 13 | Coordinates | PARTIALLY_IMPLEMENTED | Absolute, relative, polar, `#` absolute, direct distance, units in every value; Z refused until 3D exists. | UCS (origin, rotation, named), plan view, dynamic UCS, cylindrical/spherical input. |
@@ -70,15 +70,15 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 
 <!-- COMMANDS:START -->
 <!-- generated by frontend/dev/build_command_registry.mjs — do not edit by hand -->
-**Verified command coverage: 95 / 279 applicable commands = 34.1%** (reference list 295; excluded 16; implemented but not fully verified 2; not started 182).
+**Verified command coverage: 103 / 279 applicable commands = 36.9%** (reference list 295; excluded 16; implemented but not fully verified 2; not started 174).
 
 | Command | Aliases (ours) | Category | § | Status | Evidence / note |
 |---|---|---|---|---|---|
-| LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_layout.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
-| PLINE | PL, POLYLINE | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_dxf.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3d.mjs, e2e_command_sweep.mjs |
-| RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_office.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_command_sweep.mjs |
-| CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_layout.mjs, e2e_command_sweep.mjs |
-| ARC | A | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
+| PLINE | PL, POLYLINE | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_phase3d.mjs, e2e_command_sweep.mjs |
+| RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_edit2.mjs, e2e_office.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_command_sweep.mjs |
+| CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_command_sweep.mjs |
+| ARC | A | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ELLIPSE | EL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
 | SPLINE | SPL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | POLYGON | POL | Draw | 8 | VERIFIED_WORKING | unit: studio_modify.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -100,8 +100,8 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | DIVIDE | DIV | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | MEASURE | ME | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | HELIX |  | Draw | 8 | NOT_STARTED |  |
-| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_edit_more.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ROTATE | RO | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SCALE | SC | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | MIRROR | MI | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -116,26 +116,26 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | BREAKATPOINT |  | Modify | 9 | NOT_STARTED |  |
 | JOIN | J | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | EXPLODE | X | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| ERASE | E, DEL, DELETE | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
-| ALIGN |  | Modify | 9 | NOT_STARTED |  |
+| ERASE | E, DEL, DELETE | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
+| ALIGN | AL | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
 | ARRAY | AR | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ARRAYRECT |  | Modify | 9 | NOT_STARTED |  |
 | ARRAYPOLAR |  | Modify | 9 | NOT_STARTED |  |
 | ARRAYPATH |  | Modify | 9 | NOT_STARTED |  |
 | ARRAYEDIT |  | Modify | 9 | NOT_STARTED |  |
-| PEDIT |  | Modify | 9 | NOT_STARTED |  |
+| PEDIT | PE | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
 | SPLINEDIT |  | Modify | 9 | NOT_STARTED |  |
 | HATCHEDIT |  | Modify | 9 | NOT_STARTED |  |
-| MATCHPROP |  | Modify | 9 | NOT_STARTED |  |
+| MATCHPROP | MA, PAINTER | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
 | CHPROP |  | Modify | 9 | NOT_STARTED |  |
 | CHANGE |  | Modify | 9 | NOT_STARTED |  |
-| OVERKILL |  | Modify | 9 | NOT_STARTED |  |
-| REVERSE |  | Modify | 9 | NOT_STARTED |  |
+| OVERKILL |  | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
+| REVERSE |  | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
 | DRAWORDER | DR | Modify | 9 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | TEXTTOFRONT |  | Modify | 9 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
-| GROUP |  | Modify | 9 | NOT_STARTED |  |
-| UNGROUP |  | Modify | 9 | NOT_STARTED |  |
-| GROUPEDIT |  | Modify | 9 | NOT_STARTED |  |
+| GROUP | G | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
+| UNGROUP |  | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
+| GROUPEDIT |  | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | COPYBASE |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | COPYCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_commands.test.mjs, studio_shortcuts.test.mjs, studio_command_sweep.test.mjs, studio_blocks.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
 | CUTCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -263,7 +263,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | VPORTS |  | View | 23 | NOT_STARTED |  |
 | CLEANSCREENON |  | View | 5 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | CLEANSCREENOFF |  | View | 5 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| SETVAR | SET | Settings | 24 | VERIFIED_WORKING | unit: studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_sysvars.mjs, e2e_command_sweep.mjs |
+| SETVAR | SET | Settings | 24 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
 | SYSVDLG |  | Settings | 24 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | OPTIONS |  | Settings | 5 | NOT_STARTED |  |
 | NEW |  | File | 25 | NOT_STARTED |  |

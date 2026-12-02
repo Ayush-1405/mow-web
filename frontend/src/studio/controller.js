@@ -5,6 +5,7 @@ import { CommandEngine } from "./core/commands.js";
 import * as G from "./core/geom.js";
 import * as E from "./core/entities.js";
 import { findSnap, gridSnap, orthoPoint, pickAt, rectSelect, trackPoint } from "./core/snap.js";
+import { expandGroups } from "./core/groups.js";
 import { formatAngle, formatLength } from "./core/units.js";
 import { View, drawBase, drawOverlay } from "./render/renderer.js";
 import { drawPaperView, viewportAt } from "./render/plot.js";
@@ -70,7 +71,12 @@ export class TabController {
       sysvars: () => ({ prefs: () => this.env.prefs(), setPref: (k, v) => { this.env.setPref(k, v); this.redraw(); }, drawing: this.drawing, readOnly: this.readOnly }),
       host: (name) => this.hostCommand(name),
       onLog: () => this.emit(),
-      onPrompt: () => { this.emit(); this.redrawOverlay(); },
+      onPrompt: () => {
+        // each new "Select objects" prompt starts with nothing picked (a command may ask for several selections)
+        const q = this.engine?.request;
+        if (q?.want === "selection" && q !== this._selReq) { this._selReq = q; this.cmdSelection = null; }
+        this.emit(); this.redrawOverlay();
+      },
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
       onSelectionEnter: () => this.engine.submitSelection(this.cmdSelection || []),
       onSelectAllForCommand: () => { this.cmdSelection = this.allEditable(); this.engine.submitSelection(this.cmdSelection); },
@@ -487,6 +493,8 @@ export class TabController {
       ids = id ? [id] : [];
       if (!id && !press.shift && !inCommand) { this.setSelection([]); this.redrawOverlay(); return; }
     }
+    // group selection (PICKSTYLE 1): one object of a group brings the whole group (GROUPEDIT's Remove picks one by one)
+    if (ids.length && (this.env.prefs().pickstyle ?? 1) && !(inCommand && this.engine.request?.noGroups)) ids = expandGroups(this.drawing.doc, ids, (e) => this.drawing.isEditable(e));
     const current = inCommand ? this.cmdSelection || [] : this.selection;
     const next = press.shift ? current.filter((id) => !ids.includes(id)) : [...current, ...ids];
     if (inCommand) {
