@@ -38,6 +38,8 @@ export const FEATURES = [
   ["Drafting", "MATCHPROP (layer, colour, linetype, lineweight; text, dimension, hatch, polyline, leader settings) and ALIGN (move and turn, optional scale)", 3, "Verified"],
   ["Drafting", "PEDIT: lines / arcs to polylines, Close / Open, Join (fuzz), Width, Edit vertex, Fit, Spline, Decurve, Reverse, Undo, Multiple", 3, "Verified"],
   ["Drafting", "OVERKILL (duplicates, overlapping lines and arcs, polyline vertices) and REVERSE", 3, "Verified"],
+  ["Drafting", "TABLE (title, header, typed cells, rows grow to fit) and TABLEDIT (text, alignment, rows / columns, merge, sizes); DXF as lines and text", 3, "Verified"],
+  ["Drafting", "REGION, UNION, SUBTRACT, INTERSECT of regions (arcs kept); BOUNDARY can make regions; HATCH of a region with holes", 3, "Verified"],
   ["Drafting", "Dimension variables DIMSCALE, DIMTXT, DIMASZ, DIMEXE, DIMEXO, DIMDEC, DIMZIN, DIMLFAC, DIMRND, DIMASSOC", 3, "Verified"],
   ["Drafting", "Pick box, snap distance and grips as preferences (PICKBOX, APERTURE, GRIPS, GRIPSIZE); separate snap spacing (SNAPUNIT); autosave interval (SAVETIME)", 3, "Verified"],
   ["Foundation", "Clean screen (Ctrl+0), Properties on / off (Ctrl+1), command line hide (Ctrl+9, typing still works), expanded history (F2), help for the running command (F1)", 1, "Verified"],

@@ -66,7 +66,7 @@ function addPath(ctx, view, e) {
       } else { const s = S(b); ctx.lineTo(s.x, s.y); }
     };
     e.pts.forEach((p, i) => { if (!i) { const s = S(p); ctx.moveTo(s.x, s.y); } else seg(i - 1, e.pts[i - 1], p); });
-    if (e.closed && n > 2) { seg(n - 1, e.pts[n - 1], e.pts[0]); ctx.closePath(); }
+    if (e.closed && n >= 2) { seg(n - 1, e.pts[n - 1], e.pts[0]); ctx.closePath(); }
     return;
   }
   if (e.type === "circle") { const c = S(e.c), r = e.r * view.scale; ctx.moveTo(c.x + r, c.y); ctx.arc(c.x, c.y, r, 0, G.TAU); return; }
@@ -127,7 +127,7 @@ function drawEntity(ctx, view, e, env, depth = 0) {
   const ink = plotInk(e, layer, env.style);
   const lw = Math.max(MIN_LW_MM, e.lineweight ?? layer?.lineweight ?? 0.25) * env.k;
   env.stats.objects += depth ? 0 : 1;
-  if (e.type === "insert") { if (depth < 16) for (const c of E.insertChildren(e)) drawEntity(ctx, view, c, env, depth + 1); return; }
+  { const parts = E.partsOf(e); if (parts) { if (depth < 16) for (const c of parts) drawEntity(ctx, view, c, env, depth + 1); return; } }
   if (e.type === "text") { drawText(ctx, view, e, ink); return; }
   if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
   ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.lineJoin = "round";

@@ -197,7 +197,7 @@ export const polygonArea = (pts) => Math.abs(signedArea(pts));
 export function polylineLength(pts, closed = false) {
   let l = 0;
   for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]);
-  if (closed && pts.length > 2) l += dist(pts[pts.length - 1], pts[0]);
+  if (closed && pts.length >= 2) l += dist(pts[pts.length - 1], pts[0]);
   return l;
 }
 export function polygonCentroid(pts) {

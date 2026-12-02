@@ -26,7 +26,7 @@ No outside service or library is involved.
 | DXF object | Studio result | Exact? |
 |---|---|---|
 | LINE, CIRCLE, ARC | line, circle, arc | Exact. Objects drawn upside down (extrusion 0,0,−1) are mirrored correctly in plan. |
-| LWPOLYLINE, POLYLINE (2D) | polyline; arc segments kept as bulges | Exact. Widths are shown thin and reported. |
+| LWPOLYLINE, POLYLINE (2D) | polyline; arc segments kept as bulges | Exact. A constant width is kept; widths that change along the polyline are shown thin and reported. A closed polyline of two vertices with arcs (how AutoCAD draws a circle or a donut as a polyline) stays closed and whole (fixed 2026-12-02: its second half was dropped). |
 | POLYLINE 3D | polyline flattened to plan | Simplified (reported). Meshes and polyface meshes are left out (reported). |
 | ELLIPSE (also elliptical arcs and upside-down ones) | ellipse | Exact |
 | SPLINE (degree 1–3, non-rational) | spline (same knots and control points; fit points kept) | Exact. Rational splines or degree above 3 become fine polylines (reported). |
@@ -43,7 +43,8 @@ No outside service or library is involved.
 | 3DFACE | outline in plan | Simplified (reported) |
 | ACAD_TABLE | lines and text from its block | Simplified (reported) |
 | BLOCK parts on layer 0 / with ByBlock colour, line type, weight | kept on the block definition | Drawn on the reference's layer / with the reference's colour, line type and weight, as AutoCAD does (blocks made in the Studio keep their own rule) |
-| POINT, XLINE, RAY, IMAGE, WIPEOUT, MLINE, REGION, 3D solids, MULTILEADER (DXF), TOLERANCE, OLE, underlays | — | **Left out, each counted in the report** (multileaders from DWG are imported, see below) |
+| POINT, XLINE, RAY, WIPEOUT | point, construction line, ray, wipeout | Kept (since 2026-12-02, DRAW_COMMANDS_2.md) |
+| IMAGE, MLINE, REGION, 3D solids, MULTILEADER (DXF), TOLERANCE, OLE, underlays | — | **Left out, each counted in the report** (multileaders from DWG are imported, see below). A REGION holds ACIS solid-modelling data, which the Studio does not read. |
 | Paper-space objects | — | Left out (counted); model space only for now |
 | Layers | name, colour (index or true colour), off / frozen (both become "off"; frozen is reported), locked, line type, line weight, plot | Exact apart from "frozen" |
 | Binary DXF | — | Refused with a message: save as ASCII DXF |
@@ -66,6 +67,11 @@ is checked by the Studio's own validator. Anything invalid is counted in the rep
 | hatch | HATCH with its pattern lines (its own pattern definition when it came from a file) (already scaled and rotated, as AutoCAD writes them). Scale group 41 is relative to acad.pat for inch/foot files and acadiso.pat for metric ones. |
 | block, block reference, attribute definition | BLOCK_RECORD + BLOCK, INSERT with ATTRIB + SEQEND, ATTDEF |
 | layers | LAYER (colour, true colour, off, locked, line type, line weight, plot) |
+| table | **Lines and text** (TEXT / MTEXT per cell) — reported as approximated. AutoCAD opens them as lines and text, not as an editable table: its ACAD_TABLE needs a table style object and cell records the Studio does not write. |
+| region | **Closed LWPOLYLINEs**, one per loop (arcs kept as bulges) — reported as approximated. AutoCAD's REGION needs ACIS data. |
+| point, construction line, ray | POINT, XLINE, RAY |
+| wipeout | white SOLID hatch (reported) |
+| group | GROUP object in the ACAD_GROUP dictionary; members name it in their reactors |
 
 The file contains:
 - the full table set: VPORT, LTYPE (Continuous, Dashed, Hidden, Center, Dot), LAYER, STYLE, VIEW, UCS, APPID, DIMSTYLE, BLOCK_RECORD;

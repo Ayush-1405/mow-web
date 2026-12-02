@@ -136,7 +136,11 @@ export class Drawing {
   newLayerId() { this.doc.layerSeq = (this.doc.layerSeq || this.doc.layers.length) + 1; return `L${this.doc.layerSeq}`; }
 
   // ------------------------------------------------------------ writing (only inside transact)
-  transact(label, fn) {
+  /**
+   * Run fn(tx) as one undo step. { join: true } adds the changes to the previous step when it has the same label and nothing
+   * was undone since (TABLE: typing each cell belongs to the step that made the table).
+   */
+  transact(label, fn, { join = false } = {}) {
     if (this._tx) return fn(this._tx);           // nested: join the outer transaction
     const tx = new Tx(this);
     this._tx = tx;
@@ -147,7 +151,17 @@ export class Drawing {
     } catch (err) { tx.rollback(); this._tx = null; throw err; }
     tx.flush();
     this._tx = null;
-    if (tx.changes.length) {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (tx.changes.length && join && top && top.label === label && !this.redoStack.length) {
+      for (const ch of tx.changes) {
+        const old = ch.kind === "entity" ? top.changes.find((x) => x.kind === "entity" && x.id === ch.id) : null;
+        if (!old) { top.changes.push(ch); continue; }
+        old.after = ch.after;
+        if (old.before === null && old.after === null) top.changes.splice(top.changes.indexOf(old), 1);
+      }
+      top.seq[1] = this.doc.seq;
+      this._changed();
+    } else if (tx.changes.length) {
       this.undoStack.push({ label, changes: tx.changes, seq: [tx.seqBefore, this.doc.seq] });
       if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
       this.redoStack = [];

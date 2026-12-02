@@ -9,6 +9,7 @@ import { newLayer } from "../../studio/core/document.js";
 import { addOfficeLayers, applyOfficeStandard, OFFICE_LAYERS } from "../../studio/core/office.js";
 import { formatDimValue } from "../../studio/core/dimformat.js";
 import * as TS from "../../studio/core/textstyle.js";
+import * as TB from "../../studio/core/table.js";
 import { missingFonts, resolveFont } from "../../studio/render/fonts.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
 import { SNAP_TYPES } from "../../studio/core/snap.js";
@@ -124,7 +125,7 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
           <option value="">ByLayer</option>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)} mm</option>)}
         </select></span>
       </Row>
-      {sel.every((e) => ["text", "attdef", "leader", "dim"].includes(e.type)) && (() => {
+      {sel.every((e) => ["text", "attdef", "leader", "dim", "table"].includes(e.type)) && (() => {
         // text style of texts, notes and dimensions (Standard = no style name stored)
         const st = sel.map((e) => TS.styleOf(d.doc.textStyles, e.style).name);
         const v = st.every((x) => x === st[0]) ? st[0] : VARIES;
@@ -245,6 +246,25 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label={e.type === "ray" ? "Start Y" : "Root Y"}><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
         <Row label="Angle"><EditField readOnly={ro} text={fa(G.angleOf({ x: 0, y: 0 }, e.d))} parse={pa} onCommit={(v) => upd({ d: { x: Math.cos(v), y: Math.sin(v) } })} /></Row>
         <RO label="Length" text={e.type === "ray" ? "Infinite (one way)" : "Infinite"} />
+      </>);
+    } else if (e.type === "table") {
+      const L = E.tableLayout(e);
+      geom = (<>
+        <Row label="Position X"><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
+        <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
+        <RO label="Rows" text={`${e.rows.length}${e.title ? " (title" : ""}${e.title && e.header ? ", header" : !e.title && e.header ? " (header" : ""}${e.title || e.header ? ")" : ""}`} />
+        <RO label="Columns" text={String(e.cols.length)} />
+        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => { const r = TB.setTextHeight(e, v); if (r.error) { setErr(r.error); return "x"; } return upd({ h: r.h, rows: r.rows }); }} /></Row>
+        <RO label="Table width" text={fl(L.W)} />
+        <RO label="Table height" text={fl(L.Ht)} />
+        <RO label="Cells" text="TABLEDIT: click a cell to type, align, add or delete rows and columns, merge" />
+      </>);
+    } else if (e.type === "region") {
+      const outer = e.loops.filter((L) => E.loopArea(L) > 0).length;
+      geom = (<>
+        <RO label="Loops" text={`${outer} outer, ${e.loops.length - outer} hole${e.loops.length - outer === 1 ? "" : "s"}`} />
+        <RO label="Area" text={formatArea(E.entityArea(e), units)} />
+        <RO label="Perimeter" text={fl(E.entityLength(e))} />
       </>);
     } else if (e.type === "wipeout") {
       geom = (<>
