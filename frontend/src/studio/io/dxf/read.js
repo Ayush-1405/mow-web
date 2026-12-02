@@ -52,18 +52,20 @@ function records(P, from, to) {
   while (i < to) {
     if (P.codes[i] !== 0) { i++; continue; }
     const type = P.values[i];
-    const g = [], xs = [], xl = [];
+    const g = [], xs = [], xl = [], xd = {};
+    let app = null;
     i++;
     let inGroup = 0;
     while (i < to && P.codes[i] !== 0) {
       const c = P.codes[i], v = P.values[i];
       if (c === 102) { inGroup = v.startsWith("{") ? inGroup + 1 : Math.max(0, inGroup - 1); i++; continue; }
       if (!inGroup && c < 1000) g.push([c, v]);
-      else if (c === 1000 && xs.length < 8) xs.push(v);
+      else if (c === 1001) { app = v; if (!xd[app]) xd[app] = []; }
+      else if (c === 1000 && xs.length < 8) { xs.push(v); if (app && xd[app].length < 8) xd[app].push(v); }
       else if (c === 1071 && xl.length < 8) xl.push(Number(v) >>> 0);
       i++;
     }
-    out.push({ type, g, xs, xl });
+    out.push({ type, g, xs, xl, xd });
   }
   return out;
 }
@@ -334,6 +336,8 @@ function readTables(P, s, out) {
         name, color: Math.abs(color) || 7, off: color < 0, frozen: (flags & 1) === 1, locked: (flags & 4) === 4,
         trueColor: f.has(420) ? int(f.get(420)) & 0xffffff : null, linetype: f.get(6) || "Continuous",
         lineweight: f.has(370) ? int(f.get(370)) : -3, plot: f.has(290) ? int(f.get(290)) !== 0 : true,
+        // the layer's description: AutoCAD keeps it in extended data of AcAecLayerStandard ("", then the text)
+        desc: (r.xd?.AcAecLayerStandard || []).slice(1).find((x) => String(x).trim()) || "",
       });
     } else if (r.type === "LTYPE") { if (f.get(2)) out.ltypes.add(f.get(2)); }
     else if (r.type === "DIMSTYLE") {

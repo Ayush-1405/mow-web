@@ -99,9 +99,9 @@ try {
   let doc = await docOf("dwg-1");
   const before = doc.layers.map((l) => l.name);
   await cmd("LA");
-  check("Layer manager has an \"Add office layers\" button", await waitFor("[...document.querySelectorAll('.mds-modal button')].some((b) => b.textContent.trim() === 'Add office layers')", 3000));
-  await clickButton("Add office layers", ".mds-modal"); await sleep(150);
-  await clickButton("Close", ".mds-modal"); await sleep(150);
+  check("Layer Properties Manager has an \"Add office layers\" button", await waitFor("!!document.querySelector('[data-testid=lp-office]')", 3000));
+  await evaluate("document.querySelector('[data-testid=lp-office]').click(), true"); await sleep(150);
+  await evaluate("document.querySelector('[data-testid=lp-close]').click(), true"); await sleep(150);
   await save();
   doc = await docOf("dwg-1");
   const added = doc.layers.map((l) => l.name).filter((n) => !before.includes(n));

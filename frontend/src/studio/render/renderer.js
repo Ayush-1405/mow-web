@@ -234,7 +234,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
   textStyles = drawing.doc.textStyles;
   const drawEnt = (e, depth = 0) => {
     const layer = layers.get(e.layer);
-    if (depth && layer && !layer.visible) return;          // parts of a block on a hidden layer stay hidden
+    if (depth && layer && (!layer.visible || layer.frozen)) return;          // parts of a block on a hidden or frozen layer stay hidden
     const lt = e.linetype || layer?.linetype || "continuous";
     const lw = e.lineweight ?? layer?.lineweight ?? 0.25;
     const ink = inkColor(e, layer, theme);

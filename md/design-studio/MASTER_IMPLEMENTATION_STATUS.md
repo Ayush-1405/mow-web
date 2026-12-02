@@ -276,6 +276,16 @@ See OFFICE_STYLE_REFERENCE.md.
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 
+## Batch "Text Style and Layer dialogs" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| **Text Style** (STYLE, ST) laid out as AutoCAD's dialog: Current text style; Styles list (All styles / Styles in use) with the preview AaBb123; Font Name and Font Style (greyed out for SHX), Height, Width Factor, Oblique Angle; Set Current, New... (New Text Style, style1 …), Delete; changes wait for Apply; Close reads Cancel while there are changes; leaving a changed style asks "Do you want to save your changes?"; right-click, F2, Delete key. Big Font, Annotative, Upside down, Backwards and Vertical are shown greyed out with "not built yet". Fixed: a text style used by a dimension style counts as in use and is renamed with it. | `dev/e2e_dlgs.mjs`, `dev/e2e_textstyle.mjs` |
+| **Layer Properties Manager** (LAYER, LA): a palette that floats over the drawing and stays open while you draw (drag, resize). New Layer (Alt+N, copies the selected layer), Delete Layer (Alt+D / Delete: never 0, Defpoints, the current layer or a layer with objects, blocks included; one undo), Set Current (Alt+C), Add office layers; search with wildcards; All / All Used Layers / Invert filter with AutoCAD's status line; sortable columns Status, Name, On, Freeze, Lock, Plot, Color, Linetype, Lineweight, Description; Ctrl / Shift / Ctrl+A selection, a setting clicked on a selected row changes every selected layer (one undo); F2 rename with AutoCAD's name rules; right-click menu. Select Color (AutoCAD's index palette, True Color, typed names / numbers / r,g,b), Select Linetype, Lineweight. | `tests/studio_layers.test.mjs` (9 tests), `dev/e2e_dlgs.mjs` |
+| **Freeze** (new): hidden like Off (not drawn, selected, snapped or plotted), never current, the current layer cannot be frozen, ❄ in the ribbon list. **Description** (new). **DXF:** the freeze flag and the description (AcAecLayerStandard extended data) out and back; a frozen AutoCAD layer used to be read as Off. | `tests/studio_layers.test.mjs`; TEXT_STYLE_AND_LAYERS.md |
+| **Not done:** layer states, property and group filters, viewport (VP) columns, transparency, loading a .lin file, LAYISO / LAYOFF / LAYFRZ, merging layers; Big Font, annotative, upside down / backwards / vertical text. **To check with the Owner:** AutoCAD colour 30 (255,127,0) against the Studio's table (255,128,0). | TEXT_STYLE_AND_LAYERS.md |
+| Totals | Node: 514 tests, 509 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §29. Commands verified: 114 / 280 = 40.6 % (no new commands; LAYER and STYLE were already verified). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -293,8 +303,8 @@ See OFFICE_STYLE_REFERENCE.md.
    selection cycling, named selection sets, FILTER, multifunction grips.
 6a. **Work like AutoCAD (the Owner's request, 2026-12-02), before Phase 7:** ~~(A) editing text in place by double-click~~
    **done 2026-12-02** (TEXT_EDITING.md); ~~(B) AutoCAD's Dimension Style Manager with its Modify tabs~~ **done
-   2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); (C) the Text Style and
-   Layer Properties Manager laid out like AutoCAD's; (D) the other double-click editors (attributes, hatch, polyline).
+   2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); ~~(C) the Text Style and
+   Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); (D) the other double-click editors (attributes, hatch, polyline).
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -306,6 +316,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

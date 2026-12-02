@@ -213,6 +213,10 @@
 .mds-dstab { background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; padding: 5px 11px; cursor: pointer; color: var(--c-soft); }
 .mds-dstab.on { background: #1d2127; border-color: var(--c-border); color: #fff; margin-bottom: -1px; }
 .mds-dsbody { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
+
+/* Text Style dialog (AutoCAD's STYLE) */
+.mds-tsm { display: grid; grid-template-columns: minmax(170px, 200px) 1fr auto; gap: 14px; align-items: start; }
+.mds-tspreview { margin-top: 8px; height: 64px; display: flex; align-items: center; padding: 0 10px; background: #fff; color: #000; border: 1px solid var(--c-border); border-radius: 3px; overflow: hidden; white-space: nowrap; }
 .mds-dspage { min-height: 380px; }
 .mds-dsgroup { border: 1px solid var(--c-border); border-radius: 4px; padding: 6px 10px 8px; margin: 0 0 10px; }
 .mds-dsgroup legend { color: var(--c-soft); padding: 0 4px; font-weight: 600; }
@@ -226,3 +230,34 @@
 .mds-dsgroup input:disabled, .mds-dsgroup select:disabled { opacity: 0.5; }
 .mds-rselect { align-self: center; max-width: 150px; background: var(--c-panel); color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 4px; margin-left: 4px; }
 @media (max-width: 760px) { .mds-dsm, .mds-dsbody { grid-template-columns: 1fr; } .mds-dsm-right { flex-direction: row; flex-wrap: wrap; } }
+
+/* Layer Properties Manager (AutoCAD's LAYER palette: stays open while drawing) */
+.mds-lpal { position: fixed; z-index: 60; width: min(940px, calc(100vw - 40px)); height: 400px; min-width: 520px; min-height: 220px; resize: both; overflow: hidden;
+  display: flex; flex-direction: column; background: #2b3038; border: 1px solid var(--c-border); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); border-radius: 4px; font-size: 12px; }
+.mds-lpal-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: #22262d; border-bottom: 1px solid var(--c-border); cursor: move; user-select: none; font-weight: 600; }
+.mds-lpal-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--c-border); flex-wrap: wrap; }
+.mds-lpal-bar input { background: #1d2127; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 6px; }
+.mds-lpal-body { flex: 1; display: grid; grid-template-columns: 150px 1fr; min-height: 0; }
+.mds-lpal-tree { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-right: 1px solid var(--c-border); }
+.mds-lpal-list { overflow: auto; outline: none; }
+.mds-lpal-status { padding: 3px 8px; border-top: 1px solid var(--c-border); color: var(--c-soft); }
+.mds-ltable th { position: sticky; top: 0; background: #2b3038; cursor: pointer; user-select: none; }
+.mds-ltable td { padding: 1px 6px; white-space: nowrap; }
+.mds-ltable tr.sel td { background: #34507a; }
+.mds-ltable tr.cur td.st { color: #4ade80; }
+.mds-ltable td.st { width: 22px; text-align: center; color: var(--c-soft); }
+.mds-ltable td.nm { min-width: 130px; }
+.mds-ltable td.ds { min-width: 140px; color: var(--c-soft); }
+.mds-ltable input { width: 100%; background: #1d2127; color: var(--c-text); border: 1px solid var(--c-accent); padding: 0 4px; }
+.mds-lico { background: none; border: 0; padding: 0 4px; cursor: pointer; font-size: 13px; line-height: 18px; }
+.mds-lico.off { opacity: 0.85; }
+.mds-lcell { background: none; border: 0; color: inherit; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.mds-aci { display: inline-block; width: 11px; height: 11px; border: 1px solid #111; padding: 0; vertical-align: middle; cursor: pointer; }
+.mds-aci.on { outline: 2px solid #fff; outline-offset: 1px; position: relative; z-index: 1; }
+.mds-aci.big { width: 42px; height: 22px; cursor: default; }
+.mds-acigrid { display: grid; grid-template-columns: repeat(24, 13px); gap: 1px; margin-top: 4px; }
+.mds-acigrid .mds-aci { width: 13px; height: 13px; border: 0; }
+.mds-acirow { display: flex; gap: 3px; }
+.mds-acirow .mds-aci { width: 18px; height: 18px; }
+.mds-pick tr { cursor: default; }
+.mds-pick tr.sel td { background: var(--c-accent); color: #fff; }

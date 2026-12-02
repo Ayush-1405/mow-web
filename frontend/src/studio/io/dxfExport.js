@@ -491,11 +491,12 @@ export function documentToDxf(doc, { unit = null } = {}) {
   table("LAYER", H_.layer, layers.length);
   for (const L of layers) {
     rec("LAYER", H_.layer, "AcDbLayerTableRecord");
-    w(2, dxfString(L.name) || "0"); wi(70, L.locked ? 4 : 0);
+    w(2, dxfString(L.name) || "0"); wi(70, (L.locked ? 4 : 0) | (L.frozen ? 1 : 0));
     const c = colourCodes(L.color); wi(62, L.visible === false ? -c.aci : c.aci); if (c.true !== null) wi(420, c.true);
     w(6, LTYPE_NAME[L.linetype] || "CONTINUOUS");
     if (L.plot === false) wi(290, 0);
     wi(370, Math.round((L.lineweight ?? 0.25) * 100)); w(390, H_.placeholder);
+    if (L.desc) { w(1001, "AcAecLayerStandard"); w(1000, ""); w(1000, dxfString(L.desc)); }     // the description, as AutoCAD keeps it
   }
   w(0, "ENDTAB");
   // STYLE
@@ -513,7 +514,10 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(0, "ENDTAB");
   table("VIEW", H_.view, 0); w(0, "ENDTAB");
   table("UCS", H_.ucs, 0); w(0, "ENDTAB");
-  table("APPID", H_.appid, 1); rec("APPID", H_.appid, "AcDbRegAppTableRecord"); w(2, "ACAD"); wi(70, 0); w(0, "ENDTAB");
+  const descs = doc.layers.some((l) => l.desc);                         // layer descriptions need their application name
+  table("APPID", H_.appid, descs ? 2 : 1); rec("APPID", H_.appid, "AcDbRegAppTableRecord"); w(2, "ACAD"); wi(70, 0);
+  if (descs) { rec("APPID", H_.appid, "AcDbRegAppTableRecord"); w(2, "AcAecLayerStandard"); wi(70, 0); }
+  w(0, "ENDTAB");
   // DIMSTYLE: every named style (Dimension Style Manager) with its variables; each dimension names its style (group 3)
   const dimStylesOut = DS.stylesOf(doc);
   table("DIMSTYLE", H_.dimstyle, dimStylesOut.length, () => { w(100, "AcDbDimStyleTable"); wi(71, 0); });

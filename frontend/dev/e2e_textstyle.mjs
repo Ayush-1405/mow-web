@@ -78,10 +78,14 @@ const spy = () => evaluate(`(() => { window.__drawn = []; if (!window.__spy2) { 
   CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { window.__drawn.push([String(t), this.font + ' / ' + this.fontStretch]); return f.call(this, t, ...a); }; } return true; })()`);
 const drawnFont = async (txt) => (await evaluate("window.__drawn.slice()")).find(([t]) => t === txt)?.[1] || "";
 
+const clickId = (id) => evaluate(`(() => { const b = document.querySelector('[data-testid="${id}"]'); if (!b || b.disabled) return false; b.click(); return true; })()`);
+/** AutoCAD's way: New... (New Text Style: the name), OK, then Font Name and Apply. */
 async function newStyle(name, font) {
-  await clickButton("New", ".mds-modal"); await sleep(150);
-  await setField("Style name", name); await setField("Style font", font); await sleep(100);
-  await clickButton("Save style", ".mds-modal"); await sleep(200);
+  await clickId("ts-new"); await sleep(150);
+  await setField("Style Name", name); await sleep(60);
+  await clickId("ts-new-ok"); await sleep(150);
+  await setField("Font Name", font); await sleep(100);
+  await clickId("ts-apply"); await sleep(200);
 }
 
 try {
@@ -103,7 +107,7 @@ try {
 
   // ---------------------------------------------------------------- STYLE: three styles
   await cmd("ST");
-  check("ST (STYLE) opens the Text style dialog", await waitFor("!!document.querySelector('[aria-label=\"Style font\"]') && /Text style/.test(document.querySelector('.mds-modal').innerText)", 3000));
+  check("ST (STYLE) opens the Text Style dialog", await waitFor("!!document.querySelector('[aria-label=\"Font Name\"]') && /Text Style/.test(document.querySelector('.mds-modal').innerText)", 3000));
   await newStyle("Notes", "Bahnschrift SemiLight Condensed");
   const st1 = await textOf("[data-testid=font-state]");
   check("Notes in \"Bahnschrift SemiLight Condensed\": found on this computer as Bahnschrift, weight 350, condensed", /Bahnschrift, weight 350, condensed/.test(st1), st1);
@@ -111,9 +115,9 @@ try {
   const miss = await textOf("[data-testid=missing-fonts]");
   check("a font the computer lacks (SSParis) is listed with its substitute", /SSParis → Arial \(Dims\)/.test(miss), miss);
   await newStyle("Rooms", "Candara");
-  await setField("Text styles", "Notes"); await sleep(150);
-  await clickButton("Use for new text", ".mds-modal"); await sleep(150);
-  await clickButton("Close", ".mds-modal"); await sleep(150);
+  await clickId("ts-item-Notes"); await sleep(150);
+  await clickId("ts-setcurrent"); await sleep(150);
+  await clickId("ts-close"); await sleep(150);
   await save();
   let doc = await docOf();
   check("the styles are saved with the drawing; Notes is the current text style",
@@ -148,11 +152,14 @@ try {
   check("Ctrl+Z gives each text its own style back", doc.order.map((k) => doc.entities[k].style).join(",") === "Notes,Rooms,Dims");
 
   // ---------------------------------------------------------------- rename: the texts follow
-  await cmd("ST"); await waitFor("!!document.querySelector('[aria-label=\"Style name\"]')", 3000);
-  await setField("Text styles", "Notes"); await sleep(150);
-  await setField("Style name", "Labels"); await sleep(80);
-  await clickButton("Save style", ".mds-modal"); await sleep(200);
-  await clickButton("Close", ".mds-modal"); await sleep(150); await save();
+  // AutoCAD's rename: select the style, F2 (or right-click › Rename), type, Enter
+  await cmd("ST"); await waitFor("!!document.querySelector('[data-testid=ts-list]')", 3000);
+  await clickId("ts-item-Notes"); await sleep(150);
+  await evaluate("document.querySelector('[data-testid=ts-list]').focus(), true");
+  await key("F2"); await sleep(120);
+  await setField("Rename style", "Labels"); await sleep(80);
+  await key("Enter"); await sleep(200);
+  await clickId("ts-close"); await sleep(150); await save();
   doc = await docOf();
   // (TEXT › Style › Dims made Dims the current style earlier: it stays current)
   check("renaming Notes to Labels renames it on the text; the current style (Dims) is untouched",

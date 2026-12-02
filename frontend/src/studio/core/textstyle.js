@@ -113,7 +113,9 @@ export function styleUse(doc, name) {
   for (const id of doc.order || []) { const e = doc.entities[id]; if (e && STYLED.includes(e.type) && same(e.style, name)) n++; }
   for (const b of Object.values(doc.blocks || {})) for (const e of b?.ents || []) if (STYLED.includes(e.type) && same(e.style, name)) n++;   // an undone block leaves null
   const s = doc.settings || {};
-  const settings = [s.textStyle, s.leaderTextStyle, s.dimStyle?.textStyle].filter((x) => x && same(x, name)).length;
+  // the current settings, and the saved dimension styles (Dimension Style Manager) that write their text in it
+  const settings = [s.textStyle, s.leaderTextStyle, s.dimStyle?.textStyle, ...(Array.isArray(doc.dimStyles) ? doc.dimStyles.map((d) => d?.textStyle) : [])]
+    .filter((x) => x && same(x, name)).length;
   return { objects: n, settings };
 }
 
@@ -148,6 +150,9 @@ export function saveTextStyle(drawing, oldName, style) {
     if (s.textStyle && same(s.textStyle, oldName)) tx.set("settings.textStyle", st.name);
     if (s.leaderTextStyle && same(s.leaderTextStyle, oldName)) tx.set("settings.leaderTextStyle", st.name);
     if (s.dimStyle?.textStyle && same(s.dimStyle.textStyle, oldName)) tx.set("settings.dimStyle", { ...s.dimStyle, textStyle: st.name });
+    if (Array.isArray(doc.dimStyles) && doc.dimStyles.some((d) => d?.textStyle && same(d.textStyle, oldName))) {
+      tx.set("dimStyles", doc.dimStyles.map((d) => (d?.textStyle && same(d.textStyle, oldName) ? { ...d, textStyle: st.name } : d)));
+    }
   });
   return null;
 }
