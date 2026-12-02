@@ -182,9 +182,11 @@ try {
   // 8 layers: new layer through the layer manager, make it current, draw on it
   await cmd("LA"); await sleep(150);
   await shot("05-layer-manager");
-  await evaluate("[...document.querySelectorAll('.mds-modal button')].find(b=>b.textContent==='New layer').click()"); await sleep(60);
-  await evaluate("document.querySelectorAll('.mds-modal tbody tr')[15].querySelector('input[type=radio]').click()"); await sleep(60);
-  await evaluate("[...document.querySelectorAll('.mds-modal button')].find(b=>b.textContent==='Close').click()"); await sleep(80);
+  // the Layer Properties Manager palette: New Layer (its name ready to type; Enter keeps Layer1), Set Current, close
+  await evaluate("document.querySelector('[data-testid=lp-new]').click(), true"); await sleep(150);
+  await key("Enter"); await sleep(100);
+  await evaluate("document.querySelector('[data-testid=lp-current]').click(), true"); await sleep(100);
+  await evaluate("document.querySelector('[data-testid=lp-close]').click(), true"); await sleep(80);
   await cmd("REC", "6000,0", "@1000,800"); await save();
   let st = await store();
   const d1 = st.drawings["dwg-1"].data;

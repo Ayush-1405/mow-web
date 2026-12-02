@@ -11,7 +11,9 @@ import * as api from "../../studio/api.js";
 import { MENUS, RIBBON } from "./menus.js";
 import { Icon } from "./icons.jsx";
 import { DimStyleManager, DimStyleSelect } from "./dimstyle.jsx";
-import { DxfExportDialog, TextStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { DxfExportDialog, HelpDialog, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { TextStyleManager } from "./textstyle.jsx";
+import { LayerPalette } from "./layers.jsx";
 import DwgImport from "./DwgImport.jsx";
 import { Modal } from "./panels.jsx";
 import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.jsx";
@@ -44,6 +46,8 @@ export default function StudioWorkspace() {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const [dialog, setDialog] = useState(null);
+  // the Layer Properties Manager: a palette that stays open while drawing (AutoCAD), at { x, y } on the screen
+  const [layerPal, setLayerPal] = useState(null);
   const [notice, setNotice] = useState(null);
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [loading, setLoading] = useState(0);
@@ -78,7 +82,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
@@ -386,10 +390,10 @@ export default function StudioWorkspace() {
       <LayoutTabs ctl={ctl} bump={bump} />
       <StatusBar ctl={ctl} prefs={prefs} togglePref={togglePref} keyFor={keyFor} ui={ui} />
 
-      {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {layerPal && ctl && <LayerPalette key={ctl.meta.key} ctl={ctl} at={layerPal} onClose={() => { setLayerPal(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dimstyle" && ctl && <DimStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
-      {dialog?.type === "textstyle" && ctl && <TextStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "textstyle" && ctl && <TextStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "plot" && ctl && <PlotDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "publish" && ctl && <PublishDialog ctl={ctl} onClose={() => setDialog(null)} />}
@@ -515,7 +519,7 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
               {g.special === "layers" ? (
                 <div className="mds-layerbox">
                   <select disabled={!d || ctl.readOnly} value={d?.doc.currentLayer || ""} title="Current layer (new objects go here)" onChange={(e) => { try { d.transact("Set current layer", (tx) => tx.set("currentLayer", e.target.value)); } catch { /* shown in history */ } }}>
-                    {(d?.doc.layers || []).map((l) => <option key={l.id} value={l.id}>{l.visible ? "" : "(off) "}{l.locked ? "🔒 " : ""}{l.name}</option>)}
+                    {(d?.doc.layers || []).map((l) => <option key={l.id} value={l.id} disabled={!!l.frozen}>{l.frozen ? "❄ " : l.visible ? "" : "(off) "}{l.locked ? "🔒 " : ""}{l.name}</option>)}
                   </select>
                   <button type="button" className="mds-tool" disabled={!d} onClick={() => act("cmd:LAYER")}><Icon name="layers" size={16} /> Layer properties</button>
                 </div>

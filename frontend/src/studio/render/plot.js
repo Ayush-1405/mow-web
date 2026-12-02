@@ -127,7 +127,7 @@ function drawText(ctx, view, t, ink) {
 /** Draw one model object (and the parts of blocks) through a viewport. */
 function drawEntity(ctx, view, e, env, depth = 0) {
   const layer = env.layers.get(e.layer);
-  if (depth && layer && (!layer.visible || layer.plot === false)) return;
+  if (depth && layer && (!layer.visible || layer.frozen || layer.plot === false)) return;
   const ink = plotInk(e, layer, env.style);
   const lw = Math.max(MIN_LW_MM, e.lineweight ?? layer?.lineweight ?? 0.25) * env.k;
   env.stats.objects += depth ? 0 : 1;
@@ -261,7 +261,7 @@ export function drawSheet(ctx, drawing, layout, dev, opts = {}) {
   textStyles = drawing.doc.textStyles;
   const env = { layers: new Map(drawing.doc.layers.map((l) => [l.id, l])), style: opts.style || layout.style || "mono", k: dev.k,
     units: opts.units || drawing.doc.settings.units, settings: drawing.doc.settings, stats: { objects: 0, hatchTint: 0 } };
-  const plotLayers = new Set(drawing.doc.layers.filter((l) => l.visible && l.plot !== false).map((l) => l.id));
+  const plotLayers = new Set(drawing.doc.layers.filter((l) => l.visible && !l.frozen && l.plot !== false).map((l) => l.id));
   for (const vp of layout.viewports) {
     const tl = paperPt(dev, vp.x, vp.y + vp.h);
     ctx.save();

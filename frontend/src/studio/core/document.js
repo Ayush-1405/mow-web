@@ -22,6 +22,20 @@ export const LAYER_TEMPLATE = [
   ["FLOORING", "#65a30d"], ["ELEVATION", "#000000"], ["SECTION", "#be185d"], ["HATCH", "#6b7280"], ["TITLE_BLOCK", "#000000"],
 ];
 
+/** A layer is shown (drawn, selectable, snapped to, plotted when it plots) when it is on and not frozen. */
+export const layerShown = (l) => !!l && l.visible !== false && !l.frozen;
+/** AutoCAD's layer name rules: up to 255 characters, none of < > / \ " : ; ? * | , = `. Returns an error or null. */
+export function layerNameError(name) {
+  const n = String(name ?? "").trim();
+  if (!n) return "A layer needs a name.";
+  if (n.length > 255) return "A layer name can have up to 255 characters.";
+  if (/[<>/\\":;?*|,=`]/.test(n)) return "A layer name cannot contain < > / \\ \" : ; ? * | , = or `.";
+  return null;
+}
+/**
+ * A layer: { id, name, color, linetype, lineweight, visible (On), locked, plot, frozen?, desc? }. Frozen (AutoCAD's Freeze)
+ * hides like Off and the layer cannot be current; desc is AutoCAD's layer description.
+ */
 export function newLayer(id, name, color = "#000000") {
   return { id, name, color, linetype: "continuous", lineweight: 0.25, visible: true, locked: false, plot: true };
 }
@@ -121,13 +135,13 @@ export class Drawing {
     if (!b) { const e = this.doc.entities[id]; if (!e) return null; b = E.bbox(e); this._bbox.set(id, b); }
     return b;
   }
-  /** Entities on visible layers, in draw order. */
+  /** Entities on visible layers (on and not frozen), in draw order. */
   *visible() {
-    const vis = new Set(this.doc.layers.filter((l) => l.visible).map((l) => l.id));
+    const vis = new Set(this.doc.layers.filter((l) => layerShown(l)).map((l) => l.id));
     for (const id of this.doc.order) { const e = this.doc.entities[id]; if (e && vis.has(e.layer)) yield e; }
   }
   /** Entities that can be selected / edited (visible and unlocked layers). */
-  isEditable(e) { const l = this.layer(e.layer); return !!l && l.visible && !l.locked; }
+  isEditable(e) { const l = this.layer(e.layer); return !!l && layerShown(l) && !l.locked; }
   extents({ visibleOnly = true } = {}) {
     let b = null;
     // construction lines (XLINE / RAY) never end: left out, as in AutoCAD's ZOOM Extents
@@ -320,6 +334,7 @@ class Tx {
   updateLayer(layer) {
     const d = this.d, i = d.doc.layers.findIndex((l) => l.id === layer.id);
     if (i < 0) throw new Error("That layer no longer exists.");
+    if (layer.frozen && d.doc.currentLayer === layer.id) throw new Error("Cannot freeze the current layer.");
     const other = d.layerByName(layer.name);
     if (other && other.id !== layer.id) throw new Error(`A layer named "${layer.name}" already exists.`);
     if (!String(layer.name || "").trim()) throw new Error("A layer needs a name.");
@@ -338,6 +353,7 @@ class Tx {
     this._record({ kind: "layer", id, before, after: null, index: i });
   }
   set(path, value) {
+    if (path === "currentLayer" && this.d.layer(value)?.frozen) throw new Error(`Cannot set a frozen layer current (${this.d.layer(value).name}).`);
     const before = clone(getPath(this.d.doc, path));
     setPath(this.d.doc, path, clone(value));
     if (path.startsWith("blocks.")) this.d._blocksChanged(getPath(this.d.doc, path));

@@ -201,13 +201,14 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     const id = `L${doc.layers.length + 1}`;
     const ly = newLayer(id, name.slice(0, 120), L ? (L.trueColor !== null ? hex6(L.trueColor) : aciHex(L.color)) : "#000000");
     if (L) {
-      ly.visible = !L.off && !L.frozen;
+      ly.visible = !L.off;
+      if (L.frozen) ly.frozen = true;                     // AutoCAD's Freeze (hidden like Off; cannot be current)
+      if (L.desc) ly.desc = decodeU(L.desc).slice(0, 255);
       ly.locked = !!L.locked;
       ly.plot = L.plot !== false;
       ly.linetype = studioLinetype(L.linetype) || "continuous";
       const lw = lineweightMm(L.lineweight);
       if (lw !== null) ly.lineweight = lw;
-      if (L.frozen) bump("approximated", "frozen layers (imported as switched off)");
     }
     doc.layers.push(ly);
     layerIds.set(key, id);
@@ -903,6 +904,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   report.entityCount = doc.order.length;
   doc.layerSeq = doc.layers.length + 1;
   doc.currentLayer = zeroId;
+  // a frozen layer cannot be current (AutoCAD): the first layer that is not frozen
+  if (doc.layers.find((l) => l.id === zeroId)?.frozen) doc.currentLayer = (doc.layers.find((l) => !l.frozen) || doc.layers[0]).id;
+  if (doc.layers.every((l) => l.frozen)) delete doc.layers.find((l) => l.id === doc.currentLayer).frozen;
   doc.seq = seq;
   if (report.truncated) report.notes.push(`Stopped at ${maxEntities.toLocaleString()} objects (the Studio's current limit per drawing).`);
   if (!INSUNITS_MM[dxf.header.$INSUNITS] && unitsMm === null) report.notes.push("The drawing has no units set; it was read as millimetres.");

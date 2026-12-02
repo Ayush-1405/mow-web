@@ -40,6 +40,7 @@
         "browser": [
           "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_dimtol.mjs",
+          "dev/e2e_dlgs.mjs",
           "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
@@ -154,6 +155,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dlgs.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
@@ -573,6 +575,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dlgs.mjs",
           "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
@@ -3260,6 +3263,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dlgs.mjs",
           "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -3440,6 +3444,7 @@
           "tests/studio_commands.test.mjs (layer transactions)"
         ],
         "browser": [
+          "dev/e2e_dlgs.mjs",
           "dev/e2e_office.mjs",
           "dev/e2e_studio.mjs",
           "dev/e2e_command_sweep.mjs",
