@@ -5,6 +5,7 @@ import * as G from "../../studio/core/geom.js";
 import * as E from "../../studio/core/entities.js";
 import * as C from "../../studio/core/curves.js";
 import * as H from "../../studio/core/hatch.js";
+import * as AR from "../../studio/core/arch.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
 import { MM_PER_UNIT } from "../../studio/core/dimformat.js";
@@ -374,6 +375,75 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
           <Row key={a.tag} label={a.tag}><EditField readOnly={ro} text={e.attrs?.[a.tag] ?? a.value ?? ""}
             parse={(t) => (String(t).length <= 1000 ? { ok: true, value: String(t) } : { ok: false })}
             onCommit={(v) => upd({ attrs: { ...(e.attrs || {}), [a.tag]: v } })} /></Row>))}
+      </>);
+    } else if (e.type === "wall") {
+      const L = G.dist(e.a, e.b), u = G.mul(G.sub(e.b, e.a), 1 / L);
+      const info = AR.wallInfo(e, Object.values(d.doc.entities).filter((x) => x?.type === "opening"));
+      const posLen = (v) => (v > 0 ? { ok: true, value: v } : { ok: false });
+      geom = (<>
+        <Row label="Width"><EditField readOnly={ro} testid="pr-wall-width" text={fl(e.t)} parse={pl} onCommit={(v) => (v > 0 ? upd({ t: v }) : (setErr("The width must be greater than zero."), "x"))} /></Row>
+        <Row label="Height"><EditField readOnly={ro} testid="pr-wall-height" text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+        <Row label="Base elevation"><EditField readOnly={ro} text={fl(e.base || 0)} parse={pl} onCommit={(v) => upd({ base: v })} /></Row>
+        <Row label="Justify"><span className="v"><select disabled={ro} data-testid="pr-wall-just" value={e.just || "center"} onChange={(ev) => upd({ just: ev.target.value })}>
+          {AR.JUSTIFY.map((j) => <option key={j} value={j}>{j[0].toUpperCase() + j.slice(1)}</option>)}</select></span></Row>
+        <Row label="Length"><EditField readOnly={ro} testid="pr-wall-length" text={fl(L)} parse={(t) => { const r = pl(t); return r.ok ? posLen(r.value) : r; }} onCommit={(v) => upd({ b: G.add(e.a, G.mul(u, v)) })} /></Row>
+        <RO label="Angle" text={fa(G.angleOf(e.a, e.b))} />
+        <Row label="Material"><EditField readOnly={ro} text={e.material || ""} parse={(t) => ({ ok: String(t).length <= 100, value: String(t).trim() })} onCommit={(v) => upd({ material: v || undefined })} /></Row>
+        <Row label="Fill"><span className="v"><select disabled={ro} value={e.fill || "none"} onChange={(ev) => upd({ fill: ev.target.value === "none" ? undefined : ev.target.value })}>
+          <option value="none">None</option>{H.PATTERN_NAMES.map((n) => <option key={n} value={n}>{H.PATTERNS[n].label}</option>)}</select></span></Row>
+        <RO label="Plan area" text={formatArea(info.plan, units)} />
+        <RO label="Face area (net)" text={formatArea(info.face, units)} />
+        <RO label="Openings" text={String(Object.values(d.doc.entities).filter((x) => x?.type === "opening" && x.wall === e.id).length)} />
+      </>);
+    } else if (e.type === "opening") {
+      const wall = d.get(e.wall);
+      const others = Object.values(d.doc.entities).filter((x) => x?.type === "opening");
+      const fit = (patch) => { const n = { ...e, ...patch }; const bad = wall ? AR.openingFits(wall, others, n.at, n.w, e.id) : "Its wall is gone."; return bad ? (setErr(bad), "x") : upd(patch); };
+      const styles = e.kind === "door" ? AR.DOOR_STYLES : e.kind === "window" ? AR.WINDOW_STYLES : null;
+      geom = (<>
+        <RO label="Kind" text={{ door: "Door", window: "Window", opening: "Opening" }[e.kind]} />
+        {styles && <Row label="Style"><span className="v"><select disabled={ro} data-testid="pr-op-style" value={e.style} onChange={(ev) => upd({ style: ev.target.value })}>
+          {styles.map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></span></Row>}
+        <Row label="Width"><EditField readOnly={ro} testid="pr-op-width" text={fl(e.w)} parse={pl} onCommit={(v) => (v > 0 ? fit({ w: v }) : (setErr("The width must be greater than zero."), "x"))} /></Row>
+        <Row label="Height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
+        {e.kind !== "door" && <Row label="Sill height"><EditField readOnly={ro} testid="pr-op-sill" text={fl(e.sill || 0)} parse={pl} onCommit={(v) => (v >= 0 ? upd({ sill: v }) : (setErr("The sill cannot be below the floor."), "x"))} /></Row>}
+        <Row label="Position along wall"><EditField readOnly={ro} testid="pr-op-at" text={fl(e.at)} parse={pl} onCommit={(v) => fit({ at: v })} /></Row>
+        {e.kind === "door" && e.style === "single" && <Row label="Hinge"><span className="v"><select disabled={ro} data-testid="pr-op-hinge" value={e.hinge || "start"} onChange={(ev) => upd({ hinge: ev.target.value })}>
+          <option value="start">Wall start side</option><option value="end">Wall end side</option></select></span></Row>}
+        {e.kind === "door" && e.style !== "sliding" && <Row label="Opens to"><span className="v"><select disabled={ro} data-testid="pr-op-side" value={String(e.side === -1 ? -1 : 1)} onChange={(ev) => upd({ side: Number(ev.target.value) })}>
+          <option value="1">Left face</option><option value="-1">Right face</option></select></span></Row>}
+        {e.kind === "door" && <Row label="Frame width"><EditField readOnly={ro} text={fl(e.frame || 0)} parse={pl} onCommit={(v) => (v >= 0 ? upd({ frame: v }) : "x")} /></Row>}
+        <RO label="Wall" text={wall ? `${fl(G.dist(wall.a, wall.b))} long, ${fl(wall.t)} wide` : "(gone)"} />
+      </>);
+    } else if (e.type === "room") {
+      geom = (<>
+        <Row label="Name"><EditField readOnly={ro} testid="pr-room-name" text={e.name || ""} parse={(t) => ({ ok: String(t).length <= 200, value: String(t).trim() })} onCommit={(v) => upd({ name: v })} /></Row>
+        <Row label="Number"><EditField readOnly={ro} text={e.num || ""} parse={(t) => ({ ok: String(t).length <= 50, value: String(t).trim() })} onCommit={(v) => upd({ num: v || undefined })} /></Row>
+        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : "x")} /></Row>
+        <RO label="Area" text={formatArea(e.geom?.area || 0, units)} />
+        <RO label="Perimeter" text={fl(e.geom?.perimeter || 0)} />
+        <RO label="Islands" text={String(Math.max(0, (e.geom?.loops?.length || 1) - 1))} />
+      </>);
+    } else if (e.type === "column") {
+      geom = (<>
+        {e.r > 0
+          ? <Row label="Diameter"><EditField readOnly={ro} text={fl(2 * e.r)} parse={pl} onCommit={(v) => (v > 0 ? upd({ r: v / 2 }) : "x")} /></Row>
+          : <>
+            <Row label="Width"><EditField readOnly={ro} text={fl(e.w)} parse={pl} onCommit={(v) => (v > 0 ? upd({ w: v }) : "x")} /></Row>
+            <Row label="Depth"><EditField readOnly={ro} text={fl(e.d)} parse={pl} onCommit={(v) => (v > 0 ? upd({ d: v }) : "x")} /></Row>
+            <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
+          </>}
+        <Row label="Height"><EditField readOnly={ro} text={fl(e.h ?? 3000)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : "x")} /></Row>
+        <Row label="Fill"><span className="v"><select disabled={ro} value={e.fill || "SOLID"} onChange={(ev) => upd({ fill: ev.target.value })}>
+          <option value="none">None</option>{H.PATTERN_NAMES.map((n) => <option key={n} value={n}>{H.PATTERNS[n].label}</option>)}</select></span></Row>
+        <RO label="Area" text={formatArea(E.entityArea(e), units)} />
+      </>);
+    } else if (e.type === "beam") {
+      geom = (<>
+        <Row label="Width"><EditField readOnly={ro} text={fl(e.w)} parse={pl} onCommit={(v) => (v > 0 ? upd({ w: v }) : "x")} /></Row>
+        <Row label="Depth"><EditField readOnly={ro} text={fl(e.depth ?? 450)} parse={pl} onCommit={(v) => (v > 0 ? upd({ depth: v }) : "x")} /></Row>
+        <Row label="Underside elevation"><EditField readOnly={ro} text={fl(e.el ?? 2550)} parse={pl} onCommit={(v) => upd({ el: v })} /></Row>
+        <RO label="Length" text={fl(G.dist(e.a, e.b))} />
       </>);
     } else if (e.type === "attdef") {
       geom = (<>

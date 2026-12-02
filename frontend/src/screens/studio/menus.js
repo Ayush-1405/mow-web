@@ -105,7 +105,11 @@ export const RIBBON = [
     { name: "Plot", tools: [{ label: "Plot PDF", a: "cmd:PLOT", icon: "plot", big: true, key: "Ctrl+P" }, { label: "Publish", a: "cmd:PUBLISH", icon: "publish" }] },
     { name: "Layout", tools: [{ label: "New layout", a: "cmd:LAYOUT N", icon: "layout", key: "LO" }, { label: "Page setup", a: "cmd:PAGESETUP", icon: "pagesetup" }, { label: "Viewport", a: "cmd:MVIEW", icon: "viewport", key: "MV" }] },
     { name: "Export", tools: [{ label: "DXF", a: "cmd:DXFOUT", icon: "dxf" }] }] },
-  { tab: "Architecture", groups: [{ name: "Build", tools: [P("Wall", 5), P("Door", 5), P("Window", 5), P("Room", 5), P("Column", 5)] }] },
+  { tab: "Architecture", groups: [
+    { name: "Build", tools: [{ label: "Wall", a: "cmd:WALL", icon: "wall", key: "WALL", big: true }, { label: "Door", a: "cmd:DOOR", icon: "door", key: "DOOR" }, { label: "Window", a: "cmd:WINDOW", icon: "window", key: "WINDOW" }, { label: "Opening", a: "cmd:OPENING", icon: "opening", key: "OPENING" }] },
+    { name: "Spaces", tools: [{ label: "Room", a: "cmd:ROOM", icon: "room", key: "ROOM", big: true }] },
+    { name: "Structure", tools: [{ label: "Column", a: "cmd:COLUMN", icon: "column", key: "COLUMN" }, { label: "Beam", a: "cmd:BEAM", icon: "beam", key: "BEAM" }] },
+  ] },
   { tab: "3D Modeling", groups: [{ name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
   { tab: "Interior", groups: [{ name: "Place", tools: [P("Furniture", 7), P("Lighting", 7)] }] },
   { tab: "Furniture", groups: [{ name: "Engineer", tools: [P("Panel", 7), P("Parametric template", 7), P("Hardware", 7)] }] },
