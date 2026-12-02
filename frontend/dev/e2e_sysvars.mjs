@@ -218,7 +218,7 @@ try {
 
   // 9 Tools › System variables: search, edit a value, refused values explained, fixed rows read only
   await openMenu("Tools", "System variables");
-  check("Tools › System variables lists all 58 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 58);
+  check("Tools › System variables lists all 60 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 60);
   await editInput(".mds-modal [aria-label='Search variables']", "grid");
   const found = await evaluate("[...document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]')].map((r) => r.dataset.var)");
   check("searching \"grid\" finds GRIDMODE, GRIDUNIT and SNAPUNIT", ["GRIDMODE", "GRIDUNIT", "SNAPUNIT"].every((n) => found.includes(n)), found.join(", "));

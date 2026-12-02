@@ -37,7 +37,7 @@ export const SPEC_24 = new Set(("OSMODE SNAPMODE SNAPUNIT GRIDMODE GRIDUNIT ORTH
   "CANNOSCALE SAVETIME ISAVEPERCENT FILEDIA INSBASE").split(" "));
 
 /** Studio defaults for the user-scope preferences the registry adds (the others are in StudioWorkspace's DEFAULT_PREFS). */
-export const VAR_PREF_DEFAULTS = Object.freeze({ pickbox: 6, aperture: 12, grips: true, gripSize: 4, saveTime: 0.25 });
+export const VAR_PREF_DEFAULTS = Object.freeze({ pickbox: 6, aperture: 12, grips: true, gripSize: 4, saveTime: 0.25, pickstyle: 1, peditAccept: false });
 export const DEFAULT_TEXT_SIZE = 100;   // mm, the height TEXT offers in a new drawing
 
 // ------------------------------------------------------------------ value helpers
@@ -301,6 +301,14 @@ V("GRIPS", "Selection", {
   parse: (t) => (t.trim() === "2" ? err("Grips in the middle of polyline segments (2) are not built. Use 1.") : parseBool(t)),
 });
 V("GRIPSIZE", "Selection", { ...userInt("gripSize", 1, 20, VAR_PREF_DEFAULTS.gripSize), desc: "Grip size (pixels)", effect: "Half the width of a grip square, in screen pixels; the grip can be caught 3 pixels beyond it." });
+V("PICKSTYLE", "Selection", {
+  type: "int", scope: "user", def: 1, range: "0 or 1",
+  desc: "Group selection", effect: "1: clicking or windowing one object of a group selects the whole group. 0: objects are selected one by one. Ctrl+Shift+A switches it.",
+  compat: "AutoCAD's 2 and 3 (associative hatch selection) are not built: hatches here are not associative.",
+  get: (env) => ((prefOr(env, "pickstyle") ?? 1) ? 1 : 0),
+  parse: (t) => { const r = parseInt_(t, 0, 3); return !r.ok ? r : r.value > 1 ? err("Associative hatch selection (2 and 3) is not built. Use 0 or 1.") : r; },
+  set: (env, v) => env.setPref("pickstyle", v),
+});
 F("SELECTIONCYCLING", "Selection", 0, "Selection cycling", "Cycling through overlapping objects is not built: the nearest object is picked.");
 V("APERTURE", "Selection", { ...userInt("aperture", 1, 50, VAR_PREF_DEFAULTS.aperture), desc: "Object snap distance (pixels)", effect: "How close (in screen pixels) the cursor must be to a point for an object snap to catch it." });
 V("CURSORSIZE", "Selection", { ...userInt("cursorSize", 1, 100, 100), desc: "Crosshair size (% of the screen)", effect: "Length of the crosshair lines; 100 = across the whole drawing area." });
@@ -461,6 +469,10 @@ V("INSBASE", "Files", {
 });
 
 // ---- Objects (came with POINT, DIVIDE, MEASURE and WIPEOUT)
+V("PEDITACCEPT", "Objects", {
+  ...userBool("peditAccept", false),
+  desc: "PEDIT turns lines and arcs into polylines without asking", effect: "0: PEDIT asks before turning a picked line or arc into a polyline. 1: it does so at once.",
+});
 V("PDMODE", "Objects", {
   type: "int", scope: "drawing", def: 0, range: "0 dot, 1 nothing, 2 +, 3 ×, 4 tick; add 32 for a circle, 64 for a square (for example 35 = × in a circle)",
   desc: "Point style", effect: "How point objects (POINT, DIVIDE, MEASURE) are drawn and plotted. Changing it redraws every point.",

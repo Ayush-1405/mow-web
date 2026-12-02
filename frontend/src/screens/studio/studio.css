@@ -43,11 +43,14 @@
 .mds-rtab:hover:not(.active) { color: var(--c-text); }
 .mds-rcollapse { margin-left: auto; }
 .mds-rbody { display: flex; align-items: stretch; gap: 0; padding: 4px 4px 0; overflow-x: auto; height: 84px; }
-.mds-rgroup { display: flex; flex-direction: column; border-right: 1px solid var(--c-border); padding: 0 6px; min-width: 0; }
-.mds-rgroup-tools { display: flex; flex-wrap: wrap; flex-direction: column; align-content: flex-start; height: 62px; gap: 1px 2px; }
+.mds-rgroup { display: flex; flex-direction: column; border-right: 1px solid var(--c-border); padding: 0 6px; flex-shrink: 0; }
+/* narrow windows: less-used groups first, then every small tool, show icons only (the tooltip keeps the name) */
+.mds-rbody.fit1 .mds-rgroup.compactable .mds-tool:not(.big) > span, .mds-rbody.fit2 .mds-tool:not(.big) > span { display: none; }
+/* a grid (not a wrapping flex column): the group grows as wide as its columns, so labels never run into the next group */
+.mds-rgroup-tools { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 20px); grid-auto-columns: max-content; align-content: start; height: 62px; gap: 1px 2px; }
 .mds-rgroup-name { text-align: center; color: var(--c-soft); font-size: 11px; padding: 1px 0 2px; white-space: nowrap; }
 .mds-tool { display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 5px; background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; white-space: nowrap; }
-.mds-tool.big { flex-direction: column; justify-content: center; height: 62px; width: 56px; gap: 3px; font-size: 11px; }
+.mds-tool.big { flex-direction: column; justify-content: center; height: 62px; width: 56px; gap: 3px; font-size: 11px; grid-row: span 3; }
 .mds-tool:hover:not(:disabled) { background: var(--c-bg3); border-color: var(--c-border); }
 .mds-tool.on { background: var(--c-accent-bg); border-color: var(--c-accent); }
 .mds-tool:disabled { color: #6b7483; cursor: not-allowed; }

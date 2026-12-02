@@ -8,6 +8,7 @@ import { DEFAULT_UNIT_SETTINGS } from "./units.js";
 import { sanitizeLayouts } from "./layout.js";
 import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
 import { currentProps } from "./sysvars.js";
+import { sanitizeGroups } from "./groups.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -87,6 +88,7 @@ export function validateDocument(raw) {
   doc.order = order;
   if (doc.layouts !== undefined) doc.layouts = sanitizeLayouts(doc.layouts);     // paper layouts: bad values repaired
   doc.textStyles = sanitizeTextStyles(doc.textStyles);                          // text styles: always a Standard one
+  if (doc.groups !== undefined) doc.groups = sanitizeGroups(doc.groups, entities);          // named groups: members that exist
   doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };
 }

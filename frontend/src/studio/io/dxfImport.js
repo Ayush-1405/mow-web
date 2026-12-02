@@ -7,6 +7,7 @@ import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as H from "../core/hatch.js";
 import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../core/document.js";
+import { MAX_GROUP_NAME, anonymousName, checkGroupName, newGroupId } from "../core/groups.js";
 import { aciHex, cleanText, mtextPlain } from "./acad.js";
 import { formatDimValue, inferDimFormats } from "../core/dimformat.js";
 import { isShx, sanitizeTextStyles, styleFromAcad } from "../core/textstyle.js";
@@ -770,9 +771,26 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   const everywhere = [...dxf.entities, ...[...dxf.blocks.values()].flatMap((b) => b.entities)];
   for (const e of everywhere) if (e.type === "MTEXT" && e.handle) annotations.set(e.handle, e);
   for (const e of everywhere) if (e.type === "LEADER" && e.data?.annotation && annotations.has(e.data.annotation)) usedNotes.add(e.data.annotation);
+  const byHandle = new Map();                       // source handle → the Studio objects made from it (groups)
   for (const e of dxf.entities) {
     if (report.truncated) break;
+    const n0 = doc.order.length;
     convert(e, ROOT, docSink, 0, stack);
+    if (e.handle && doc.order.length > n0) byHandle.set(e.handle, doc.order.slice(n0));
+  }
+  // named groups (GROUP objects): members found by their handles; unnamed ones (*A…) stay unnamed
+  for (const g of dxf.groups || []) {
+    const ids = [...new Set(g.handles.flatMap((hd) => byHandle.get(hd) || []))];
+    if (!ids.length) continue;
+    doc.groups ||= {};
+    let name = String(g.name || "").trim(), unnamed = g.unnamed || name.startsWith("*") || !name;
+    if (!unnamed) {
+      name = name.replace(/[<>/\\":;?*|=`,]/g, "_").slice(0, MAX_GROUP_NAME);
+      if (checkGroupName(doc, name)) { let k = 2; while (checkGroupName(doc, `${name}_${k}`)) k++; name = `${name}_${k}`; }
+    }
+    const id = newGroupId(doc);
+    doc.groups[id] = { id, name: unnamed ? anonymousName(doc) : name, desc: g.desc.slice(0, 1000), unnamed, ids };
+    bump("imported", "groups");
   }
   // the drawing's dimension style = the look of its most common dimension, so dimensions drawn in the Studio match the
   // ones that came from AutoCAD (text height, ends, number format, dashed lines, layer)

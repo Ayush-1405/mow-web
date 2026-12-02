@@ -82,6 +82,7 @@ are not tested.
 | Ctrl+C / X / V | Copy / Cut / Paste | Working | COPYCLIP / CUTCLIP / PASTECLIP |
 | Ctrl+Shift+C | Copy with base point | Working | COPYBASE |
 | Ctrl+Shift+V | Paste as block (new block named `A$C…`) | Working | PASTEBLOCK |
+| Ctrl+Shift+A | Group selection on / off | Working when the page gets the key (tested by sending it to the page; Chrome and Edge may keep it for tab search: not checked in a real window) | PICKSTYLE; Tools › Group selection |
 | Ctrl+Tab, Ctrl+F6 / Ctrl+Shift+Tab, Ctrl+Shift+F6 | Next / previous drawing | Working (F6 keys in a browser tab) | Window menu; click a tab |
 | Ctrl+0 | Clean screen (no ribbon, no side panel) | Working | CLEANSCREENON / OFF; View menu; status bar ⛶ |
 | Ctrl+1 | Properties panel on / off | Working | PROPERTIES (PR, MO) |

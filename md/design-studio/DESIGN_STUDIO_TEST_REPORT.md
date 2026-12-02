@@ -322,3 +322,24 @@ from a real server (the save path itself is the one every other setting uses).
 
 Not verified: a wipeout from a real AutoCAD-saved DXF (the clip-boundary conversion follows the DXF reference's pixel convention and
 is tested on hand-made files only); opening an exported DXF with points / XLINEs / wide polylines in AutoCAD.
+
+## 23. Editing commands, second set (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_edit_more.test.mjs`: GROUP named / unnamed, names checked (case, characters), one undo step; group selection (L brings the group; PICKSTYLE 0 picks one; 2 refused); erased members drop out and come back with undo; a stored drawing with stale members repaired; COPY of a whole group makes an unnamed group, of one member none; UNGROUP by name and by pre-selection, GROUPEDIT Add / Remove / Rename (removing all deletes the group); DXF out (GROUP objects, ACAD_GROUP names, member reactors, description) and back in; matchProps rules for text / dimension / hatch / polyline; MATCHPROP picks, Settings, undo per pick; ALIGN one pair, two pairs (exact quarter turn), with scale; REVERSE of a polyline with arcs (same curve), a spline (knots mirrored), skipped objects counted; PEDIT convert line / arc (same id, colour, shape), Close refused for two straight points, Width, Undo of width and conversion, PEDITACCEPT; Fit of a square = its circumscribed circle exactly (8 vertices on the circle, 45° arcs, area πr²), smooth at every joint of an open curve, Decurve after MOVE restores the moved corners, after a grip edit only straightens; Spline (quadratic middle = ¼P0 + ½P1 + ¼P2, closed cubic knot point = (P0 + 4P1 + P2)/6), Close / Open curve the frame again; Join (line + arc into the polyline; Multiple with fuzz 10 bridges a 5 mm gap, fuzz 1 does not); Edit vertex Next / Previous / Insert / Move / Straighten / Break (open into two; closed opened at a vertex); OVERKILL duplicates (reversed line, reversed + rotated closed polyline; colour respected unless ignored; tolerance), lines (contained, partial, end to end on request, sloped), arcs (merge, full turn → circle, arc on a circle), polyline vertices; one undo step; Enter ends a selection without a screen | 18 / 18 pass |
+| Earlier tests changed by this batch | `studio_sysvars`: 40 working variables and the two new ones listed; `e2e_sysvars`: 60 variables in the dialog |
+| All node tests | 437: 432 pass, 5 TODO, 0 fail |
+| `dev/e2e_edit2.mjs` (headless Edge, real mouse and keys): GROUP by typed name and two clicks; a click on one member selects both (Properties "2 objects"); Delete erases both; Ctrl+Z brings both back still grouped; Ctrl+Shift+A switches group selection off (history and preference) and a click then picks one; a window around one member picks the group; MATCHPROP by two clicks (colour copied, drawn red); ALIGN with endpoint snaps (exact 500,1800); PEDIT Fit on a clicked diamond (pixels on the circle at 45°), Decurve (pixels gone), Width 40 saved; OVERKILL by a window drag (one line 2000 → 3800, history); REVERSE of a pre-selected line; the Home ribbon fits 1600 px (no group overlaps, no tool outside its group, no scroll); Modify menu items; ribbon Match props and Ungroup | 21 / 21 pass |
+| Command sweep with 8 new scenarios (GROUP, UNGROUP, GROUPEDIT, MATCHPROP, ALIGN, REVERSE, OVERKILL, PEDIT) | 105 / 105 pass (node and browser) |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | Group selected (both members with grips, Properties "2 objects"), the fitted diamond (a circle through its corners), the wide diamond after Decurve, the Home ribbon at 1600 px |
+
+Found and fixed while testing: ALIGN and REVERSE left their objects selected, so the next command (PEDIT) took them as its
+pre-selection; PEDIT left its object selected when it ended because nothing was a polyline any more; the ribbon's groups
+squeezed into each other when the Home tab was wider than the window (labels overlapped; the "Rev cloud" / "Move" overlap
+dated from the previous batch).
+
+Not verified: an exported DXF with groups opened in AutoCAD; Ctrl+Shift+A in a normal (not headless) Chrome or Edge window,
+where the browser may keep the key for its tab search.

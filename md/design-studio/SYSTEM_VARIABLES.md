@@ -140,3 +140,12 @@ Not on the §24 list; they came with the objects they control. They are in the s
 | WIPEOUTFRAME | Drawing | 1 | 0 hidden, 1 shown and plotted, 2 shown, not plotted | Outline of wipeouts (also WIPEOUT › Frames) |
 
 All three go to DXF (`$PDMODE`, `$PDSIZE`) or are kept in the drawing. WIPEOUTFRAME is not written to DXF: AutoCAD keeps it in a dictionary the Studio does not write.
+
+## Added with the editing commands (2026-12-02)
+
+| Variable | Scope | Default | Values | Effect |
+|---|---|---|---|---|
+| PICKSTYLE | You | 1 | 0 or 1 | 1: a click or window on one member of a group selects the whole group. 0: one by one. Ctrl+Shift+A and Tools › Group selection switch it. AutoCAD's 2 and 3 (associative hatch selection) are refused: hatches here are not associative. |
+| PEDITACCEPT | You | 0 | 0 or 1 | 1: PEDIT turns a picked line or arc into a polyline without asking |
+
+Both are browser preferences (like PICKBOX), so they are not written to DXF.
