@@ -18,7 +18,8 @@
 //   spline    { deg, ctrl, knots, fit? }           (see curves.js)
 //   hatch     { loops, pattern, scale, angle }     (see hatch.js)
 //   leader    { pts: [arrow tip, ..., last], text, h }
-//   insert    { block: block id, p, s (scale > 0), rot, flip (mirrored), attrs: { TAG: value } } — a copy of a block definition
+//   insert    { block: block id, p, s (scale > 0), rot, flip (mirrored), attrs: { TAG: value } } — a copy of a block definition;
+//             ao?: { TAG: { p, h, rot, hAlign, vAlign, style, wf, layer, color, linetype, lineweight } } this copy's own attribute settings (attribs.js)
 //   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
 //   point     { p }                                   (drawn in the drawing's point style: settings.pdmode / pdsize)
 //   xline     { p, d (unit direction) }              construction line, infinite both ways
@@ -32,6 +33,7 @@ import { composeDimText, dimNumber, dimTextLength, formatDimAngle, formatDimValu
 import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
+import { localAttdef, validAo } from "./attribs.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
 export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region"];
@@ -81,7 +83,8 @@ export function insertChildren(e) {
   const list = [];
   for (const k of def.ents) {
     if (!T[k.type]) continue;
-    let child = { ...T[k.type].transform(k, m), id: `${e.id}/${k.id}` };
+    const own = k.type === "attdef" ? localAttdef(e, k) : k;            // an attribute changed in this copy only (EATTEDIT)
+    let child = { ...T[k.type].transform(own, m), id: `${e.id}/${k.id}` };
     if (def.acad) {
       // blocks from AutoCAD follow AutoCAD's rules: parts on layer 0 are drawn on the reference's layer; ByBlock colour,
       // line type and line weight come from the reference; ByLayer parts keep their own layer's look
@@ -97,6 +100,8 @@ export function insertChildren(e) {
       if (!String(v).trim()) continue;
       const { tag: _t, prompt: _p, hidden: _h, ...rest } = child;
       child = { ...rest, type: "text", value: String(v) };
+      const o = e.ao?.[k.tag];
+      if (o) for (const key of ["layer", "color", "linetype", "lineweight"]) if (o[key] !== undefined) child[key] = o[key];
     }
     list.push(child);
   }
@@ -998,7 +1003,8 @@ const T = {
     length: () => 0,
     valid: (e) => typeof e.block === "string" && !!getBlock(e.block) && finPt(e.p) && fin(e.s ?? 1) && (e.s ?? 1) > 0 && fin(e.rot ?? 0)
       && (e.flip === undefined || typeof e.flip === "boolean")
-      && (e.attrs === undefined || (e.attrs && typeof e.attrs === "object" && Object.values(e.attrs).every((v) => typeof v === "string" && v.length <= 1000))),
+      && (e.attrs === undefined || (e.attrs && typeof e.attrs === "object" && Object.values(e.attrs).every((v) => typeof v === "string" && v.length <= 1000)))
+      && validAo(e.ao),
   },
   attdef: {
     label: "Attribute definition",
@@ -1355,7 +1361,7 @@ export function hitDistance(e, p, tol = 0) {
   }
   if (e.type === "wipeout") return G.pointInPolygon(p, e.pts) ? tol * 0.9 : closestPoint(e, p)?.distance ?? Infinity;
   if (e.type === "polyline" && e.w > 0) { const d = closestPoint(e, p)?.distance ?? Infinity; return Math.max(0, d - e.w / 2); }
-  if (e.type === "attdef") return hitDistance(asTag(e), p, tol);
+  if (e.type === "attdef") return hitDistance({ ...asTag(e), type: "text" }, p, tol);   // as its tag text (was asTag alone: endless)
   if (e.type === "insert") { let d = Infinity; for (const c of insertChildren(e)) d = Math.min(d, hitDistance(c, p, tol)); return d; }
   if (e.type === "table") {
     // inside a cell counts as a hit, a little less strongly than a line under the cursor (like a hatch)

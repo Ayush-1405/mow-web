@@ -23,6 +23,7 @@ import * as RG from "./region.js";
 import * as TB from "./table.js";
 import * as SL from "./select.js";
 import * as TE from "./textedit.js";
+import * as HE from "./hatchedit.js";
 import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
@@ -38,7 +39,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -1750,6 +1751,125 @@ def("TEXTTOFRONT", "Bring text, dimensions and / or leaders in front of everythi
   ctx.message(`${ids.length} object${ids.length === 1 ? "" : "s"} brought to the front.`);
 });
 
+// ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
+const hatchesIn = (ctx, ids) => ids.filter((id) => { const e = ctx.drawing.get(id); return e?.type === "hatch" && ctx.drawing.isEditable(e); });
+/** The hatches to change: the selected ones, or one picked. */
+function* pickHatches(ctx, prompt = "Select hatch object") {
+  const pre = hatchesIn(ctx, editableIds(ctx));
+  if (pre.length) return pre;
+  const s = yield* pickObject(ctx, prompt, { types: ["hatch"], what: "a hatch" });
+  return s.e ? [s.e.id] : null;
+}
+/** Change every hatch in ids the same way (one undo step). */
+function changeHatches(ctx, ids, patch, label = "Hatch edit") {
+  const out = [];
+  for (const id of ids) {
+    const r = HE.changeHatch(ctx.drawing.get(id), patch);
+    if (r.error) { ctx.message(r.error); return false; }
+    out.push(r.entity);
+  }
+  try { ctx.drawing.transact(label, (tx) => out.forEach((e) => tx.update(e))); return true; } catch (err) { ctx.message(err.message); return false; }
+}
+function hatchOrder(ctx, ids, mode) {
+  const next = reorder(ctx.drawing.doc.order, ids, mode);
+  if (next.every((id, i) => id === ctx.drawing.doc.order[i])) return 0;
+  ctx.drawing.transact("Draw order", (tx) => tx.set("order", next));
+  return ids.length;
+}
+
+def("HATCHEDIT", "Change hatches: pattern, scale, angle, colour, origin, draw order. Double-click a hatch (or select one): the Hatch Editor ribbon tab shows while hatches are selected.", function* (ctx) {
+  const o = ctx.opts || {};
+  if (o.match) {
+    // the Hatch Editor's Match Properties: the hatches being edited take the pattern, scale and angle of the one picked
+    const ids = hatchesIn(ctx, o.match);
+    if (!ids.length) return;
+    const s = yield* pickObject(ctx, "Select hatch object", { types: ["hatch"], what: "a hatch" });
+    if (!s.e) { ctx.setSelection(ids); return; }
+    try { ctx.drawing.transact("Hatch edit", (tx) => ids.forEach((id) => tx.update(HE.matchHatch(ctx.drawing.get(id), s.e)))); }
+    catch (err) { ctx.message(err.message); }
+    ctx.setSelection(ids);
+    ctx.message(`Pattern ${s.e.pattern}, scale ${+s.e.scale.toFixed(4)}, angle ${formatAngle(s.e.angle || 0, ctx.units())} copied to ${ids.length} hatch${ids.length === 1 ? "" : "es"}.`);
+    return;
+  }
+  const ids = yield* pickHatches(ctx);
+  if (!ids) return;
+  ctx.setSelection(ids);
+  ctx.message("Change the hatch in the Hatch Editor tab. Close Hatch Editor (or Esc) ends. -HATCHEDIT does it at the command line.");
+});
+
+def("-HATCHEDIT", "Change hatches at the command line: Properties (pattern, scale, angle), recreate Boundary, Origin, DRaw order.", function* (ctx) {
+  const ids = yield* pickHatches(ctx);
+  if (!ids) return;
+  ctx.setSelection(ids);
+  const first = () => ctx.drawing.get(ids[0]);
+  for (;;) {
+    const r = yield { want: "value", kind: "option", prompt: "Enter hatch option", options: [opt("P", "Properties"), opt("B", "recreate Boundary"), opt("O", "Origin"), opt("DR", "DRaw order")], allowNone: true };
+    if (r.none) { ctx.setSelection([]); return; }
+    const k = r.option.key;
+    if (k === "P") {
+      ctx.message(`Patterns: ${H.PATTERN_NAMES.join(", ")}`);
+      const n = yield { want: "value", kind: "text", prompt: "Enter a pattern name", defaultText: first().pattern, allowNone: true };
+      const name = n.none || !String(n.value || "").trim() ? first().pattern : String(n.value).trim().toUpperCase();
+      if (!H.PATTERNS[name] && name !== first().pattern) { ctx.message(`There is no pattern called "${name}".`); continue; }
+      const patch = name === first().pattern ? {} : { pattern: name };
+      if (name !== "SOLID") {
+        const s = yield { want: "value", kind: "number", prompt: "Specify a scale for the pattern", defaultText: String(+first().scale.toFixed(4)), allowNone: true };
+        if (!s.none) patch.scale = s.value;
+        const a = yield { want: "value", kind: "angle", prompt: "Specify an angle for the pattern", defaultText: formatAngle(first().angle || 0, ctx.units()), allowNone: true };
+        if (!a.none) patch.angle = a.value;
+      }
+      if (Object.keys(patch).length && changeHatches(ctx, ids, patch)) ctx.message(`${ids.length} hatch${ids.length === 1 ? "" : "es"} changed.`);
+    } else if (k === "B") {
+      const polys = ids.flatMap((id) => HE.boundaryOf(ctx.drawing.get(id)));
+      try { ctx.drawing.transact("Recreate boundary", (tx) => polys.forEach((p) => tx.add(p))); ctx.message(`${polys.length} boundary polyline${polys.length === 1 ? "" : "s"} drawn.`); }
+      catch (err) { ctx.message(err.message); }
+    } else if (k === "O") {
+      const u = yield { want: "value", kind: "option", prompt: "Origin", options: [opt("U", "Use current origin"), opt("S", "Set new origin")], defaultText: "S", allowNone: true };
+      if (u.none) continue;
+      if (u.option.key === "U") { if (changeHatches(ctx, ids, { origin: null })) ctx.message("The pattern starts at the drawing's 0,0 again."); continue; }
+      const p = yield { want: "point", prompt: "Specify origin point", options: HE.ORIGINS.map(([key, label]) => opt(key, label)), allowNone: true };
+      if (p.none) continue;
+      if (changeHatches(ctx, ids, { origin: p.point || p.option.key })) ctx.message("The pattern now starts at the new origin.");
+    } else if (k === "DR") {
+      const d = yield { want: "value", kind: "option", prompt: "Enter draw order", options: [opt("F", "Bring to front"), opt("B", "Send to back")], defaultText: "B", allowNone: true };
+      const mode = d.none || d.option.key === "B" ? "back" : "front";
+      ctx.message(hatchOrder(ctx, ids, mode) ? `Sent ${mode === "back" ? "to the back" : "to the front"}.` : "The order did not change.");
+    }
+  }
+});
+
+def("HATCHSETORIGIN", "Move where the pattern of hatches starts: a point, or a corner / the centre of each hatch.", function* (ctx) {
+  let ids = hatchesIn(ctx, editableIds(ctx));
+  if (!ids.length) {
+    const s = yield { want: "selection", prompt: "Select hatch objects" };
+    ids = hatchesIn(ctx, s.ids || []);
+    if (!ids.length) { ctx.message("No hatches were selected."); return; }
+  }
+  const p = yield { want: "point", prompt: "Set new origin", options: HE.ORIGINS.map(([key, label]) => opt(key, label)), allowNone: true };
+  if (p.none) return;
+  if (changeHatches(ctx, ids, { origin: p.point || p.option.key }, "Hatch origin")) ctx.message(`${ids.length} hatch${ids.length === 1 ? "" : "es"} changed.`);
+});
+
+def("HATCHTOBACK", "Send every hatch in the drawing behind the other objects.", function* (ctx) { // eslint-disable-line require-yield
+  const ids = ctx.drawing.doc.order.filter((id) => ctx.drawing.get(id)?.type === "hatch");
+  if (!ids.length) { ctx.message("There are no hatches in the drawing."); return; }
+  const n = hatchOrder(ctx, ids, "back");
+  ctx.message(n ? `${n} hatch object${n === 1 ? "" : "s"} sent to back.` : `${ids.length} hatch object${ids.length === 1 ? " is" : "s are"} already at the back.`);
+});
+
+def("EATTEDIT", "Edit the attributes of a block copy in the Enhanced Attribute Editor: values, text options and properties. Double-click a block with attributes.", function* (ctx) {
+  let id = ctx.opts?.id;
+  if (!id) {
+    const s = yield* pickObject(ctx, "Select a block", { types: ["insert"], what: "a block with attributes" });
+    if (!s.e) return;
+    id = s.e.id;
+  }
+  const e = ctx.drawing.get(id);
+  if (!e || !attdefsOf(E.getBlock(e.block) || { ents: [] }).length) { ctx.message("The selected block has no editable attributes."); return; }
+  if (!ctx.drawing.isEditable(e)) { ctx.message("That block is on a locked or hidden layer."); return; }
+  ctx.host("EATTEDIT", id);
+});
+
 // ------------------------------------------------------------------ system variables (§24)
 def("SETVAR", "Show or change a system variable (OSMODE, GRIDUNIT, LUPREC, DIMTXT, TEXTSIZE …); ? lists them. Typing a variable's name at the command line does the same.", function* (ctx) {
   const env = ctx.sysvars();
@@ -2469,10 +2589,16 @@ def("TEXTEDIT", "Edit text in place: single-line and multiline text, dimension t
     let e, point = null, cell = null;
     if (first) { e = ctx.drawing.get(first.id); point = first.point || null; cell = first.cell || null; first = null; }
     else {
-      const r = yield* pickObject(ctx, "Select an annotation object", { types: TE.TEXTEDIT_TYPES, what: "text, a dimension, a leader or a table", options: edits ? [opt("U", "Undo")] : [] });
+      const r = yield* pickObject(ctx, "Select an annotation object", { types: [...TE.TEXTEDIT_TYPES, "attdef"], what: "text, a dimension, a leader or a table", options: edits ? [opt("U", "Undo")] : [] });
       if (r.option?.key === "U") { ctx.drawing.undo(); edits--; ctx.message("The last text edit was undone."); continue; }
       if (!r.e) return;
       e = r.e; point = r.point;
+    }
+    if (e?.type === "attdef") {
+      // an attribute definition: AutoCAD's Edit Attribute Definition dialog (Tag, Prompt, Default); the command ends with it
+      if (!ctx.drawing.isEditable(e)) { ctx.message("That object is on a locked or hidden layer."); return; }
+      ctx.host("ATTDEFEDIT", e.id);
+      return;
     }
     if (!e || !ctx.drawing.isEditable(e)) { ctx.message("That object is on a locked or hidden layer."); if (single) return; continue; }
     const target = cell ? { kind: "cell", cell, value: e.cells[cell.r][cell.c], multiline: true } : TE.editTarget(e, { point, units: ctx.units() });
@@ -2633,7 +2759,7 @@ export class CommandEngine {
     const h = this.host;
     const ctx = {
       drawing: h.drawing, selection: h.selection, setSelection: h.setSelection, units: h.units, view: h.view, clipboard: h.clipboard,
-      message: (m) => this.log(m), host: (n) => h.host(n), space: h.space, sysvars: () => this.sysvars(), arg,
+      message: (m) => this.log(m), host: (n, a) => h.host(n, a), space: h.space, sysvars: () => this.sysvars(), arg,
       setPrevious: (ids) => { if (ids?.length) this.previous = [...ids]; },
       opts,
     };

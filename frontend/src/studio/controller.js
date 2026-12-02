@@ -70,7 +70,7 @@ export class TabController {
         pickPx: () => this.pickPx,
       },
       sysvars: () => ({ prefs: () => this.env.prefs(), setPref: (k, v) => { this.env.setPref(k, v); this.redraw(); }, drawing: this.drawing, readOnly: this.readOnly }),
-      host: (name) => this.hostCommand(name),
+      host: (name, arg) => this.hostCommand(name, arg),
       onLog: () => this.emit(),
       onPrompt: () => { this.emit(); this.redrawOverlay(); },
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
@@ -114,9 +114,11 @@ export class TabController {
   }
 
   // ------------------------------------------------------------------ host commands (one-step)
-  hostCommand(name) {
+  hostCommand(name, arg) {
     const ui = this.env.ui;
     switch (name) {
+      case "EATTEDIT": ui.openAttEditor?.(arg); break;
+      case "ATTDEFEDIT": ui.openAttdefEditor?.(arg); break;
       case "UNDO": this.undo(); break;
       case "REDO": this.redo(); break;
       case "SAVE": ui.save(); break;
@@ -506,7 +508,9 @@ export class TabController {
   }
   /**
    * Double-click on an object (AutoCAD's DBLCLKEDIT): text, multiline text, dimensions, leaders and table cells are edited in
-   * place (TEXTEDIT); other objects open the Properties panel with the object selected.
+   * place (TEXTEDIT); a block with attributes opens the Enhanced Attribute Editor (EATTEDIT); an attribute definition the Edit
+   * Attribute Definition dialog; a hatch is selected and the Hatch Editor tab shows (HATCHEDIT); a polyline starts PEDIT.
+   * Other objects open the Properties panel with the object selected.
    */
   doubleClick(s) {
     if (this.layout || this.engine.active) return false;
@@ -514,9 +518,19 @@ export class TabController {
     const id = pickAt(this.drawing, p, this.pickPx / this.view.scale);
     if (!id) return false;
     const e = this.drawing.get(id);
+    const editable = !this.readOnly && this.drawing.isEditable(e);
     if (TEXTEDIT_TYPES.includes(e.type) && !this.readOnly) {
       this.press = null;
       this.engine.start("TEXTEDIT", { id, point: p });
+      this.redraw(); this.emit();
+      return true;
+    }
+    const withAttrs = e.type === "insert" && (E.getBlock(e.block)?.ents || []).some((k) => k.type === "attdef");
+    if (editable && (withAttrs || e.type === "attdef" || e.type === "hatch" || e.type === "polyline")) {
+      this.press = null;
+      if (e.type === "insert") this.engine.start("EATTEDIT", { id });
+      else if (e.type === "attdef") this.hostCommand("ATTDEFEDIT", id);
+      else { this.setSelection([id]); this.engine.start(e.type === "hatch" ? "HATCHEDIT" : "PEDIT"); }
       this.redraw(); this.emit();
       return true;
     }

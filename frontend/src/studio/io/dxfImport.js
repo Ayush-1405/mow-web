@@ -13,6 +13,7 @@ import { MM_PER_UNIT, formatDimValue, inferDimFormats } from "../core/dimformat.
 import * as DS from "../core/dimstyles.js";
 import { arrowBlockFactor, arrowOfBlock } from "../core/dimstyles.js";
 import { isShx, sanitizeTextStyles, styleFromAcad } from "../core/textstyle.js";
+import { ownSettings } from "../core/attribs.js";
 
 export const DXF_VERSIONS = { AC1009: "R12", AC1012: "R13", AC1014: "R14", AC1015: "2000", AC1018: "2004", AC1021: "2007", AC1024: "2010", AC1027: "2013", AC1032: "2018" };
 /** $INSUNITS → mm per drawing unit. */
@@ -467,16 +468,23 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
             const placed = E.transform(raw, MM);
             placed.s /= k;                                                // the definition is already in mm
             if (!placed.flip) delete placed.flip;
-            const attrs = {};
+            const attrs = {}, ao = {};
             const attdefs = E.getBlock(id).ents.filter((x) => x.type === "attdef");
             for (const a of d.attribs) {
               if (a.data.flags & 1) { bump("skipped", "hidden attributes"); continue; }
               const tag = String(a.data.tag || "").replace(/\s+/g, "_").toUpperCase();
               const def = attdefs.find((x) => x.tag.toUpperCase() === tag);
-              if (def) attrs[def.tag] = cleanText(decodeU(a.data.text)).slice(0, 1000);
+              if (def) {
+                attrs[def.tag] = cleanText(decodeU(a.data.text)).slice(0, 1000);
+                // an attribute AutoCAD moved, turned or resized in this copy only keeps its place (its layer and colour follow the block)
+                const t = textOf({ ...a.data, text: a.data.text || "x" }, props(a), G.mMultiply(M, ocsMatrix(a.extrusion) || [1, 0, 0, 1, 0, 0]), true);
+                const o = t && ownSettings(placed, def, { ...t, style: t.style || "Standard", wf: t.wf || 1, layer: placed.layer, color: placed.color ?? null, linetype: placed.linetype ?? null, lineweight: placed.lineweight ?? null });
+                if (o) ao[def.tag] = o;
+              }
               else { const t = textOf(a.data, props(a), G.mMultiply(M, ocsMatrix(a.extrusion) || [1, 0, 0, 1, 0, 0]), true); if (t) put(t); bump("approximated", "attributes without a definition in their block (imported as text)"); }
             }
             if (Object.keys(attrs).length) placed.attrs = attrs;
+            if (Object.keys(ao).length) placed.ao = ao;
             put(placed);
           } else {
             // uneven X/Y scale: the Studio's blocks scale evenly, so this copy is exploded (exact geometry)
