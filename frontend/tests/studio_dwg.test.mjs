@@ -186,7 +186,8 @@ test("Import: blocks kept as blocks with AutoCAD's layer-0 and ByBlock rules, mi
   const solid = all.filter((e) => e.type === "hatch" && e.pattern === "SOLID");
   assert.equal(solid.length, 1, "the solid hatch stays a hatch");
   assert.equal(report.skipped["hatches without a readable boundary"], 1);
-  assert.equal(report.skipped["points (no point objects in the Studio yet)"], 1);
+  assert.equal(all.filter((e) => e.type === "point").length, 1, "the point is imported as a point object");
+  assert.equal(report.skipped["points (no point objects in the Studio yet)"], undefined);
   assert.ok(report.approximated["ordinate / unusual dimensions (as lines and text)"] >= 1);
   assert.equal(validateDocument(JSON.parse(JSON.stringify(doc))).ok, true);
 });

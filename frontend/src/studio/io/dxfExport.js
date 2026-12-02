@@ -179,7 +179,17 @@ export function documentToDxf(doc, { unit = null } = {}) {
           writeHatch(owner, e, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0, e.b ? [e.pts.map((_, i) => e.b[i] || 0)] : null);
           return;
         }
-        writeLw(owner, e, e.pts, !!e.closed, e.b);
+        writeLw(owner, e, e.pts, !!e.closed, e.b, e.w > 0 ? e.w : 0);    // constant width (DONUT, wide polylines)
+        return;
+      case "point": common("POINT", owner, e, "AcDbPoint"); xy(10, e.p); return;
+      case "xline": case "ray":
+        common(e.type === "xline" ? "XLINE" : "RAY", owner, e, e.type === "xline" ? "AcDbXline" : "AcDbRay");
+        xy(10, e.p); w(11, e.d.x); w(21, e.d.y); w(31, 0);
+        return;
+      case "wipeout":
+        // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
+        writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);
+        bump("approximated", "wipeouts (written as white solid hatches: they cover what is under them on paper; on AutoCAD's dark screen they show white)");
         return;
       case "ellipse":
         common("ELLIPSE", owner, e, "AcDbEllipse");
@@ -459,6 +469,8 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(9, "$INSUNITS"); wi(70, U.insunits);
   w(9, "$MEASUREMENT"); wi(70, U.metric);
   w(9, "$LTSCALE"); w(40, 1);
+  w(9, "$PDMODE"); wi(70, doc.settings?.pdmode ?? 0);                                                   // point style
+  w(9, "$PDSIZE"); w(40, (doc.settings?.pdsize ?? 0) > 0 ? doc.settings.pdsize / U.mm : doc.settings?.pdsize ?? 0);
   w(9, "$DIMSCALE"); w(40, 1);
   w(9, "$DIMTXT"); w(40, stdDimH);
   w(9, "$DIMASZ"); w(40, stdDimH);

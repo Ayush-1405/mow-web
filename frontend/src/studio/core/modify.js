@@ -122,8 +122,32 @@ const keep = (list) => list.filter(usable);
  * Trim the piece of `e` under the pick point `pick`, bounded by the nearest crossings with `others`.
  * Returns { remove: true, add: [entities] } or { error }.
  */
+/**
+ * TRIM a construction line (XLINE) or a ray, as AutoCAD: an XLINE cut on one side becomes a ray, cut between two edges
+ * becomes two rays; a ray keeps the part from its start as a line and / or the far part as a ray.
+ */
+function trimInfinite(e, pick, others) {
+  const sAt = (q) => G.dot(G.sub(q, e.p), e.d), P = (s) => G.add(e.p, G.mul(e.d, s));
+  const ts = [];
+  for (const o of others) if (o.id !== e.id) for (const q of E.intersections(e, o)) { const s = sAt(q); if (e.type === "xline" || s > EPS) ts.push(s); }
+  ts.sort((a, b) => a - b);
+  const t = sAt(pick), pr = props(e);
+  const lo = [...ts].reverse().find((x) => x < t - EPS), hi = ts.find((x) => x > t + EPS);
+  if (lo === undefined && hi === undefined) return { remove: true, add: [] };                    // nothing crosses it: deleted
+  const add = [];
+  if (e.type === "xline") {
+    if (lo !== undefined) add.push({ type: "ray", ...pr, p: P(lo), d: G.mul(e.d, -1) });
+    if (hi !== undefined) add.push({ type: "ray", ...pr, p: P(hi), d: { ...e.d } });
+  } else {
+    if (lo !== undefined) add.push({ type: "line", ...pr, a: { ...e.p }, b: P(lo) });
+    if (hi !== undefined) add.push({ type: "ray", ...pr, p: P(hi), d: { ...e.d } });
+  }
+  return { remove: true, add: keep(add) };
+}
+
 export function trim(e, pick, others) {
-  if (!["line", "arc", "circle", "polyline"].includes(e.type)) return { error: "Only lines, arcs, circles and polylines can be trimmed." };
+  if (E.isInfinite(e)) return trimInfinite(e, pick, others);
+  if (!["line", "arc", "circle", "polyline"].includes(e.type)) return { error: "Only lines, arcs, circles, polylines, construction lines and rays can be trimmed." };
   const ts = crossings(e, others);
   const t = paramAt(e, pick), D = domain(e);
   if (!cyclic(e)) {
@@ -235,6 +259,10 @@ export function offset(e, dist, side) {
   if (!(dist > 0)) return { error: "The offset distance must be greater than zero." };
   const p = props(e);
   switch (e.type) {
+    case "xline": case "ray": {
+      const n = { x: -e.d.y, y: e.d.x }, s = G.dot(G.sub(side, e.p), n) >= 0 ? 1 : -1;
+      return { add: { type: e.type, ...p, p: G.add(e.p, G.mul(n, dist * s)), d: { ...e.d } } };
+    }
     case "line": {
       const n = leftNormal(e.a, e.b);
       const s = G.cross(G.sub(e.b, e.a), G.sub(side, e.a)) >= 0 ? 1 : -1;
@@ -672,7 +700,8 @@ export function stretch(e, rect, d) {
     case "leader": return moved(e.pts) ? { ...e, pts: e.pts.map(mv) } : null;
     case "hatch": return e.loops.some(moved) ? { ...e, loops: e.loops.map((L) => L.map(mv)) } : null;
     case "circle": case "ellipse": return inside(e.c) ? { ...e, c: G.add(e.c, d) } : null;
-    case "text": case "attdef": case "insert": return inside(e.p) ? { ...e, p: G.add(e.p, d) } : null;
+    case "text": case "attdef": case "insert": case "point": case "xline": case "ray": return inside(e.p) ? { ...e, p: G.add(e.p, d) } : null;
+    case "wipeout": return moved(e.pts) ? { ...e, pts: e.pts.map(mv) } : null;
     case "dim": {
       if (!moved([e.p1, e.p2, e.at, ...(e.c ? [e.c] : [])])) return null;
       const out = { ...e, p1: mv(e.p1), p2: mv(e.p2), at: mv(e.at) };
@@ -697,4 +726,44 @@ export function stretch(e, rect, d) {
     }
     default: return null;
   }
+}
+
+// ------------------------------------------------------------------ DIVIDE / MEASURE: points along a curve
+/**
+ * Walk along a line, arc, circle, polyline (with arcs), ellipse or spline by distance. Returns
+ * { length, closed, at(s) → { point, angle (tangent direction, radians) } }, or null for other objects.
+ * Lines, arcs, circles and polylines are exact; ellipses and splines walk their drawn points (as fine as the screen shows them).
+ */
+export function curveWalker(e) {
+  const segs = [];   // { kind: "seg", a, b, L } | { kind: "arc", c, r, s (start angle), th (signed sweep), L }
+  let closed = false;
+  if (e.type === "line") segs.push({ kind: "seg", a: e.a, b: e.b, L: G.dist(e.a, e.b) });
+  else if (e.type === "arc") { const th = sweepOf(e); segs.push({ kind: "arc", c: e.c, r: e.r, s: e.a0, th, L: e.r * th }); }
+  else if (e.type === "circle") { segs.push({ kind: "arc", c: e.c, r: e.r, s: 0, th: G.TAU, L: e.r * G.TAU }); closed = true; }
+  else if (e.type === "polyline") {
+    closed = !!e.closed && e.pts.length > 2;
+    for (let i = 0; i < segCount(e); i++) {
+      const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
+      if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) { const arc = G.bulgeArc(a, b, bu), th = 4 * Math.atan(bu); segs.push({ kind: "arc", c: arc.c, r: arc.r, s: G.angleOf(arc.c, a), th, L: arc.r * Math.abs(th) }); }
+      else segs.push({ kind: "seg", a, b, L: G.dist(a, b) });
+    }
+  } else if (e.type === "ellipse" || e.type === "spline") {
+    const pts = E.curvePoints(e);
+    closed = G.samePoint(pts[0], pts[pts.length - 1], 1e-6);
+    for (let i = 1; i < pts.length; i++) segs.push({ kind: "seg", a: pts[i - 1], b: pts[i], L: G.dist(pts[i - 1], pts[i]) });
+  } else return null;
+  const length = segs.reduce((s, q) => s + q.L, 0);
+  const at = (s) => {
+    let rest = Math.min(Math.max(s, 0), length);
+    for (let i = 0; i < segs.length; i++) {
+      const q = segs[i];
+      if (rest > q.L + 1e-12 && i < segs.length - 1) { rest -= q.L; continue; }
+      const f = q.L > 0 ? Math.min(1, rest / q.L) : 0;
+      if (q.kind === "seg") return { point: G.lerp(q.a, q.b, f), angle: G.angleOf(q.a, q.b) };
+      const ang = q.s + q.th * f;
+      return { point: G.arcPoint(q.c, q.r, ang), angle: G.normAngle(ang + (q.th > 0 ? Math.PI / 2 : -Math.PI / 2)) };
+    }
+    return { point: { ...(segs[0]?.a || e.p) }, angle: 0 };
+  };
+  return { length, closed, at };
 }

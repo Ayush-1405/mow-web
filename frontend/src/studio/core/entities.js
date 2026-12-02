@@ -20,6 +20,11 @@
 //   leader    { pts: [arrow tip, ..., last], text, h }
 //   insert    { block: block id, p, s (scale > 0), rot, flip (mirrored), attrs: { TAG: value } } — a copy of a block definition
 //   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
+//   point     { p }                                   (drawn in the drawing's point style: settings.pdmode / pdsize)
+//   xline     { p, d (unit direction) }              construction line, infinite both ways
+//   ray       { p, d (unit direction) }              infinite from p in direction d
+//   wipeout   { pts (closed polygon) }               hides what is drawn before it (frame: settings.wipeoutFrame)
+//   polyline.w (optional, > 0): constant width (DONUT, wide polylines from AutoCAD)
 // Block definitions live in doc.blocks[id] = { id, name, base, ents: [entities], rev }. Entity functions find them through the
 // registry below (block ids are unique across drawings, so every open drawing can share it).
 import { formatDimValue, validDimFormat } from "./dimformat.js";
@@ -28,7 +33,28 @@ import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout"];
+/** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
+export const INFINITE = 1e8;
+/** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
+export const isInfinite = (e) => e?.type === "xline" || e?.type === "ray";
+const farSeg = (e) => ({ k: "seg", a: e.type === "ray" ? e.p : G.add(e.p, G.mul(e.d, -INFINITE)), b: G.add(e.p, G.mul(e.d, INFINITE)) });
+const wipeSegs = (e) => e.pts.map((a, i) => ({ k: "seg", a, b: e.pts[(i + 1) % e.pts.length] }));
+
+// ---- point display (PDMODE / PDSIZE, as AutoCAD): base 0 dot, 1 nothing, 2 plus, 3 cross, 4 tick up; +32 circle, +64 square
+export const PDMODES = [0, 1, 2, 3, 4, 32, 33, 34, 35, 36, 64, 65, 66, 67, 68, 96, 97, 98, 99, 100];
+/** What a point looks like at a size (world units): { dot, segs: [[a, b]…], circle: r | null }. */
+export function pointGlyph(p, mode = 0, size = 1) {
+  const base = mode & 7, h = size / 2, segs = [];
+  if (base === 2 || base === 3) {
+    const k = base === 3 ? Math.SQRT1_2 : 1;
+    const dirs = base === 2 ? [[1, 0], [0, 1]] : [[k, k], [k, -k]];
+    for (const [x, y] of dirs) segs.push([{ x: p.x - x * h, y: p.y - y * h }, { x: p.x + x * h, y: p.y + y * h }]);
+  }
+  if (base === 4) segs.push([p, { x: p.x, y: p.y + h }]);
+  if (mode & 64) { const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({ x: p.x + x * h, y: p.y + y * h })); c.forEach((a, i) => segs.push([a, c[(i + 1) % 4]])); }
+  return { dot: base === 0, segs, circle: mode & 32 ? h : null };
+}
 
 // ------------------------------------------------------------------ block registry
 const BLOCKS = new Map();
@@ -118,6 +144,8 @@ export function pieces(e) {
     case "arc": return [{ k: "arc", c: e.c, r: e.r, a0: e.a0, a1: e.a1 }];
     case "insert": return insertChildren(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
+    case "xline": case "ray": return [farSeg(e)];
+    case "wipeout": return wipeSegs(e);
     default: return [];
   }
 }
@@ -138,9 +166,38 @@ function piecesIntersect(p, q) {
 
 /** All intersection points between two entities (or within one polyline's non-adjacent segments when a === b is not used). */
 export function intersections(e1, e2) {
+  // construction lines: cut to the other object's area first, so the crossing is exact (a 100 km segment would lose digits)
+  const i1 = isInfinite(e1), i2 = isInfinite(e2);
+  if (i1 && i2) {
+    const r = G.segmentIntersection(e1.p, G.add(e1.p, e1.d), e2.p, G.add(e2.p, e2.d), { infiniteA: true, infiniteB: true });
+    const onRay = (e, q) => e.type !== "ray" || G.dot(G.sub(q, e.p), e.d) >= -1e-9;
+    return r.kind === "point" && onRay(e1, r.point) && onRay(e2, r.point) ? [r.point] : [];
+  }
+  if (i1 || i2) {
+    const [inf, other] = i1 ? [e1, e2] : [e2, e1];
+    const seg = clipInfinite(inf, bbox(other));
+    if (!seg) return [];
+    const out = [];
+    for (const q of pieces(other)) out.push(...piecesIntersect(seg, q));
+    return out;
+  }
   const out = [];
   for (const p of pieces(e1)) for (const q of pieces(e2)) out.push(...piecesIntersect(p, q));
   return out;
+}
+
+/** The part of a construction line (XLINE / RAY) inside box b (grown a little), as a segment piece; null if it misses. */
+function clipInfinite(e, b) {
+  const m = 1 + 1e-6 * Math.max(b.maxX - b.minX, b.maxY - b.minY);
+  let t0 = e.type === "ray" ? 0 : -Infinity, t1 = Infinity;
+  for (const [p, d, lo, hi] of [[e.p.x, e.d.x, b.minX - m, b.maxX + m], [e.p.y, e.d.y, b.minY - m, b.maxY + m]]) {
+    if (Math.abs(d) < 1e-15) { if (p < lo || p > hi) return null; continue; }
+    let a = (lo - p) / d, c = (hi - p) / d;
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+  }
+  if (!(t1 >= t0)) return null;
+  return { k: "seg", a: G.add(e.p, G.mul(e.d, t0)), b: G.add(e.p, G.mul(e.d, t1)) };
 }
 
 function closestOnPiece(p, pc) {
@@ -405,7 +462,11 @@ const T = {
   },
   polyline: {
     label: "Polyline",
-    bbox: (e) => (hasBulge(e) ? pieces(e).reduce((b, s) => G.bboxUnion(b, s.k === "seg" ? G.bboxOf([s.a, s.b]) : G.arcBBox(s.c, s.r, s.a0, s.a1)), null) : G.bboxOf(e.pts)),
+    bbox: (e) => {
+      const b = hasBulge(e) ? pieces(e).reduce((bb, s) => G.bboxUnion(bb, s.k === "seg" ? G.bboxOf([s.a, s.b]) : G.arcBBox(s.c, s.r, s.a0, s.a1)), null) : G.bboxOf(e.pts);
+      const h = e.w > 0 ? e.w / 2 : 0;                                    // a wide polyline reaches half its width further
+      return h ? { minX: b.minX - h, minY: b.minY - h, maxX: b.maxX + h, maxY: b.maxY + h } : b;
+    },
     insideRect: (e, r) => G.bboxContains(r, T.polyline.bbox(e)),
     touchesRect: (e, r) => pieces(e).some((s) => (s.k === "seg" ? G.segmentIntersectsRect(s.a, s.b, r) : G.arcIntersectsRect(s.c, s.r, s.a0, s.a1, r))),
     snaps: (e) => [
@@ -416,7 +477,7 @@ const T = {
     grips: (e) => e.pts,
     moveGrip: (e, i, p) => ({ ...e, pts: e.pts.map((q, k) => (k === i ? cp(p) : q)) }),
     // mirroring turns every arc segment the other way
-    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), ...(e.b ? { b: G.mDet(m) < 0 ? e.b.map((x) => -x) : [...e.b] } : {}) }),
+    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)), ...(e.b ? { b: G.mDet(m) < 0 ? e.b.map((x) => -x) : [...e.b] } : {}), ...(e.w > 0 ? { w: e.w * G.mUniformScale(m) } : {}) }),
     length: (e) => (hasBulge(e) ? pieces(e).reduce((L, s) => L + (s.k === "seg" ? G.dist(s.a, s.b) : s.r * G.ccwSweep(s.a0, s.a1)), 0) : G.polylineLength(e.pts, e.closed)),
     area: (e) => {
       if (!e.closed || e.pts.length < 2 || (e.pts.length < 3 && !hasBulge(e))) return null;
@@ -425,7 +486,7 @@ const T = {
       return Math.abs(a);
     },
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.length <= 100000 && e.pts.every(finPt) && G.polylineLength(e.pts) >= G.TOL.zeroLength
-      && (e.fill === undefined || typeof e.fill === "boolean")
+      && (e.fill === undefined || typeof e.fill === "boolean") && (e.w === undefined || (fin(e.w) && e.w >= 0))
       && (e.b === undefined || (Array.isArray(e.b) && e.b.length === e.pts.length && e.b.every((x) => fin(x) && Math.abs(x) <= 1e6))),
   },
   circle: {
@@ -645,6 +706,55 @@ const T = {
     valid: (e) => typeof e.tag === "string" && /^[^\s]{1,100}$/.test(e.tag) && typeof (e.prompt ?? "") === "string" && (e.prompt ?? "").length <= 200
       && typeof (e.value ?? "") === "string" && (e.value ?? "").length <= 1000 && T.text.valid({ ...e, value: e.tag }),
   },
+  point: {
+    label: "Point",
+    bbox: (e) => ({ minX: e.p.x, minY: e.p.y, maxX: e.p.x, maxY: e.p.y }),
+    insideRect: (e, r) => G.bboxContainsPoint(r, e.p),
+    touchesRect: (e, r) => G.bboxContainsPoint(r, e.p),
+    snaps: (e) => [{ type: "node", point: e.p }],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => ({ ...e, p: G.mApply(m, e.p) }),
+    length: () => 0,
+    valid: (e) => finPt(e.p),
+  },
+  xline: {
+    label: "Construction line",
+    bbox: (e) => { const s = farSeg(e); return G.bboxOf([s.a, s.b]); },
+    insideRect: () => false,                                             // it never ends, so no window holds it
+    touchesRect: (e, r) => { const s = farSeg(e); return G.segmentIntersectsRect(s.a, s.b, r); },
+    snaps: (e) => [{ type: "midpoint", point: e.p }],                    // AutoCAD: the root point snaps as a midpoint
+    grips: (e) => [e.p, G.add(e.p, e.d)],
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, p: cp(p) } : G.dist(e.p, p) > 1e-9 ? { ...e, d: G.normalize(G.sub(p, e.p)) } : e),
+    transform: (e, m) => { const p = G.mApply(m, e.p); return { ...e, p, d: G.normalize(G.sub(G.mApply(m, G.add(e.p, e.d)), p)) }; },
+    length: () => Infinity,
+    valid: (e) => finPt(e.p) && finPt(e.d) && Math.abs(Math.hypot(e.d.x, e.d.y) - 1) < 1e-6,
+  },
+  ray: {
+    label: "Ray",
+    bbox: (e) => { const s = farSeg(e); return G.bboxOf([s.a, s.b]); },
+    insideRect: () => false,
+    touchesRect: (e, r) => { const s = farSeg(e); return G.segmentIntersectsRect(s.a, s.b, r); },
+    snaps: (e) => [{ type: "endpoint", point: e.p }],
+    grips: (e) => [e.p, G.add(e.p, e.d)],
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, p: cp(p) } : G.dist(e.p, p) > 1e-9 ? { ...e, d: G.normalize(G.sub(p, e.p)) } : e),
+    transform: (e, m) => { const p = G.mApply(m, e.p); return { ...e, p, d: G.normalize(G.sub(G.mApply(m, G.add(e.p, e.d)), p)) }; },
+    length: () => Infinity,
+    valid: (e) => finPt(e.p) && finPt(e.d) && Math.abs(Math.hypot(e.d.x, e.d.y) - 1) < 1e-6,
+  },
+  wipeout: {
+    label: "Wipeout",
+    bbox: (e) => G.bboxOf(e.pts),
+    insideRect: (e, r) => G.bboxContains(r, G.bboxOf(e.pts)),
+    touchesRect: (e, r) => wipeSegs(e).some((q) => G.segmentIntersectsRect(q.a, q.b, r)) || G.pointInPolygon({ x: r.minX, y: r.minY }, e.pts),
+    snaps: (e) => [...e.pts.map((p) => ({ type: "endpoint", point: p })), ...wipeSegs(e).map((q) => ({ type: "midpoint", point: G.mid(q.a, q.b) }))],
+    grips: (e) => e.pts,
+    moveGrip: (e, i, p) => ({ ...e, pts: e.pts.map((q, k) => (k === i ? cp(p) : q)) }),
+    transform: (e, m) => ({ ...e, pts: e.pts.map((p) => G.mApply(m, p)) }),
+    length: (e) => G.polylineLength(e.pts, true),
+    area: (e) => Math.abs(G.signedArea(e.pts)),
+    valid: (e) => Array.isArray(e.pts) && e.pts.length >= 3 && e.pts.length <= 10000 && e.pts.every(finPt) && Math.abs(G.signedArea(e.pts)) > G.TOL.zeroLength ** 2,
+  },
 };
 /** An attribute definition is shown (outside a block) as its tag, like AutoCAD. */
 export const asTag = (e) => ({ ...e, value: e.tag });
@@ -684,6 +794,13 @@ export function hitDistance(e, p, tol = 0) {
     return nearSegs(g.segments);
   }
   if (e.type === "hatch") return H.insideHatch(e, p) ? tol * 0.9 : Infinity;
+  if (e.type === "point") return G.dist(p, e.p);
+  if (e.type === "xline" || e.type === "ray") {                       // exact distance to the infinite line (no long segment)
+    const s = G.dot(G.sub(p, e.p), e.d);
+    return e.type === "ray" && s < 0 ? G.dist(p, e.p) : Math.abs(G.cross(e.d, G.sub(p, e.p)));
+  }
+  if (e.type === "wipeout") return G.pointInPolygon(p, e.pts) ? tol * 0.9 : closestPoint(e, p)?.distance ?? Infinity;
+  if (e.type === "polyline" && e.w > 0) { const d = closestPoint(e, p)?.distance ?? Infinity; return Math.max(0, d - e.w / 2); }
   if (e.type === "attdef") return hitDistance(asTag(e), p, tol);
   if (e.type === "insert") { let d = Infinity; for (const c of insertChildren(e)) d = Math.min(d, hitDistance(c, p, tol)); return d; }
   if (e.type === "text") {

@@ -153,8 +153,12 @@ test("DXF import (inches): exact geometry in mm, objects kept as Studio objects,
   assert.equal(dims[1].kind, "radius"); assert.equal(dims[1].text, "R10 TYP"); close(E.dimGeometry(dims[1]).len, 254);
   assert.equal(ofType(doc, "leader").length, 1);
   // report: what was left out, and why
-  assert.equal(report.skipped["points (no point objects in the Studio yet)"], 1);
-  assert.equal(report.skipped["construction lines (XLINE) (not supported yet)"], 1);
+  assert.equal(ofType(doc, "point").length, 1, "points are imported");
+  const xls = ofType(doc, "xline");
+  assert.equal(xls.length, 1, "construction lines are imported");
+  close(Math.hypot(xls[0].d.x, xls[0].d.y), 1, 1e-12);
+  close(xls[0].p.x, 25.4, 1e-9); close(xls[0].p.y, 25.4, 1e-9); close(xls[0].d.x, 1, 1e-12);   // through 1,1 in, along X
+  assert.equal(report.skipped["construction lines (XLINE) (not supported yet)"], undefined);
   assert.equal(report.skipped["paper-space / layout objects (model space only for now)"], 1);
   assert.equal(report.approximated["block copies with uneven X / Y scale (exploded into their objects)"], 1);
   assert.equal(report.approximated["ordinate / unusual dimensions (as lines and text)"], 1);

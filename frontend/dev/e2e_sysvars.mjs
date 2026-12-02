@@ -113,7 +113,7 @@ try {
 
   // 1 typing a variable's name runs SETVAR; a refused value explains and asks again; OSMODE reaches the snap dialog
   await cmd("OSMODE");
-  check("typing OSMODE asks for its value and shows the current snaps", /Enter new value for OSMODE <119 \(END, MID, CEN, QUA, INT, INS\)>/.test(await prompt()), await prompt());
+  check("typing OSMODE asks for its value and shows the current snaps", /Enter new value for OSMODE <127 \(END, MID, CEN, NOD, QUA, INT, INS\)>/.test(await prompt()), await prompt());
   await cmd("4133");
   check("OSMODE 4133: extension (4096) is refused by name, with the value to use, and it asks again", /EXT 4096 \(Extension\).*Use 37/.test(await hist()) && /Enter new value for OSMODE/.test(await prompt()), await lastLines());
   await cmd("37");
@@ -218,7 +218,7 @@ try {
 
   // 9 Tools › System variables: search, edit a value, refused values explained, fixed rows read only
   await openMenu("Tools", "System variables");
-  check("Tools › System variables lists all 55 variables", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 55);
+  check("Tools › System variables lists all 58 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 58);
   await editInput(".mds-modal [aria-label='Search variables']", "grid");
   const found = await evaluate("[...document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]')].map((r) => r.dataset.var)");
   check("searching \"grid\" finds GRIDMODE, GRIDUNIT and SNAPUNIT", ["GRIDMODE", "GRIDUNIT", "SNAPUNIT"].every((n) => found.includes(n)), found.join(", "));

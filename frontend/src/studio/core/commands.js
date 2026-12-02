@@ -31,6 +31,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
+  PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -322,7 +323,7 @@ export function dimProps(ctx) {
     ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
   };
 }
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -370,7 +371,7 @@ function applyResult(ctx, label, res, removeId) {
 def("TRIM", "Trim objects back to where other objects cross them (click the part to remove; every object is a cutting edge).", function* (ctx) {
   ctx.message("Click the parts to trim away. Press Enter when done.");
   for (;;) {
-    const r = yield* pickObject(ctx, "Select object to trim");
+    const r = yield* pickObject(ctx, "Select object to trim", { types: [...CURVES, "xline", "ray"], what: "a line, arc, circle, polyline, construction line or ray" });
     if (!r.e) return;
     applyResult(ctx, "Trim", M.trim(r.e, r.point, edgesNear(ctx, r.e)), r.e.id);
   }
@@ -1350,6 +1351,320 @@ def("MVIEW", "Add a viewport to the current layout: pick two corners on the shee
   ctx.space?.select?.(vp.id);
 });
 
+// ------------------------------------------------------------------ draw commands: points, construction lines, donuts, clouds, boundaries, wipeouts, draw order
+const WALKABLE = ["line", "arc", "circle", "polyline", "ellipse", "spline"];
+const pointHint = (ctx) => { if ((ctx.drawing.doc.settings.pdmode ?? 0) === 0) ctx.message("Points show as small dots (PDMODE 0). For a bigger mark type PDMODE 3 (×) or 35 (× in a circle)."); };
+
+def("POINT", "Place point objects where you click (Enter to finish). Their look is the drawing's point style (PDMODE, PDSIZE).", function* (ctx) {
+  let n = 0;
+  for (;;) {
+    const r = yield { want: "point", prompt: n ? "Specify a point (Enter to finish)" : "Specify a point", allowNone: true };
+    if (!r.point) break;
+    if (addEntity(ctx, "Point", { type: "point", p: r.point }) && !n++) pointHint(ctx);
+  }
+});
+
+/** The block option of DIVIDE / MEASURE: { def, align } or null. */
+function* askAlongBlock(ctx) {
+  const v = yield { want: "value", kind: "text", prompt: "Enter name of block to insert" };
+  const def = blockByName(ctx.drawing, String(v.value || "").trim());
+  if (!def) { ctx.message(`There is no block "${String(v.value || "").trim()}" in this drawing.`); return null; }
+  const a = yield { want: "value", kind: "option", prompt: "Align block with object?", options: [opt("Y", "Yes"), opt("N", "No")], defaultText: "Yes", allowNone: true };
+  return { def, align: a.none || a.option?.key !== "N" };
+}
+/** DIVIDE and MEASURE: points (or block copies) along an object, added as one undo step. */
+function* placeAlong(ctx, kind) {
+  const s = yield* pickObject(ctx, `Select object to ${kind}`, { types: WALKABLE, allowNone: false, what: "a line, arc, circle, polyline, ellipse or spline" });
+  if (!s?.e) return;
+  const w = M.curveWalker(s.e);
+  if (!w || !(w.length > G.TOL.zeroLength)) { ctx.message("That object has no length."); return; }
+  let blk = null, count = null, step = null;
+  for (;;) {
+    const v = kind === "divide"
+      ? yield { want: "value", kind: "number", prompt: "Enter the number of segments", options: blk ? [] : [opt("B", "Block")] }
+      : yield { want: "value", kind: "length", prompt: "Specify length of segment", options: blk ? [] : [opt("B", "Block")] };
+    if (v.option?.key === "B") { blk = yield* askAlongBlock(ctx); if (!blk) return; continue; }
+    if (v.none) return;
+    if (kind === "divide") {
+      if (!Number.isInteger(v.value) || v.value < 2 || v.value > 32767) { ctx.message("Give a whole number of segments from 2 to 32767."); continue; }
+      count = v.value;
+    } else {
+      if (!(v.value > 0)) { ctx.message("The segment length must be greater than zero."); continue; }
+      if (w.length / v.value > 32767) { ctx.message("That would place more than 32767 marks. Use a longer segment."); continue; }
+      step = v.value;
+    }
+    break;
+  }
+  // stations along the object (distance from its start)
+  const at = [];
+  if (kind === "divide") { const L = w.length / count; for (let k = w.closed ? 0 : 1; k < count; k++) at.push(k * L); }
+  else for (let k = 1; k * step < w.length - 1e-9; k++) at.push(k * step);
+  if (!at.length) { ctx.message(`The object is shorter than ${formatLength(step, ctx.units())}: nothing to place.`); return; }
+  // MEASURE starts from the end nearer to where the object was picked (open objects), as AutoCAD does
+  const fromEnd = kind === "measure" && !w.closed && G.dist(s.point, w.at(w.length).point) < G.dist(s.point, w.at(0).point);
+  const marks = at.map((d) => { const q = w.at(fromEnd ? w.length - d : d); return fromEnd ? { point: q.point, angle: G.normAngle(q.angle + Math.PI) } : q; });
+  const attrs = blk ? Object.fromEntries(blk.def.ents.filter((k) => k.type === "attdef").map((k) => [k.tag, k.value || ""])) : null;
+  try {
+    ctx.drawing.transact(kind === "divide" ? "Divide" : "Measure", (tx) => {
+      for (const m of marks) tx.add(blk ? { type: "insert", block: blk.def.id, p: m.point, s: 1, rot: blk.align ? m.angle : 0, attrs: { ...attrs } } : { type: "point", p: m.point });
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.message(`${marks.length} ${blk ? `copies of "${blk.def.name}"` : "points"} placed${kind === "divide" ? ` (${count} equal parts of ${formatLength(w.length / count, ctx.units())})` : ` every ${formatLength(step, ctx.units())}${fromEnd ? ", from the end nearer your pick" : ""}`}.`);
+  if (!blk) pointHint(ctx);
+}
+def("DIVIDE", "Mark an object in equal parts with points (or a block): select it, give the number of segments.", function* (ctx) { yield* placeAlong(ctx, "divide"); });
+def("MEASURE", "Mark an object every given length with points (or a block), from the end nearer to where you pick it.", function* (ctx) { yield* placeAlong(ctx, "measure"); });
+
+const xl = (p, d) => ({ type: "xline", p: { ...p }, d: G.normalize(d) });
+/** Through points for XLINE / RAY in a fixed direction (Hor / Ver / Ang): one construction line per click. */
+function* xlinesThrough(ctx, d) {
+  for (;;) {
+    const r = yield { want: "point", prompt: "Specify through point", allowNone: true, preview: (p) => [xl(p, d)] };
+    if (!r.point) return;
+    addEntity(ctx, "Construction line", xl(r.point, d));
+  }
+}
+def("XLINE", "Construction lines, infinite both ways: through two points, Hor, Ver, Ang, Bisect an angle, or Offset from a line. Zoom extents leaves them out.", function* (ctx) {
+  const r = yield { want: "point", prompt: "Specify a point", options: [opt("H", "Hor"), opt("V", "Ver"), opt("A", "Ang"), opt("B", "Bisect"), opt("O", "Offset")] };
+  const k = r.option?.key;
+  if (k === "H") { yield* xlinesThrough(ctx, { x: 1, y: 0 }); return; }
+  if (k === "V") { yield* xlinesThrough(ctx, { x: 0, y: 1 }); return; }
+  if (k === "A") {
+    const a = yield { want: "value", kind: "angle", prompt: "Enter angle of xline", defaultText: "0" };
+    yield* xlinesThrough(ctx, { x: Math.cos(a.none ? 0 : a.value), y: Math.sin(a.none ? 0 : a.value) });
+    return;
+  }
+  if (k === "B") {
+    const v = yield { want: "point", prompt: "Specify angle vertex point" }; if (!v.point) return;
+    const s = yield { want: "point", prompt: "Specify angle start point", base: v.point }; if (!s.point) return;
+    const u = G.normalize(G.sub(s.point, v.point));
+    for (;;) {
+      const bis = (p) => { const w2 = G.normalize(G.sub(p, v.point)), m = G.add(u, w2); return G.len(m) > 1e-9 ? m : { x: -u.y, y: u.x }; };
+      const e = yield { want: "point", prompt: "Specify angle end point", base: v.point, allowNone: true, preview: (p) => (G.dist(p, v.point) > 1e-9 ? [xl(v.point, bis(p))] : []) };
+      if (!e.point) return;
+      if (G.dist(e.point, v.point) < 1e-9) { ctx.message("The end point is the vertex."); continue; }
+      addEntity(ctx, "Construction line", xl(v.point, bis(e.point)));
+    }
+  }
+  if (k === "O") {
+    const v = yield { want: "value", kind: "length", prompt: "Specify offset distance", options: [opt("T", "Through")], defaultText: LAST.offset ? formatLength(LAST.offset, ctx.units()) : undefined };
+    const through = v.option?.key === "T";
+    const dist = through ? null : v.none ? LAST.offset : v.value;
+    if (!through && !(dist > 0)) { ctx.message("The offset distance must be greater than zero."); return; }
+    if (!through) LAST.offset = dist;
+    for (;;) {
+      const s = yield* pickObject(ctx, "Select a line object", { types: ["line", "xline", "ray", "polyline"], what: "a line, construction line, ray or straight polyline segment" });
+      if (!s?.e) return;
+      const e = s.e;
+      let a, d;
+      if (e.type === "line") { a = e.a; d = G.sub(e.b, e.a); }
+      else if (e.type === "polyline") { const c = E.closestPoint({ ...e, b: undefined }, s.point); const i = e.pts.findIndex((q, j) => j < e.pts.length - 1 && G.pointSegmentDistance(c.point, q, e.pts[j + 1]) < 1e-6); if (i < 0) { ctx.message("Pick a straight segment."); continue; } a = e.pts[i]; d = G.sub(e.pts[i + 1], e.pts[i]); }
+      else { a = e.p; d = e.d; }
+      const n = G.normalize({ x: -d.y, y: d.x });
+      const side = yield { want: "point", prompt: through ? "Specify through point" : "Specify side to offset" };
+      if (!side.point) return;
+      const p = through ? side.point : G.add(a, G.mul(n, dist * (G.dot(G.sub(side.point, a), n) >= 0 ? 1 : -1)));
+      addEntity(ctx, "Construction line", xl(p, d));
+    }
+  }
+  if (!r.point) return;
+  for (;;) {
+    const q = yield { want: "point", prompt: "Specify through point", base: r.point, allowNone: true, preview: (p) => (G.dist(p, r.point) > 1e-9 ? [xl(r.point, G.sub(p, r.point))] : []) };
+    if (!q.point) return;
+    if (G.dist(q.point, r.point) < 1e-9) { ctx.message("The through point is the first point."); continue; }
+    addEntity(ctx, "Construction line", xl(r.point, G.sub(q.point, r.point)));
+  }
+});
+def("RAY", "Rays: infinite in one direction from a start point, through each point you click.", function* (ctx) {
+  const r = yield { want: "point", prompt: "Specify start point" }; if (!r.point) return;
+  const ray = (p) => ({ type: "ray", p: { ...r.point }, d: G.normalize(G.sub(p, r.point)) });
+  for (;;) {
+    const q = yield { want: "point", prompt: "Specify through point", base: r.point, allowNone: true, preview: (p) => (G.dist(p, r.point) > 1e-9 ? [ray(p)] : []) };
+    if (!q.point) return;
+    if (G.dist(q.point, r.point) < 1e-9) { ctx.message("The through point is the start point."); continue; }
+    addEntity(ctx, "Ray", ray(q.point));
+  }
+});
+
+/** A donut: a closed wide polyline of four quarter arcs (inside diameter 0 = a filled disc). */
+export function donut(c, inner, outer) {
+  const rm = (inner + outer) / 4, w = (outer - inner) / 2, b = Math.tan(Math.PI / 8);
+  return { type: "polyline", pts: [0, 1, 2, 3].map((q) => G.arcPoint(c, rm, (q * Math.PI) / 2)), closed: true, b: [b, b, b, b], w };
+}
+def("DONUT", "Filled rings or discs: inside and outside diameters, then the centres (Enter to finish). Inside diameter 0 makes a filled disc.", function* (ctx) {
+  const st = LAST.donut;
+  const i = yield { want: "value", kind: "length", prompt: "Specify inside diameter of donut", defaultText: formatLength(st.inner, ctx.units()), allowNone: true };
+  const inner = i.none ? st.inner : i.value;
+  if (!(inner >= 0)) { ctx.message("The inside diameter cannot be negative."); return; }
+  const outerDefault = st.outer > inner ? st.outer : Math.max(inner * 2, 1);
+  const o = yield { want: "value", kind: "length", prompt: "Specify outside diameter of donut", defaultText: formatLength(outerDefault, ctx.units()), allowNone: true };
+  const outer = o.none ? outerDefault : o.value;
+  if (!(outer > inner)) { ctx.message("The outside diameter must be bigger than the inside diameter."); return; }
+  LAST.donut = { inner, outer };
+  for (;;) {
+    const c = yield { want: "point", prompt: "Specify center of donut", allowNone: true, preview: (p) => [donut(p, inner, outer)] };
+    if (!c.point) return;
+    addEntity(ctx, "Donut", donut(c.point, inner, outer));
+  }
+});
+
+/**
+ * Revision cloud along a closed outline: every edge split into arcs about `arcLen` long, bulging outwards (120° arcs).
+ * `outline` = corner points (straight edges kept, corners kept), or `walk` = a curveWalker for round objects.
+ */
+export function cloudPolyline(outline, arcLen, walk = null) {
+  let pts = [];
+  if (walk) {
+    const n = Math.max(3, Math.round(walk.length / arcLen));
+    for (let k = 0; k < n; k++) pts.push(walk.at((k * walk.length) / n).point);
+  } else {
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i], c = outline[(i + 1) % outline.length], n = Math.max(1, Math.round(G.dist(a, c) / arcLen));
+      for (let k = 0; k < n; k++) pts.push(G.lerp(a, c, k / n));
+    }
+  }
+  pts = pts.filter((q, i) => !G.samePoint(q, pts[(i + 1) % pts.length], 1e-9));
+  if (pts.length < 3) return { error: "The outline is too small for that arc length." };
+  if (pts.length > 20000) return { error: "That would make more than 20000 arcs. Use a longer arc length (A)." };
+  const bu = Math.tan(Math.PI / 6) * (G.signedArea(pts) > 0 ? 1 : -1);          // positive bulge = to the right of the edge = outwards on a CCW outline
+  return { type: "polyline", pts, closed: true, b: pts.map(() => bu) };
+}
+def("REVCLOUD", "Revision cloud: Rectangular (two corners), Polygonal (corners, Enter to close), or Object (turns a closed polyline, circle, ellipse or spline into a cloud). Arc length sets the size of the arcs.", function* (ctx) {
+  for (;;) {
+    const mode = LAST.revcloud.mode;
+    const r = yield { want: "point", prompt: `Specify ${mode === "R" ? "first corner" : "start point"} (arc length ${formatLength(LAST.revcloud.arc, ctx.units())})`,
+      options: [opt("A", "Arc length"), opt("O", "Object"), opt("R", "Rectangular"), opt("P", "Polygonal"), opt("F", "Freehand")] };
+    const k = r.option?.key;
+    if (k === "A") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify arc length", defaultText: formatLength(LAST.revcloud.arc, ctx.units()), allowNone: true };
+      if (!v.none) { if (v.value > 0) LAST.revcloud.arc = v.value; else ctx.message("The arc length must be greater than zero."); }
+      continue;
+    }
+    if (k === "R" || k === "P") { LAST.revcloud.mode = k; continue; }
+    if (k === "F") { ctx.message("Freehand clouds are not available: use Polygonal (click the corners) or Object."); continue; }
+    const arc = LAST.revcloud.arc;
+    if (k === "O") {
+      const s = yield* pickObject(ctx, "Select object", { types: ["polyline", "circle", "ellipse", "spline"], allowNone: false, what: "a closed polyline, circle, ellipse or closed spline" });
+      if (!s?.e) return;
+      const e = s.e, w = M.curveWalker(e);
+      if (!w?.closed) { ctx.message("Select a closed object (closed polyline, circle, full ellipse or closed spline)."); continue; }
+      const straight = e.type === "polyline" && !E.hasBulge(e);
+      const c = cloudPolyline(straight ? e.pts : null, arc, straight ? null : w);
+      if (c.error) { ctx.message(c.error); continue; }
+      try { ctx.drawing.transact("Revision cloud", (tx) => { tx.remove(e.id); tx.add({ ...c, layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null }); }); }
+      catch (err) { ctx.message(err.message); return; }
+      ctx.message(`The ${E.entityLabel(e).toLowerCase()} is now a revision cloud of ${c.pts.length} arcs.`);
+      return;
+    }
+    if (!r.point) return;
+    let outline;
+    if (mode === "R") {
+      const q = yield { want: "point", prompt: "Specify opposite corner", base: r.point, noOrtho: true, preview: (p) => [{ type: "polyline", pts: G.bboxCorners(G.rectFromCorners(r.point, p)), closed: true }] };
+      if (!q.point) return;
+      outline = G.bboxCorners(G.rectFromCorners(r.point, q.point));
+    } else {
+      outline = [r.point];
+      for (;;) {
+        const q = yield { want: "point", prompt: outline.length < 3 ? "Specify next point" : "Specify next point (Enter to close)", base: outline[outline.length - 1], allowNone: outline.length >= 3,
+          preview: (p) => [{ type: "polyline", pts: [...outline, p], closed: outline.length >= 2 }] };
+        if (!q.point) break;
+        outline.push(q.point);
+      }
+    }
+    const c = cloudPolyline(outline, arc);
+    if (c.error) { ctx.message(c.error); continue; }
+    if (addEntity(ctx, "Revision cloud", c)) ctx.message(`Revision cloud of ${c.pts.length} arcs.`);
+    return;
+  }
+});
+
+def("BOUNDARY", "Closed polylines around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).", function* (ctx) {
+  let made = 0;
+  for (;;) {
+    const r = yield { want: "point", pick: true, prompt: "Pick internal point", allowNone: true };
+    if (!r.point) break;
+    const found = findBoundary(ctx.drawing, r.point);
+    if (found.error) { ctx.message(found.error); continue; }
+    try { ctx.drawing.transact("Boundary", (tx) => { for (const L of found.loops) tx.add({ type: "polyline", pts: L.map((q) => ({ ...q })), closed: true }); }); }
+    catch (err) { ctx.message(err.message); continue; }
+    made += found.loops.length;
+    ctx.message(`${found.loops.length} boundar${found.loops.length === 1 ? "y" : "ies"} made${found.loops.length > 1 ? " (with islands)" : ""}.`);
+  }
+  if (made) ctx.message(`BOUNDARY made ${made} polyline${made === 1 ? "" : "s"}.`);
+});
+
+def("WIPEOUT", "Wipeout: an area that hides what was drawn before it (corners, Enter to close), or from a closed Polyline. Frames shows or hides the outlines (WIPEOUTFRAME).", function* (ctx) {
+  const r = yield { want: "point", prompt: "Specify first point", options: [opt("F", "Frames"), opt("P", "Polyline")] };
+  if (r.option?.key === "F") {
+    const cur = ctx.drawing.doc.settings.wipeoutFrame ?? 1;
+    const v = yield { want: "value", kind: "option", prompt: "Enter mode", options: [opt("ON", "ON"), opt("OFF", "OFF"), opt("D", "Display but not plot")], defaultText: ["OFF", "ON", "Display but not plot"][cur], allowNone: true };
+    if (v.none) return;
+    const val = { ON: 1, OFF: 0, D: 2 }[v.option.key];
+    if (val !== cur) ctx.drawing.transact("Wipeout frames", (tx) => tx.set("settings.wipeoutFrame", val));
+    ctx.message(`Wipeout frames: ${["hidden", "shown and plotted", "shown, not plotted"][val]}.`);
+    return;
+  }
+  if (r.option?.key === "P") {
+    const s = yield* pickObject(ctx, "Select a closed polyline", { types: ["polyline"], allowNone: false, what: "a closed polyline" });
+    if (!s?.e) return;
+    const e = s.e;
+    if (!e.closed || e.pts.length < 3) { ctx.message("The polyline must be closed."); return; }
+    if (E.hasBulge(e)) { ctx.message("Only polylines with straight segments can make a wipeout (as in AutoCAD)."); return; }
+    const er = yield { want: "value", kind: "option", prompt: "Erase polyline?", options: [opt("Y", "Yes"), opt("N", "No")], defaultText: "No", allowNone: true };
+    try { ctx.drawing.transact("Wipeout", (tx) => { tx.add({ type: "wipeout", pts: e.pts.map((q) => ({ ...q })) }); if (er.option?.key === "Y") tx.remove(e.id); }); }
+    catch (err) { ctx.message(err.message); }
+    return;
+  }
+  if (!r.point) return;
+  const pts = [r.point];
+  for (;;) {
+    const q = yield { want: "point", prompt: pts.length < 3 ? "Specify next point" : "Specify next point (Enter to close)", base: pts[pts.length - 1], allowNone: pts.length >= 3,
+      preview: (p) => [{ type: "polyline", pts: [...pts, p], closed: pts.length >= 2 }] };
+    if (!q.point) break;
+    pts.push(q.point);
+  }
+  addEntity(ctx, "Wipeout", { type: "wipeout", pts });
+});
+
+/** New draw order: `ids` moved to the front / back, or just above / under the reference objects (their own order kept). */
+export function reorder(order, ids, mode, refIds = []) {
+  const mv = new Set(ids), moving = order.filter((id) => mv.has(id)), rest = order.filter((id) => !mv.has(id));
+  if (mode === "front") return [...rest, ...moving];
+  if (mode === "back") return [...moving, ...rest];
+  const refs = new Set(refIds.filter((id) => !mv.has(id)));
+  const idx = rest.map((id, i) => (refs.has(id) ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return order;
+  const at = mode === "above" ? Math.max(...idx) + 1 : Math.min(...idx);
+  return [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+}
+def("DRAWORDER", "Change which objects are drawn on top: Above or Under other objects, to the Front or the Back (wipeouts hide what is under them).", function* (ctx) {
+  const ids = yield* selectObjects(ctx);
+  if (!ids) return;
+  const v = yield { want: "value", kind: "option", prompt: "Enter object ordering option", options: [opt("A", "Above objects"), opt("U", "Under objects"), opt("F", "Front"), opt("B", "Back")], defaultText: "Back", allowNone: true };
+  const mode = v.none ? "back" : { A: "above", U: "under", F: "front", B: "back" }[v.option.key];
+  let refs = [];
+  if (mode === "above" || mode === "under") {
+    const r = yield { want: "selection", prompt: "Select reference objects" };
+    refs = r.ids || [];
+    if (!refs.length) { ctx.message("Nothing selected."); return; }
+  }
+  const next = reorder(ctx.drawing.doc.order, ids, mode, refs);
+  if (next.every((id, i) => id === ctx.drawing.doc.order[i])) { ctx.message("The order did not change."); return; }
+  ctx.drawing.transact("Draw order", (tx) => tx.set("order", next));
+  ctx.message(`${ids.length} object${ids.length === 1 ? "" : "s"} moved ${mode === "front" ? "to the front" : mode === "back" ? "to the back" : `${mode} the reference objects`}.`);
+});
+def("TEXTTOFRONT", "Bring text, dimensions and / or leaders in front of everything else (for example above a hatch or a wipeout).", function* (ctx) {
+  const v = yield { want: "value", kind: "option", prompt: "Bring to front", options: [opt("T", "Text"), opt("D", "Dimensions"), opt("L", "Leaders"), opt("A", "All")], defaultText: "All", allowNone: true };
+  const k = v.none ? "A" : v.option.key;
+  const types = { T: ["text", "attdef"], D: ["dim"], L: ["leader"], A: ["text", "attdef", "dim", "leader"] }[k];
+  const ids = ctx.drawing.doc.order.filter((id) => types.includes(ctx.drawing.get(id)?.type));
+  if (!ids.length) { ctx.message("There is nothing of that kind in the drawing."); return; }
+  const next = reorder(ctx.drawing.doc.order, ids, "front");
+  if (next.every((id, i) => id === ctx.drawing.doc.order[i])) { ctx.message(`${ids.length} object${ids.length === 1 ? " is" : "s are"} already in front.`); return; }
+  ctx.drawing.transact("Text to front", (tx) => tx.set("order", next));
+  ctx.message(`${ids.length} object${ids.length === 1 ? "" : "s"} brought to the front.`);
+});
+
 // ------------------------------------------------------------------ system variables (§24)
 def("SETVAR", "Show or change a system variable (OSMODE, GRIDUNIT, LUPREC, DIMTXT, TEXTSIZE …); ? lists them. Typing a variable's name at the command line does the same.", function* (ctx) {
   const env = ctx.sysvars();
@@ -1508,7 +1823,14 @@ export class CommandEngine {
     if (o) { this._step({ option: o }); return true; }
     if (q.want === "selection") {
       if (t.toUpperCase() === "ALL") { this.host.onSelectAllForCommand?.(); return true; }
-      this.log("Click objects, drag a window, or type ALL. Press Enter when done.");
+      if (/^(L|LAST)$/i.test(t)) {
+        // the newest object that can be edited (AutoCAD's Last)
+        const d = this.host.drawing, id = [...d.doc.order].reverse().find((k) => d.isEditable(d.get(k)));
+        if (!id) { this.log("There is no object to select."); return false; }
+        if (this.host.onSelectIdsForCommand) this.host.onSelectIdsForCommand([id]); else this.submitSelection([id]);
+        return true;
+      }
+      this.log("Click objects, drag a window, or type ALL or L (the last object). Press Enter when done.");
       return false;
     }
     if (q.want === "point") {

@@ -126,7 +126,8 @@ export class Drawing {
   isEditable(e) { const l = this.layer(e.layer); return !!l && l.visible && !l.locked; }
   extents({ visibleOnly = true } = {}) {
     let b = null;
-    for (const e of visibleOnly ? this.visible() : Object.values(this.doc.entities)) b = bboxUnion(b, this.bbox(e.id));
+    // construction lines (XLINE / RAY) never end: left out, as in AutoCAD's ZOOM Extents
+    for (const e of visibleOnly ? this.visible() : Object.values(this.doc.entities)) if (!E.isInfinite(e)) b = bboxUnion(b, this.bbox(e.id));
     return b;
   }
   newId() { this.doc.seq += 1; return `e${this.doc.seq.toString(36)}`; }

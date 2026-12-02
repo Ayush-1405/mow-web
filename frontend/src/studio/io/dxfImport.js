@@ -146,7 +146,7 @@ const H_ALIGN = ["left", "center", "right", "left", "center", "left"];
 const V_ALIGN = ["baseline", "bottom", "middle", "top"];
 const ATTACH = { 1: ["top", "left"], 2: ["top", "center"], 3: ["top", "right"], 4: ["middle", "left"], 5: ["middle", "center"], 6: ["middle", "right"], 7: ["bottom", "left"], 8: ["bottom", "center"], 9: ["bottom", "right"] };
 const UNSUPPORTED = {
-  POINT: "points", XLINE: "construction lines (XLINE)", RAY: "rays", IMAGE: "raster images", WIPEOUT: "wipeouts", VIEWPORT: "layout viewports",
+  IMAGE: "raster images", VIEWPORT: "layout viewports",
   MLINE: "multilines", REGION: "regions", "3DSOLID": "3D solids", BODY: "3D bodies", SURFACE: "surfaces", MESH: "meshes", MULTILEADER: "multileaders",
   MLEADER: "multileaders", TOLERANCE: "geometric tolerances", OLE2FRAME: "embedded OLE objects", OLEFRAME: "embedded OLE objects", ARC_DIMENSION: "arc-length dimensions",
   LIGHT: "lights", SECTIONOBJECT: "section planes", UNDERLAY: "PDF / DWF underlays", PDFUNDERLAY: "PDF underlays", DWFUNDERLAY: "DWF underlays", DGNUNDERLAY: "DGN underlays",
@@ -178,6 +178,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   if (DISPLAY[k]) doc.settings.units = { ...doc.settings.units, format: DISPLAY[k] };
   const ib = dxf.header.$INSBASE;                                   // INSBASE: the drawing's base point, kept for DXF export
   if (ib && typeof ib === "object" && Number.isFinite(ib.x) && Number.isFinite(ib.y) && (ib.x || ib.y)) doc.settings.insBase = { x: ib.x * k, y: ib.y * k };
+  // point style (PDMODE / PDSIZE): a positive size is a length in the file's unit
+  if (E.PDMODES.includes(dxf.header.$PDMODE)) doc.settings.pdmode = dxf.header.$PDMODE;
+  if (Number.isFinite(dxf.header.$PDSIZE) && dxf.header.$PDSIZE !== 0) doc.settings.pdsize = dxf.header.$PDSIZE > 0 ? dxf.header.$PDSIZE * k : Math.max(-100, dxf.header.$PDSIZE);
   const report = {
     format: "DXF", version: DXF_VERSIONS[dxf.version] ? `AutoCAD ${DXF_VERSIONS[dxf.version]} DXF (${dxf.version})` : `DXF ${dxf.version}`,
     units: INSUNITS_NAME[dxf.header.$INSUNITS] ?? `code ${dxf.header.$INSUNITS}`, unitsMm: k,
@@ -379,10 +382,15 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       }
       case "LWPOLYLINE": case "POLYLINE": {
         if (!ocs && e.type === "LWPOLYLINE") { bump("skipped", "3D-oriented polylines"); return; }
-        let verts, closed;
+        let verts, closed, constW = 0;
         if (e.type === "LWPOLYLINE") {
           verts = d.verts; closed = d.closed;
-          if (d.constWidth > 0 || verts.some((v) => v.w0 > 0 || v.w1 > 0)) bump("approximated", "wide polylines (shown as thin lines)");
+          // one width everywhere (group 43, or the same start / end width on every vertex) is kept; tapering widths are not
+          const w0 = verts[0]?.w0 || 0;
+          const even = verts.every((v, i) => (v.w0 || 0) === w0 && ((v.w1 || 0) === w0 || (!closed && i === verts.length - 1)));
+          if (d.constWidth > 0) constW = d.constWidth;
+          else if (w0 > 0 && even) constW = w0;
+          else if (verts.some((v) => v.w0 > 0 || v.w1 > 0)) bump("approximated", "polylines with changing widths (shown with no width)");
         } else {
           if (d.flags & (16 | 64)) { bump("skipped", "3D polygon meshes / polyface meshes"); return; }
           verts = d.verts.filter((v) => !(v.flags & 16)).map((v) => ({ x: v.p.x, y: v.p.y, b: v.b }));
@@ -394,8 +402,10 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         if (pts.length < 2) { bump("skipped", "polylines with fewer than 2 points"); return; }
         const MM = G.mMultiply(M, ocs);
         const bulged = verts.some((v) => Math.abs(v.b || 0) > 1e-9);
-        if (!bulged) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2 }, MM)); return; }
-        if (isSimilar(MM)) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, b: verts.map((v) => v.b || 0) }, MM)); return; }
+        const wide = constW > 0 && isSimilar(MM) ? { w: constW } : {};
+        if (constW > 0 && !wide.w) bump("approximated", "wide polylines in unevenly scaled blocks (shown with no width)");
+        if (!bulged) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, ...wide }, MM)); return; }
+        if (isSimilar(MM)) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, b: verts.map((v) => v.b || 0), ...wide }, MM)); return; }
         bump("approximated", "polylines with arcs in unevenly scaled blocks (fine polylines)");
         put({ type: "polyline", ...p, pts: bulgePts(verts, closed).map((q) => G.mApply(MM, q)), closed: closed && pts.length > 2 });
         return;
@@ -594,7 +604,25 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         for (const be of b.entities) convert(be, M, sink, depth + 1, stack);
         return;
       }
-      case "POINT": bump("skipped", "points (no point objects in the Studio yet)"); return;
+      case "POINT": put(E.transform({ type: "point", ...p, p: d.p }, M)); return;
+      case "XLINE": case "RAY": {
+        const L = Math.hypot(d.d.x, d.d.y);
+        if (!(L > 1e-12)) { bump("skipped", "construction lines without a direction"); return; }
+        put(E.transform({ type: e.type.toLowerCase(), ...p, p: d.p, d: { x: d.d.x / L, y: d.d.y / L } }, M));
+        return;
+      }
+      case "WIPEOUT": {
+        // clip boundary in pixels, origin at the image's upper-left corner (rectangle: 2 corners)
+        let v = d.verts;
+        if (d.clipType === 1 && v.length === 2) v = [v[0], { x: v[1].x, y: v[0].y }, v[1], { x: v[0].x, y: v[1].y }];
+        const Hpx = d.size.y || 1;
+        let pts = v.map((q) => ({ x: d.ins.x + d.u.x * (q.x + 0.5) + d.v.x * (Hpx - q.y - 0.5), y: d.ins.y + d.u.y * (q.x + 0.5) + d.v.y * (Hpx - q.y - 0.5) }));
+        if (pts.length > 1 && G.samePoint(pts[0], pts[pts.length - 1], 1e-9)) pts = pts.slice(0, -1);
+        const w = { type: "wipeout", ...p, pts };
+        if (pts.length < 3 || !E.isValid({ id: "x", ...E.transform(w, M) })) { bump("skipped", "wipeouts without an area"); return; }
+        put(E.transform(w, M));
+        return;
+      }
       default:
         bump("skipped", `${UNSUPPORTED[e.type] || `${e.type} objects`} (not supported yet)`);
     }

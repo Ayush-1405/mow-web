@@ -77,6 +77,7 @@ CHANGE|-CH|Modify|9
 OVERKILL||Modify|9
 REVERSE||Modify|9
 DRAWORDER|DR|Modify|9
+TEXTTOFRONT||Modify|9
 GROUP|G|Modify|9
 UNGROUP||Modify|9
 GROUPEDIT||Modify|9

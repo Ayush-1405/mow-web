@@ -2,10 +2,10 @@
 import * as E from "./entities.js";
 import * as G from "./geom.js";
 
-export const SNAP_TYPES = ["endpoint", "midpoint", "center", "quadrant", "intersection", "insertion", "perpendicular", "tangent", "nearest"];
-export const DEFAULT_OSNAPS = Object.freeze({ endpoint: true, midpoint: true, center: true, quadrant: true, intersection: true, insertion: true, perpendicular: false, tangent: false, nearest: false });
+export const SNAP_TYPES = ["endpoint", "midpoint", "center", "node", "quadrant", "intersection", "insertion", "perpendicular", "tangent", "nearest"];
+export const DEFAULT_OSNAPS = Object.freeze({ endpoint: true, midpoint: true, center: true, node: true, quadrant: true, intersection: true, insertion: true, perpendicular: false, tangent: false, nearest: false });
 // lower = preferred when two candidates are equally close
-const PRIORITY = { endpoint: 0, intersection: 1, insertion: 2, midpoint: 3, center: 4, quadrant: 5, perpendicular: 6, tangent: 7, nearest: 9 };
+const PRIORITY = { endpoint: 0, node: 0.5, intersection: 1, insertion: 2, midpoint: 3, center: 4, quadrant: 5, perpendicular: 6, tangent: 7, nearest: 9 };
 const MAX_NEAR = 60;
 
 /** Editable entities whose padded bounding box contains p (closest-first, capped). */

@@ -100,6 +100,17 @@ function addPath(ctx, view, e) {
     E.curvePoints(e).forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
   } else if (e.type === "hatch") {
     for (const L of e.loops) { L.forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); }
+  } else if (e.type === "xline" || e.type === "ray") {
+    // clipped to the view: far enough to leave the screen on both sides, never the 100 km used for intersections
+    const wr = view.worldRect(), c = { x: (wr.minX + wr.maxX) / 2, y: (wr.minY + wr.maxY) / 2 };
+    const L = G.dist(e.p, c) + Math.hypot(wr.maxX - wr.minX, wr.maxY - wr.minY);
+    const a = view.toScreen(e.type === "ray" ? e.p : G.add(e.p, G.mul(e.d, -L))), b = view.toScreen(G.add(e.p, G.mul(e.d, L)));
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  } else if (e.type === "wipeout") {
+    e.pts.forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    ctx.closePath();
+  } else if (e.type === "point") {
+    const q = view.toScreen(e.p); ctx.moveTo(q.x + 3, q.y); ctx.arc(q.x, q.y, 3, 0, G.TAU);
   } else if (e.type === "text") {
     // the outline of the text box (used for selection highlight / hover)
     E.textBox(e).forEach((p, i) => { const s = view.toScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
@@ -212,6 +223,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
   let drawn = 0;
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   const units = drawing.doc.settings.units;
+  const settings = drawing.doc.settings;
   textStyles = drawing.doc.textStyles;
   const drawEnt = (e, depth = 0) => {
     const layer = layers.get(e.layer);
@@ -246,12 +258,31 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
       drawHatch(ctx, view, e, ink);
       return;
     }
+    if (e.type === "point") {
+      // PDMODE / PDSIZE: 0 = 5% of the view height, < 0 = that % of it, > 0 = a real size
+      const ps = settings.pdsize > 0 ? settings.pdsize : ((settings.pdsize < 0 ? -settings.pdsize : 5) / 100) * (view.h / view.scale);
+      const g = E.pointGlyph(e.p, settings.pdmode ?? 0, ps);
+      ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.fillStyle = ink;
+      if (g.dot) { const q = view.toScreen(e.p); ctx.beginPath(); ctx.arc(q.x, q.y, 1.5, 0, G.TAU); ctx.fill(); }
+      ctx.beginPath(); traceSegs(ctx, view, g.segs);
+      if (g.circle) { const q = view.toScreen(e.p), r = Math.max(1, g.circle * view.scale); ctx.moveTo(q.x + r, q.y); ctx.arc(q.x, q.y, r, 0, G.TAU); }
+      ctx.stroke();
+      return;
+    }
+    if (e.type === "wipeout") {
+      // hides what was drawn before it (draw order); the frame follows WIPEOUTFRAME
+      tracePath(ctx, view, e); ctx.fillStyle = theme.bg; ctx.fill();
+      if ((settings.wipeoutFrame ?? 1) !== 0) { ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.stroke(); }
+      return;
+    }
     ctx.setLineDash(DASH[lt] || []);
-    ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
+    ctx.lineWidth = e.type === "polyline" && e.w > 0 ? Math.max(1, e.w * view.scale) : lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1;
+    if (e.w > 0) ctx.lineCap = "butt";
     ctx.strokeStyle = ink;
     tracePath(ctx, view, e);
     if (e.fill) { ctx.fillStyle = ink; ctx.fill(); }
     ctx.stroke();
+    if (e.w > 0) ctx.lineCap = "round";
   };
   for (const e of drawing.visible()) {
     const b = drawing.bbox(e.id);
@@ -305,6 +336,7 @@ function snapGlyph(ctx, s, type) {
   if (type === "endpoint") ctx.rect(s.x - r, s.y - r, 2 * r, 2 * r);
   else if (type === "midpoint") { ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y + r * 0.8); ctx.lineTo(s.x - r, s.y + r * 0.8); ctx.closePath(); }
   else if (type === "center") ctx.arc(s.x, s.y, r, 0, G.TAU);
+  else if (type === "node") { ctx.arc(s.x, s.y, r, 0, G.TAU); ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y + r); ctx.moveTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); }
   else if (type === "quadrant") { ctx.moveTo(s.x, s.y - r); ctx.lineTo(s.x + r, s.y); ctx.lineTo(s.x, s.y + r); ctx.lineTo(s.x - r, s.y); ctx.closePath(); }
   else if (type === "intersection") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y + r); ctx.moveTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); }
   else if (type === "nearest") { ctx.moveTo(s.x - r, s.y - r); ctx.lineTo(s.x + r, s.y - r); ctx.lineTo(s.x - r, s.y + r); ctx.lineTo(s.x + r, s.y + r); ctx.closePath(); }

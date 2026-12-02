@@ -183,6 +183,8 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Vertex X"><EditField readOnly={ro} text={fl(p.x)} parse={pl} onCommit={(v) => upd({ pts: e.pts.map((q, k) => (k === i ? { ...q, x: v } : q)) })} /></Row>
         <Row label="Vertex Y"><EditField readOnly={ro} text={fl(p.y)} parse={pl} onCommit={(v) => upd({ pts: e.pts.map((q, k) => (k === i ? { ...q, y: v } : q)) })} /></Row>
         <Row label="Closed"><span className="v"><select disabled={ro || e.pts.length < 3} value={e.closed ? "1" : "0"} onChange={(ev) => upd({ closed: ev.target.value === "1" })}><option value="0">No</option><option value="1">Yes</option></select></span></Row>
+        <Row label="Width"><EditField readOnly={ro} text={e.w > 0 ? fl(e.w) : "0"} parse={(t) => (String(t).trim() === "0" ? { ok: true, value: 0 } : pl(t))}
+          onCommit={(v) => (v >= 0 ? upd({ w: v > 0 ? v : undefined }) : (setErr("The width cannot be negative."), "x"))} /></Row>
         <RO label="Length" text={fl(E.entityLength(e))} />
         {e.closed && <RO label="Area" text={G.isSelfIntersecting(e.pts) ? "— (crosses itself)" : formatArea(E.entityArea(e), units)} />}
       </>);
@@ -232,7 +234,25 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
 
   if (one && !geom) {
     const e = one;
-    if (e.type === "ellipse") {
+    if (e.type === "point") {
+      geom = (<>
+        <Row label="Position X"><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
+        <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
+      </>);
+    } else if (e.type === "xline" || e.type === "ray") {
+      geom = (<>
+        <Row label={e.type === "ray" ? "Start X" : "Root X"}><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
+        <Row label={e.type === "ray" ? "Start Y" : "Root Y"}><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
+        <Row label="Angle"><EditField readOnly={ro} text={fa(G.angleOf({ x: 0, y: 0 }, e.d))} parse={pa} onCommit={(v) => upd({ d: { x: Math.cos(v), y: Math.sin(v) } })} /></Row>
+        <RO label="Length" text={e.type === "ray" ? "Infinite (one way)" : "Infinite"} />
+      </>);
+    } else if (e.type === "wipeout") {
+      geom = (<>
+        <RO label="Corners" text={String(e.pts.length)} />
+        <RO label="Area" text={formatArea(E.entityArea(e), units)} />
+        <RO label="Frame" text={["Hidden (WIPEOUTFRAME 0)", "Shown and plotted", "Shown, not plotted"][d.doc.settings.wipeoutFrame ?? 1]} />
+      </>);
+    } else if (e.type === "ellipse") {
       const A = G.len(e.ax);
       geom = (<>
         <Row label="Center X"><EditField readOnly={ro} text={fl(e.c.x)} parse={pl} onCommit={(v) => upd({ c: { ...e.c, x: v } })} /></Row>

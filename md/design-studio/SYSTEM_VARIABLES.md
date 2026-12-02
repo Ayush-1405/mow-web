@@ -49,7 +49,7 @@ A read-only revision lets you change your own settings. Drawing settings are ref
 | Variable | Scope | Status | Studio default | Values | Effect / note |
 |---|---|---|---|---|---|
 | **Precision** ||||||
-| OSMODE | You | Working | 119 (END MID CEN QUA INT INS) | Sum of the AutoCAD snap codes, or names (`END,MID`); +16384 = snap off (F3) | Running object snaps. NOD 8, GCE 1024, APP 2048, EXT 4096 and PAR 8192 are not built. They are refused, and the message gives the value without them (4133 → "use 37"). |
+| OSMODE | You | Working | 127 (END MID CEN NOD QUA INT INS) | Sum of the AutoCAD snap codes, or names (`END,MID`); +16384 = snap off (F3) | Running object snaps. Node (8) works since the POINT batch. GCE 1024, APP 2048, EXT 4096 and PAR 8192 are not built. They are refused, and the message gives the value without them (4133 → "use 37"). |
 | SNAPMODE | You | Working | 0 | 0 / 1 | Grid snap (F9) |
 | SNAPUNIT | Drawing | Working | 0 = the grid spacing | Length ≥ 0 | Snap step. One spacing for X and Y: `x,y` with two different values is refused. |
 | GRIDMODE | You | Working | 1 | 0 / 1 | Grid display (F7) |
@@ -128,3 +128,15 @@ A read-only revision lets you change your own settings. Drawing settings are ref
 - Per-viewport grid and snap: the Studio has one model view per drawing.
 - Variables outside the §24 list. AutoCAD has hundreds; an unknown name is refused ("Unknown variable name").
 - Transparent use during another command (`'SETVAR`).
+
+## Added with the draw commands (2026-12-02)
+
+Not on the §24 list; they came with the objects they control. They are in the same registry, dialog and SETVAR.
+
+| Variable | Scope | Default | Values | Effect |
+|---|---|---|---|---|
+| PDMODE | Drawing | 0 (dot) | 0 dot, 1 nothing, 2 +, 3 ×, 4 tick; +32 circle, +64 square | How point objects look on screen and on paper |
+| PDSIZE | Drawing | 0 | 0 = 5 % of the view height; > 0 a real size; < 0 that % of the view height | Size of point objects. Only a real size (> 0) gives the same size in every plot. |
+| WIPEOUTFRAME | Drawing | 1 | 0 hidden, 1 shown and plotted, 2 shown, not plotted | Outline of wipeouts (also WIPEOUT › Frames) |
+
+All three go to DXF (`$PDMODE`, `$PDSIZE`) or are kept in the drawing. WIPEOUTFRAME is not written to DXF: AutoCAD keeps it in a dictionary the Studio does not write.
