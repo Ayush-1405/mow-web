@@ -98,8 +98,11 @@ test("end marks stay solid, only the dimension and extension lines take the line
   const base = { id: "d", type: "dim", layer: "L0", color: null, h: 10, linetype: "dashed" };
   const lin = E.dimGeometry({ ...base, kind: "linear", p1: { x: 0, y: 0 }, p2: { x: 100, y: 0 }, at: { x: 50, y: -20 }, rot: 0 });
   assert.equal(lin.lineCount, 3);
-  assert.equal(lin.segments.length, 3 + 4, "two arrowheads of two strokes each, after the lines");
+  // AutoCAD's default arrowhead (closed filled): a triangle outline of three strokes, filled, after the lines
+  assert.equal(lin.segments.length, 3 + 6, "two closed arrowheads of three strokes each, after the lines");
   for (const [a, b] of lin.segments.slice(3)) assert.ok(G.dist(a, b) < 11, "arrowhead strokes are short");
+  assert.equal(lin.fills.length, 2, "both arrowheads filled");
+  assert.deepEqual(lin.parts.map((p) => p.k), ["dim", "ext1", "ext2", "mark"], "parts: the dimension line, the two extension lines, the end marks");
   const tick = E.dimGeometry({ ...base, arrow: "tick", kind: "aligned", p1: { x: 0, y: 0 }, p2: { x: 100, y: 100 }, at: { x: 0, y: 50 } });
   assert.equal(tick.segments.length - tick.lineCount, 2, "one stroke per tick");
   const rad = E.dimGeometry({ ...base, kind: "radius", p1: { x: 0, y: 0 }, p2: { x: 50, y: 0 }, at: { x: 80, y: 30 } });

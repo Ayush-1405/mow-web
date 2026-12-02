@@ -10,7 +10,8 @@ import { formatLength } from "../../studio/core/units.js";
 import * as api from "../../studio/api.js";
 import { MENUS, RIBBON } from "./menus.js";
 import { Icon } from "./icons.jsx";
-import { DimStyleDialog, DxfExportDialog, TextStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
+import { DimStyleManager, DimStyleSelect } from "./dimstyle.jsx";
+import { DxfExportDialog, TextStyleDialog, HelpDialog, LayerManager, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import DwgImport from "./DwgImport.jsx";
 import { Modal } from "./panels.jsx";
 import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.jsx";
@@ -387,7 +388,7 @@ export default function StudioWorkspace() {
 
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
-      {dialog?.type === "dimstyle" && ctl && <DimStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "dimstyle" && ctl && <DimStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "textstyle" && ctl && <TextStyleDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "plot" && ctl && <PlotDialog ctl={ctl} onClose={() => setDialog(null)} />}
@@ -529,6 +530,7 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
                         <Icon name={planned ? "planned" : t.icon} size={t.big ? 24 : 16} /><span>{t.label}</span>
                       </button>);
                   })}
+                  {g.dimStyle && d && <DimStyleSelect ctl={ctl} bump={bump} />}
                 </div>)}
               <div className="mds-rgroup-name">{g.name}</div>
             </div>))}

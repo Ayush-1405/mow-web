@@ -1,13 +1,13 @@
 {
   "summary": {
     "generated": "2026-12-02",
-    "referenceCommands": 295,
-    "applicable": 280,
+    "referenceCommands": 296,
+    "applicable": 281,
     "excluded": 16,
-    "verified": 113,
+    "verified": 114,
     "implementedUnverified": 2,
     "notStarted": 165,
-    "verifiedCoveragePercent": 40.4,
+    "verifiedCoveragePercent": 40.6,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -38,6 +38,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
@@ -1814,6 +1815,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_select.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -2743,6 +2745,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -2822,6 +2825,7 @@
       "evidence": {
         "unit": [
           "tests/studio_dimstyle.test.mjs",
+          "tests/studio_dimstyles.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
           "tests/studio_office_standard.test.mjs",
@@ -2833,6 +2837,7 @@
         ],
         "browser": [
           "dev/e2e_dimstyle.mjs",
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_office.mjs",
           "dev/e2e_phase3.mjs",
@@ -3156,7 +3161,7 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions).",
+      "help": "Dimension Style Manager: named styles (Set Current, New, Modify, Override, Compare) with AutoCAD's tabs: Lines, Symbols and Arrows, Text, Fit, Primary Units.",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
@@ -3164,6 +3169,30 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dimstylemgr.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "-DIMSTYLE",
+      "autocadAliases": [],
+      "studioCommand": "-DIMSTYLE",
+      "studioAliases": [],
+      "category": "Annotation",
+      "specSection": 19,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Dimension styles on the command line: Save the current settings as a style, Restore one, STatus, Variables, Apply to dimensions, ? to list.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_dimstyles.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -3738,6 +3767,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -4235,6 +4265,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dimstyles.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"

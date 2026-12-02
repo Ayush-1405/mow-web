@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { removeProfile } from "./edgeProfile.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const URL0 = "http://localhost:5199/dev/studio-harness.html";
@@ -66,7 +67,7 @@ async function openDimStyle() {
   const fm = await evaluate("(() => { const r = [...document.querySelectorAll('.mds-menubar button')].find((b) => b.textContent.trim() === 'Format').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   await click(fm.x, fm.y); await sleep(150);
   await evaluate("[...document.querySelectorAll('.mds-dropdown button.mds-mi')].find((b) => b.textContent.trim().startsWith('Dimension style') && !b.disabled).click()");
-  return waitFor("!!document.querySelector('[aria-label=\"Number format\"]')", 3000);
+  return waitFor("!!document.querySelector('[data-testid=ds-list]')", 3000);
 }
 const setField = (label, v) => evaluate(`(() => { const el = document.querySelector('[aria-label="${label}"]'); const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return el.value; })()`);
@@ -116,8 +117,9 @@ try {
   // ---------------------------------------------------------------- Dimension style › Use office standard
   await cmd("REC", "0,0", "2070.1,1000");          // 81.5" wide
   await cmd("ZOOM", "-300,-800", "2400,1300");
-  check("Format › Dimension style opens the dialog with the new Numbers / Lines sections", await openDimStyle());
-  check("the dialog has a \"Use office standard\" button", await clickButton("Use office standard", ".mds-modal"));
+  check("Format › Dimension style opens the Dimension Style Manager", await openDimStyle());
+  check("the manager has a \"Use office standard\" button", await clickButton("Use office standard", ".mds-modal"));
+  await clickButton("Close", ".mds-modal");
   await sleep(200); await save();
   doc = await docOf("dwg-1");
   const st = doc.settings.dimStyle || {};
@@ -158,16 +160,21 @@ try {
 
   // ---------------------------------------------------------------- the dialog: feet-inches, preview, applied
   await openDimStyle();
-  await setField("Number format", "arch"); await sleep(100);
-  const preview = await evaluate("document.querySelector('[data-testid=\"dim-format-preview\"]')?.textContent || ''");
-  check("Number format › Feet and inches: the preview reads 6'-9 1/2\" for 81.5\"", preview === "6'-9 1/2\"", preview);
-  const stackBox = await evaluate("document.querySelector('[aria-label=\"Stacked fractions\"]')?.checked");
-  check("…stacked fractions stay ticked (from the office style)", stackBox === true);
+  await clickButton("Modify...", ".mds-modal"); await sleep(200);
+  await evaluate("document.querySelector('[data-testid=ds-tab-units]').click()"); await sleep(100);
   await spyText();
-  await clickButton("Save", ".mds-modal"); await sleep(250); await save();
+  await setField("Unit format", "arch"); await sleep(250);
+  const previewTexts = await texts();
+  check("Primary Units › Architectural: the preview redraws in feet and inches", previewTexts.some((t) => /^\d+'-\d/.test(t)), previewTexts.filter((t) => t.length < 14).slice(0, 10).join(" | "));
+  const fracFmt = await evaluate("document.querySelector('[aria-label=\"Fraction format\"]')?.value");
+  const prec = await evaluate("document.querySelector('[aria-label=\"Precision\"]')?.value");
+  check("…fractions stay stacked (Horizontal) and ½\" (from the office style)", fracFmt === "0" && prec === "2", `${fracFmt} / ${prec}`);
+  await spyText();
+  await clickButton("OK", ".mds-modal"); await sleep(200);
+  await clickButton("Close", ".mds-modal"); await sleep(250); await save();
   doc = await docOf("dwg-1");
   const dim2 = Object.values(doc.entities).find((e) => e.type === "dim");
-  check("Save: the existing dimension now writes feet-inches (stacked), still dashed", dim2?.fmt?.kind === "arch" && dim2.fmt.den === 2 && dim2.fmt.stack === true && dim2.linetype === "dashed", JSON.stringify(dim2?.fmt));
+  check("OK: the existing dimension of that style now writes feet-inches (stacked), still dashed", dim2?.fmt?.kind === "arch" && dim2.fmt.den === 2 && dim2.fmt.stack === true && dim2.linetype === "dashed", JSON.stringify(dim2?.fmt));
   await cmd("ZOOM", "-300,-800", "2400,1300"); await sleep(250);
   const t2 = await texts();
   check("…and it is drawn as 6'-9 + 1 over 2 + \"", t2.includes("6'-9") && t2.includes("1") && t2.includes("2"), t2.filter((t) => t.length < 12).slice(0, 10).join(" | "));
@@ -207,5 +214,6 @@ try {
   console.log(`\n${results.length - failed} passed, ${failed} failed. Screenshots: ${OUT}`);
   try { ws?.close(); } catch { /* closed */ }
   edge.kill();
+  await removeProfile(profile);                // the temp Edge profile goes too (they once filled the disk)
   process.exit(failed ? 1 : 0);
 }

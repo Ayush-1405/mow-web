@@ -194,6 +194,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done: character formatting (bold / italic / font for part of a text), attribute editing in place (batch D), Table Cell tab. | TEXT_EDITING.md |
 | Totals | Node: 480 tests, 475 pass, 5 TODO, 0 fail. Browser: e2e_textedit 23/23, command sweep 115/115, every earlier suite and DWG samples 1–4 pass (TEST_REPORT §26). Commands verified: 113 / 280 = 40.4 % (TEXTEDIT added). |
 
+## Batch "Dimension Style Manager", part 1 (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| Named dimension styles (doc.dimStyles; Standard always): one current, new dimensions remember theirs (dstyle); modifying a style updates its dimensions and keeps each dimension's own changes; <style overrides> (Override…, DIM variables typed), saved to the style or dropped; Rename / Delete with AutoCAD's rules; Styles in use; Compare by AutoCAD variable. DWG / DXF import brings named styles in (the file's $DIMSTYLE current). | `tests/studio_dimstyles.test.mjs` (14 tests) |
+| The Dimension Style Manager (list, preview drawn by the Studio's renderer, description, Set Current, New… with Create New Dimension Style, Modify…, Override…, Compare…, right-click menu, Use office standard) and the New / Modify / Override dialog with the tabs Lines, Symbols and Arrows, Text, Fit, Primary Units (Alternate Units and Tolerances say "not built yet"); Annotate ribbon style drop-down; Properties › Dim style; -DIMSTYLE (Save, Restore, STatus, Variables, Apply, ?). | `dev/e2e_dimstylemgr.mjs` (31 checks); e2e_dimstyle and e2e_office moved to the new dialogs |
+| Drawing: AutoCAD's 20 arrowheads (closed filled now filled, as AutoCAD; first / second), per-part colour, linetype and lineweight, suppressed dimension / extension lines, DIMDLE, DIMFXL, centre marks, text placement (DIMTAD, DIMJUST, DIMGAP, alignment, direction), frame and fill, fit (DIMATFIT, DIMTIX, DIMSOXD, DIMTMOVE, DIMTOFL), text grip and DIMUPT; number formats engineering, scientific, separator, zeros, prefix / suffix, diagonal fractions; angular formats. Screen, PDF, EXPLODE, DXF (DIMSTYLE table with the variables, arrow blocks, DIMPOST read back). | DIMENSION_STYLES.md |
+| Not done: Alternate Units and Tolerances (part 2); leader arrowhead; baseline spacing, break, jog and arc-length settings (their commands are not built); annotative; DIMLTYPE / DIMLTEX / DIMFXL / DIMTFILL in AutoCAD's extended data. To check with the Owner: AutoCAD's own dot and tick sizes (DIMENSION_STYLES.md). | DIMENSION_STYLES.md |
+| Totals | Node: 495 tests, 490 pass, 5 TODO, 0 fail. Browser: see TEST_REPORT §27. Commands verified: 114 / 280 = 40.6 % (-DIMSTYLE added). |
+
 ## Decisions taken in this session
 
 - **Before Phase 7, the Studio copies AutoCAD's editing screens** (the Owner, 2026-12-02): text editing in place, then the
@@ -272,7 +282,8 @@ See OFFICE_STYLE_REFERENCE.md.
 6. ~~**Selection:** fence, polygon, previous, select similar, quick select~~ **done 2026-12-02** (SELECTION.md). Open: lasso,
    selection cycling, named selection sets, FILTER, multifunction grips.
 6a. **Work like AutoCAD (the Owner's request, 2026-12-02), before Phase 7:** ~~(A) editing text in place by double-click~~
-   **done 2026-12-02** (TEXT_EDITING.md); (B) AutoCAD's Dimension Style Manager with its Modify tabs; (C) the Text Style and
+   **done 2026-12-02** (TEXT_EDITING.md); (B) AutoCAD's Dimension Style Manager with its Modify tabs: **part 1 done
+   2026-12-02** (DIMENSION_STYLES.md; part 2 = Alternate Units and Tolerances); (C) the Text Style and
    Layer Properties Manager laid out like AutoCAD's; (D) the other double-click editors (attributes, hatch, polyline).
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
@@ -285,6 +296,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

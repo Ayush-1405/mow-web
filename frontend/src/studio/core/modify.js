@@ -622,9 +622,18 @@ export function explode(e, units) {
     return out;
   }
   if (e.type === "dim") {
+    // each part keeps the colour / linetype / lineweight it was drawn with (as AutoCAD's EXPLODE); filled arrowheads
+    // become filled closed polylines, dots and round marks circles
     const g = E.dimGeometry(e, units);
-    return [...g.segments.filter(([a, b]) => G.dist(a, b) > G.TOL.zeroLength).map(([a, b]) => ({ type: "line", ...p, a, b })),
-      ...g.arcs.map((x) => (x.a0 === x.a1 ? { type: "circle", ...p, c: x.c, r: x.r } : { type: "arc", ...p, ...x })), { type: "text", ...p, ...g.text }];
+    const look = (k) => { const ps = E.dimPartStyle(e, k); return { ...p, ...(ps.color ? { color: ps.color } : {}), ...(ps.linetype && ps.linetype !== "continuous" ? { linetype: ps.linetype } : {}), ...(ps.lineweight !== null ? { lineweight: ps.lineweight } : {}) }; };
+    const out = [];
+    for (const part of g.parts) {
+      for (const [a, b] of part.segs) if (G.dist(a, b) > G.TOL.zeroLength) out.push({ type: "line", ...look(part.k), a, b });
+      for (const x of part.arcs) out.push(Math.abs(x.a1 - x.a0 - G.TAU) < 1e-9 || x.a0 === x.a1 ? { type: "circle", ...look(part.k), c: x.c, r: x.r } : { type: "arc", ...look(part.k), c: x.c, r: x.r, a0: x.a0, a1: x.a1 });
+    }
+    for (const f of g.fills) out.push(f.c ? { type: "circle", ...look("mark"), c: f.c, r: f.r } : { type: "polyline", ...look("mark"), pts: f.pts, closed: true, fill: true });
+    if (g.text) out.push({ type: "text", ...look("text"), ...g.text });                // stacked fractions stay stacked
+    return out;
   }
   if (e.type === "leader") {
     const g = E.leaderGeometry(e);

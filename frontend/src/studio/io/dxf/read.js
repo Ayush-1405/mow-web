@@ -337,7 +337,7 @@ function readTables(P, s, out) {
       });
     } else if (r.type === "LTYPE") { if (f.get(2)) out.ltypes.add(f.get(2)); }
     else if (r.type === "DIMSTYLE") {
-      if (f.get(2)) out.dimstyles.set(f.get(2).toUpperCase(), { name: f.get(2), dimtxt: f.has(140) ? num(f.get(140)) : null, dimscale: f.has(40) ? num(f.get(40)) : null, dimasz: f.has(41) ? num(f.get(41)) : null, dimtsz: f.has(142) ? num(f.get(142)) : null });
+      if (f.get(2)) out.dimstyles.set(f.get(2).toUpperCase(), { name: f.get(2), dimtxt: f.has(140) ? num(f.get(140)) : null, dimscale: f.has(40) ? num(f.get(40)) : null, dimasz: f.has(41) ? num(f.get(41)) : null, dimtsz: f.has(142) ? num(f.get(142)) : null, dimpost: f.has(3) ? String(f.get(3)) : null });
     } else if (r.type === "STYLE") {
       if (f.get(2)) out.styles.set(f.get(2).toUpperCase(), { name: f.get(2), h: num(f.get(40)), wf: f.has(41) ? num(f.get(41)) : 1,
         font: f.get(3) || "", bigFont: f.get(4) || "", oblique: f.has(50) ? num(f.get(50)) * Math.PI / 180 : 0, family: (r.xs || []).find((x) => String(x).trim())?.trim() || "", flags: r.xl?.[0] || 0 });

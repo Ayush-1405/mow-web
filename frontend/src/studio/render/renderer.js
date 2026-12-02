@@ -57,6 +57,11 @@ function inkColor(e, layer, theme) {
   return c;
 }
 
+/** A closed polygon (world points) added to the current path. */
+function tracePoly(ctx, view, pts) {
+  pts.forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+  ctx.closePath();
+}
 export function tracePath(ctx, view, e) {
   ctx.beginPath();
   addPath(ctx, view, e);
@@ -183,7 +188,7 @@ function drawText(ctx, view, e, color) {
   // multi-line text grows downwards from the anchor (top / baseline) or around it (middle / bottom)
   const n = lines.length;
   const y0 = e.vAlign === "middle" ? -((n - 1) * step) / 2 : e.vAlign === "bottom" ? -(n - 1) * step : 0;
-  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, +px.toFixed(1), family, !!e.stack));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, +px.toFixed(1), family, e.stack || false));
   ctx.restore();
 }
 
@@ -195,7 +200,7 @@ function niceGrid(base, scale) {
   return s;
 }
 
-export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100, grips = true, gripSize = 4, hidden = null }) {
+export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100, grips = true, gripSize = 4, hidden = null, axes = true }) {
   const theme = THEMES[themeName] || THEMES.light;
   const ctx = setupCanvas(canvas, view.w, view.h);
   ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, view.w, view.h);
@@ -211,11 +216,13 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
       ctx.stroke();
     }
   }
-  // origin axes (UCS)
-  const o = view.toScreen({ x: 0, y: 0 });
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = theme.axisX; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + 40, o.y); ctx.stroke();
-  ctx.strokeStyle = theme.axisY; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x, o.y - 40); ctx.stroke();
+  // origin axes (UCS); none in previews (the Dimension Style Manager's)
+  if (axes) {
+    const o = view.toScreen({ x: 0, y: 0 });
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.axisX; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + 40, o.y); ctx.stroke();
+    ctx.strokeStyle = theme.axisY; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x, o.y - 40); ctx.stroke();
+  }
 
   const layers = new Map(drawing.doc.layers.map((l) => [l.id, l]));
   const sel = new Set(selection);
@@ -235,15 +242,26 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     if (e.type === "text") { drawText(ctx, view, e, ink); return; }
     if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
     if (e.type === "dim") {
-      // dimension and extension lines in the dimension's linetype (the office draws them dashed); end marks solid
+      // each part in its own colour, linetype and lineweight (Dimension Style Manager: DIMCLRD/E/T, DIMLTYPE, DIMLTEX1/2,
+      // DIMLWD/E); end marks, frames and centre marks solid
       const g = E.dimGeometry(e, units);
-      ctx.lineWidth = lwt ? Math.max(1, lw * PX_PER_MM_PAPER) : 1; ctx.strokeStyle = ink;
-      ctx.setLineDash(DASH[lt] || []);
-      ctx.beginPath(); traceSegs(ctx, view, g.segments.slice(0, g.lineCount)); traceArcs(ctx, view, g.arcs.filter((a) => a.a0 !== a.a1)); ctx.stroke();
+      const partInk = (k) => { const c = E.dimPartStyle(e, k).color; return c ? inkColor({ color: c }, null, theme) : ink; };
+      if (g.textFill) { ctx.fillStyle = g.textFill.mode === 2 && g.textFill.color ? inkColor({ color: g.textFill.color }, null, theme) : theme.bg; ctx.beginPath(); tracePoly(ctx, view, g.textFill.pts); ctx.fill(); }
+      for (const part of g.parts) {
+        const ps = E.dimPartStyle(e, part.k);
+        const plt = ps.linetype || layer?.linetype || "continuous", plw = ps.lineweight ?? layer?.lineweight ?? 0.25;
+        ctx.lineWidth = lwt ? Math.max(1, plw * PX_PER_MM_PAPER) : 1; ctx.strokeStyle = partInk(part.k);
+        ctx.setLineDash(DASH[plt] || []);
+        ctx.beginPath(); traceSegs(ctx, view, part.segs); traceArcs(ctx, view, part.arcs); ctx.stroke();
+      }
       ctx.setLineDash([]);
-      ctx.beginPath(); traceSegs(ctx, view, g.segments.slice(g.lineCount)); ctx.stroke();
-      if (e.arrow === "dot") { ctx.fillStyle = ink; for (const a of g.arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(1, a.r * view.scale), 0, G.TAU); ctx.fill(); } }
-      if (g.text) drawText(ctx, view, g.text, ink);
+      ctx.fillStyle = partInk("mark");
+      for (const f of g.fills) {
+        ctx.beginPath();
+        if (f.c) { const c = view.toScreen(f.c); ctx.arc(c.x, c.y, Math.max(1, f.r * view.scale), 0, G.TAU); } else tracePoly(ctx, view, f.pts);
+        ctx.fill();
+      }
+      if (g.text) drawText(ctx, view, g.text, partInk("text"));
       return;
     }
     if (e.type === "leader") {

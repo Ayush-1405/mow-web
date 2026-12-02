@@ -27,7 +27,7 @@
 //   polyline.w (optional, > 0): constant width (DONUT, wide polylines from AutoCAD)
 // Block definitions live in doc.blocks[id] = { id, name, base, ents: [entities], rev }. Entity functions find them through the
 // registry below (block ids are unique across drawings, so every open drawing can share it).
-import { formatDimValue, validDimFormat } from "./dimformat.js";
+import { dimNumber, formatDimAngle, validAngleFormat, validDimFormat } from "./dimformat.js";
 import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
@@ -275,7 +275,7 @@ export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
 /** A dimension's own format (fmt, see core/dimformat.js) when it has one, otherwise the drawing's units. */
 /** The text a dimension shows: its override, where <> stands for the measured value (as AutoCAD), or the measured value. */
 export const dimTextOf = (e, measure) => (e.text ? e.text.replace(/<>/g, measure) : measure);
-const dimValue = (e, mm, units) => (e.fmt ? formatDimValue(mm, e.fmt) : dimText(mm, units));
+const dimValue = (e, mm, units, symbol = "") => (e.fmt ? dimNumber(mm, e.fmt, symbol) : symbol + dimText(mm, units));
 /** Angle shown on angular dimensions: degrees, trailing zeros removed (90°, 22.5°). */
 export function angleText(rad, units = DEFAULT_UNIT_SETTINGS) {
   const p = Math.max(0, Math.min(4, (units?.anglePrecision ?? 2) | 0));
@@ -287,22 +287,66 @@ const arrow = (segs, tip, dir, ah, aw) => {
   const w = { x: -dir.y, y: dir.x }, back = G.add(tip, G.mul(dir, ah));
   segs.push([tip, G.add(back, G.mul(w, aw))], [tip, G.add(back, G.mul(w, -aw))]);
 };
-export const ARROW_TYPES = ["arrow", "tick", "dot"];
-/** The end mark of a dimension line: arrowhead, 45° architectural tick, or a dot (drawn as a small closed arc). */
-function endMark(segs, arcs, tip, dir, e) {
-  const s = e.as > 0 ? e.as : e.h;
-  if (e.arrow === "tick") {
-    const t = G.normalize({ x: dir.x - dir.y, y: dir.y + dir.x });          // dir turned 45°
-    segs.push([G.add(tip, G.mul(t, -s / 2)), G.add(tip, G.mul(t, s / 2))]);
-  } else if (e.arrow === "dot") arcs.push({ c: tip, r: s * 0.2, a0: 0, a1: 0 });
-  else arrow(segs, tip, dir, s, s * 0.35);
+// AutoCAD's arrowheads (DIMBLK names and labels: core/dimstyles.js ARROWHEADS); how each is drawn: endMark below.
+export const ARROW_TYPES = ["arrow", "closedblank", "closed", "dot", "tick", "oblique", "open", "origin", "origin2", "open90", "open30",
+  "dotsmall", "dotblank", "dotsmallblank", "boxblank", "boxfilled", "datumblank", "datumfilled", "integral", "none"];
+/** End marks after which the dimension line may run on past the extension line (DIMDLE, "Extend beyond ticks"). */
+export const TICK_MARKS = new Set(["tick", "oblique", "integral", "none"]);
+/**
+ * One end mark of size s, its tip at `tip`, `dir` pointing from the tip into the line it ends. Adds strokes (out.segs),
+ * outlines (out.arcs) and filled shapes (out.fills: { pts } polygons, { c, r } dots).
+ */
+function endMark(out, tip, dir, type, s) {
+  const w = { x: -dir.y, y: dir.x };
+  const P = (a, b) => G.add(tip, G.add(G.mul(dir, a * s), G.mul(w, b * s)));          // a along, b across (× size)
+  const poly = (pts) => pts.forEach((p, i) => out.segs.push([p, pts[(i + 1) % pts.length]]));
+  const circle = (c, r) => out.arcs.push({ c, r, a0: 0, a1: G.TAU });
+  const tri = [tip, P(1, 1 / 6), P(1, -1 / 6)];                                          // closed arrows: 1/3 as wide as long
+  const box = [P(-0.25, -0.25), P(0.25, -0.25), P(0.25, 0.25), P(-0.25, 0.25)];
+  const datum = [P(0, 0.5), P(0.866, 0), P(0, -0.5)];
+  switch (type) {
+    case "none": return;
+    case "tick": case "oblique": {
+      const t = G.normalize({ x: dir.x - dir.y, y: dir.y + dir.x });                   // dir turned 45°
+      out.segs.push([G.add(tip, G.mul(t, -s / 2)), G.add(tip, G.mul(t, s / 2))]);
+      return;
+    }
+    case "dot": out.fills.push({ c: tip, r: s * 0.2 }); return;
+    case "dotsmall": out.fills.push({ c: tip, r: s * 0.125 }); return;
+    case "dotblank": circle(tip, s * 0.2); return;
+    case "dotsmallblank": circle(tip, s * 0.125); return;
+    case "open": out.segs.push([tip, P(1, 1 / 6)], [tip, P(1, -1 / 6)]); return;
+    case "open30": { const k = Math.tan(Math.PI / 12); out.segs.push([tip, P(1, k)], [tip, P(1, -k)]); return; }
+    case "open90": out.segs.push([tip, P(0.5, 0.5)], [tip, P(0.5, -0.5)]); return;
+    case "closedblank": poly(tri); return;
+    case "closed": poly(tri); out.segs.push([tip, P(1, 0)]); return;
+    case "origin": circle(tip, s / 2); return;
+    case "origin2": circle(tip, s / 2); circle(tip, s / 4); return;
+    case "boxblank": poly(box); return;
+    case "boxfilled": poly(box); out.fills.push({ pts: box }); return;
+    case "datumblank": poly(datum); return;
+    case "datumfilled": poly(datum); out.fills.push({ pts: datum }); return;
+    case "integral": {
+      const aw = Math.atan2(w.y, w.x);
+      out.arcs.push({ c: P(0, 0.5), r: s / 2, a0: G.normAngle(aw + Math.PI), a1: G.normAngle(aw + 1.5 * Math.PI) },
+        { c: P(0, -0.5), r: s / 2, a0: G.normAngle(aw), a1: G.normAngle(aw + Math.PI / 2) });
+      return;
+    }
+    default: poly(tri); out.fills.push({ pts: tri });                                    // closed filled
+  }
 }
+/** The strokes, outlines and fills of one end mark (DXF export writes them into the dimension's block). */
+export function endMarkGeometry(tip, dir, type, s) { const o = { segs: [], arcs: [], fills: [] }; endMark(o, tip, dir, type, s); return o; }
 /** Text that reads left to right along direction rot, placed off x h above the point. */
 function readable(p, rot, h, value, off = 0.3) {
-  let trot = G.normAngle(rot);
-  if (trot > Math.PI / 2 + 1e-9 && trot <= (3 * Math.PI) / 2 + 1e-9) trot -= Math.PI;
+  const trot = readableRot(rot);
   const up = { x: -Math.sin(trot), y: Math.cos(trot) };
-  return { p: G.add(p, G.mul(up, h * off)), h, rot: G.normAngle(trot), value, hAlign: "center", vAlign: "bottom" };
+  return { p: G.add(p, G.mul(up, h * off)), h, rot: trot, value, hAlign: "center", vAlign: "bottom" };
+}
+function readableRot(rot) {
+  let t = G.normAngle(rot);
+  if (t > Math.PI / 2 + 1e-9 && t <= (3 * Math.PI) / 2 + 1e-9) t -= Math.PI;
+  return G.normAngle(t);
 }
 /** Horizontal landing + text at the end of a leader line coming from `from` to `at`. */
 function landing(segs, from, at, h, value) {
@@ -311,88 +355,305 @@ function landing(segs, from, at, h, value) {
   segs.push([at, end]);
   return { p: { x: end.x + (right ? h * 0.3 : -h * 0.3), y: end.y }, h, rot: 0, value, hAlign: right ? "left" : "right", vAlign: "middle" };
 }
+/** A dimension's own variables (the Dimension Style Manager's), or how dimensions drawn before it look (no dv). */
+const DV_DEFAULT = { tad: 1, just: 0, tdir: 0, talign: "aligned", atfit: 3, tmove: 0, tfac: 1, tfill: 0, cen: 0, dle: 0 };
+const dimVars = (e) => (e.dv ? { ...DV_DEFAULT, ...e.dv, legacy: false } : { ...DV_DEFAULT, legacy: true });
 /**
- * Everything drawn for a dimension: extension lines, dimension line, arrowheads (as segments), arcs (angular) and text.
- * Linear: measured along `rot` (0 = horizontal, 90° = vertical). Aligned: along p1 -> p2.
- * Returns { segments, lineCount (the first lineCount segments are dimension / extension lines, the rest end marks), arcs,
- * text (stack: true = fractions drawn stacked), len (mm, or radians for angular), measure (the value as text), d1, d2, rot }.
+ * Colour, linetype and lineweight of one part of a dimension (k: dim | ext1 | ext2 | cen | mark | frame | text | leader).
+ * color null = the dimension's own; linetype / lineweight null = the dimension's own (then its layer's).
+ */
+export function dimPartStyle(e, k) {
+  const v = e.dv || {};
+  const col = (c) => (c && c !== "byblock" ? c : null);
+  const color = k === "ext1" || k === "ext2" ? col(v.clre) : k === "frame" || k === "text" ? col(v.clrt) : col(v.clrd);
+  const linetype = k === "dim" ? e.linetype ?? null : k === "ext1" ? v.lte1 ?? e.linetype ?? null : k === "ext2" ? v.lte2 ?? e.linetype ?? null : "continuous";
+  const lineweight = k === "ext1" || k === "ext2" ? v.lwe ?? e.lineweight ?? null : e.lineweight ?? null;
+  return { color, linetype, lineweight };
+}
+/** Estimated width of one line of dimension text (stacked fractions count narrower). */
+function dimTextWidth(value, h, stack) {
+  const s = stack ? String(value).replace(/(\d+)\/(\d+)/g, (m, a, b) => "x".repeat(Math.ceil(Math.max(a.length, b.length) * 0.7))) : String(value);
+  return Math.max(1, s.length) * TEXT_CHAR_WIDTH * h;
+}
+/** The four corners of a text's box grown by m on every side (frame, background). */
+function textRect(t, m) {
+  const ux = { x: Math.cos(t.rot), y: Math.sin(t.rot) }, uy = { x: -ux.y, y: ux.x };
+  const pts = textBox(t);
+  const xs = pts.map((p) => G.dot(G.sub(p, t.p), ux)), ys = pts.map((p) => G.dot(G.sub(p, t.p), uy));
+  const [x0, x1, y0, y1] = [Math.min(...xs) - m, Math.max(...xs) + m, Math.min(...ys) - m, Math.max(...ys) + m];
+  const at = (x, y) => G.add(t.p, G.add(G.mul(ux, x), G.mul(uy, y)));
+  return [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+}
+/** Pieces [t0, t1] of a line (parameters along it) less one gap [g0, g1]. */
+function cut(intervals, g0, g1) {
+  const out = [];
+  for (const [a, b] of intervals) {
+    if (g1 <= a || g0 >= b) { out.push([a, b]); continue; }
+    if (g0 > a) out.push([a, g0]);
+    if (g1 < b) out.push([g1, b]);
+  }
+  return out;
+}
+
+/** The lengths among a dimension's variables (scaled with it). */
+const DV_LENGTH_KEYS = ["dle", "fxl", "cen", "gap"];
+const DV_COLOR = (c) => c === null || c === "byblock" || (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
+const DV_RULES = {
+  arrow2: (v) => ARROW_TYPES.includes(v), clrd: DV_COLOR, clre: DV_COLOR, clrt: DV_COLOR, tfillc: DV_COLOR,
+  dle: (v) => fin(v) && v >= 0, fxl: (v) => fin(v) && v >= 0, gap: (v) => fin(v) && v >= 0, cen: fin, tfac: (v) => fin(v) && v > 0 && v <= 10,
+  lte1: (v) => LINETYPES.includes(v), lte2: (v) => LINETYPES.includes(v), lwe: (v) => LINEWEIGHTS.includes(v),
+  tad: (v) => Number.isInteger(v) && v >= 0 && v <= 4, just: (v) => Number.isInteger(v) && v >= 0 && v <= 4, tdir: (v) => v === 0 || v === 1,
+  atfit: (v) => Number.isInteger(v) && v >= 0 && v <= 3, tmove: (v) => Number.isInteger(v) && v >= 0 && v <= 2, tfill: (v) => Number.isInteger(v) && v >= 0 && v <= 2,
+  talign: (v) => ["horizontal", "aligned", "iso"].includes(v), afmt: validAngleFormat,
+  sd1: (v) => typeof v === "boolean", sd2: (v) => typeof v === "boolean", se1: (v) => typeof v === "boolean", se2: (v) => typeof v === "boolean",
+  frame: (v) => typeof v === "boolean", tix: (v) => typeof v === "boolean", soxd: (v) => typeof v === "boolean", tofl: (v) => typeof v === "boolean",
+};
+/** A dimension's own variables (dv): every key known and every value of its kind. */
+export function validDimVars(dv) {
+  if (!dv || typeof dv !== "object" || Array.isArray(dv)) return false;
+  return Object.entries(dv).every(([k, v]) => DV_RULES[k] && DV_RULES[k](v));
+}
+/** Pieces [t0, t1] joined where they touch or overlap. */
+function merge(intervals) {
+  const out = [];
+  for (const [a, b] of [...intervals].sort((x, y) => x[0] - y[0])) {
+    if (out.length && a <= out[out.length - 1][1] + 1e-9) out[out.length - 1][1] = Math.max(out[out.length - 1][1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+/** Text on a dimension line from a to b (radius / diameter inside the circle), placed as the style says. */
+function lineText(P, V, a, b, h, gapT, value) {
+  const mid = G.mid(a, b), ang = G.angleOf(a, b);
+  if (V.legacy) return readable(mid, ang, h, value);
+  let rt = V.talign === "horizontal" ? 0 : readableRot(ang);
+  if (V.tdir === 1) rt = G.normAngle(rt + Math.PI);
+  const flat = Math.abs(Math.sin(ang)) < 1e-6;
+  if (V.tad === 0 || (V.talign === "horizontal" && !flat)) {
+    // centred on the line: the line stops either side of the text
+    const tw = dimTextWidth(value, h, false), half = (Math.abs(tw * Math.cos(rt - ang)) + Math.abs(h * Math.sin(rt - ang))) / 2 + gapT;
+    const u = G.normalize(G.sub(b, a)), L = G.dist(a, b);
+    const i = P.dim.segs.findIndex(([p, q]) => p === a && q === b);
+    if (i >= 0) {
+      P.dim.segs.splice(i, 1);
+      if (L / 2 - half > 1e-9) P.dim.segs.push([a, G.add(a, G.mul(u, L / 2 - half))], [G.add(a, G.mul(u, L / 2 + half)), b]);
+    }
+    return { p: mid, h, rot: rt, value, hAlign: "center", vAlign: "middle" };
+  }
+  const up = { x: -Math.sin(rt), y: Math.cos(rt) }, above = V.tad !== 4;
+  return { p: G.add(mid, G.mul(up, above ? gapT : -gapT)), h, rot: rt, value, hAlign: "center", vAlign: above ? "bottom" : "top" };
+}
+
+/**
+ * Everything drawn for a dimension. Linear: measured along `rot` (0 = horizontal, 90° = vertical). Aligned: along p1 -> p2.
+ * Returns {
+ *   parts: [{ k: dim | ext1 | ext2 | cen | leader | mark | frame, segs, arcs }]  (style per part: dimPartStyle)
+ *   fills: [{ pts } | { c, r }]          filled end marks (in the dimension line's colour)
+ *   text (stack: fractions stacked), textFill: null | { pts, mode: 1 background | 2 colour, color }
+ *   marks: [{ tip, dir, type, s }]      the end marks (endMarkGeometry draws one)
+ *   segments, lineCount, arcs            the same strokes in one list (lines first, then marks; filled dots as arcs a0 = a1)
+ *   len (mm, or radians for angular), measure (the value as text), d1, d2, rot
+ * }
+ * Dimensions with dimension variables (dv) follow the style rules: arrowheads, text placement (DIMTAD, DIMJUST, DIMGAP,
+ * alignment, view direction), fit (DIMATFIT, DIMTIX, DIMSOXD, DIMTMOVE, DIMTOFL), suppressed lines, DIMDLE, DIMFXL,
+ * centre marks, frame and background. Without dv a dimension is drawn as before the Dimension Style Manager existed.
  */
 export function dimGeometry(e, units) {
-  const h = e.h, gap = e.exo >= 0 ? e.exo : h * 0.25, over = e.exe >= 0 ? e.exe : h * 0.5, ah = e.as > 0 ? e.as : h;   // DIMEXO / DIMEXE
-  const segs = [], arcs = [], marks = [];
-  // dimension / extension lines first (they take the dimension's linetype), then the end marks (always solid)
-  const done = (g) => ({ ...g, segments: [...segs, ...marks], lineCount: segs.length, text: g.text && (e.fmt?.stack || e.style) ? { ...g.text, ...(e.fmt?.stack ? { stack: true } : {}), ...(e.style ? { style: e.style } : {}) } : g.text });
+  const V = dimVars(e);
+  const h = e.h, exo = e.exo >= 0 ? e.exo : h * 0.25, over = e.exe >= 0 ? e.exe : h * 0.5, ah = e.as > 0 ? e.as : h;   // DIMEXO / DIMEXE
+  const gapT = V.gap >= 0 ? V.gap : h * 0.3;                                                                       // DIMGAP
+  const a1t = e.arrow || "arrow", a2t = V.arrow2 || a1t;
+  const P = { dim: { segs: [], arcs: [] }, ext1: { segs: [], arcs: [] }, ext2: { segs: [], arcs: [] }, cen: { segs: [], arcs: [] },
+    leader: { segs: [], arcs: [] }, mark: { segs: [], arcs: [], fills: [] }, frame: { segs: [], arcs: [] } };
+  const marks = [];                                                                   // { tip, dir, type, s } for DXF export
+  const mark = (tip, dir, type) => { if (type !== "none") marks.push({ tip, dir, type, s: ah }); endMark(P.mark, tip, dir, type, ah); };
+  const stack = e.fmt?.stack ? (V.tfac !== 1 ? { tfac: V.tfac } : true) : e.fmt?.diag ? { diag: true, ...(V.tfac !== 1 ? { tfac: V.tfac } : {}) } : null;
+  const styleText = (t) => (t ? { ...t, ...(stack ? { stack } : {}), ...(e.style ? { style: e.style } : {}) } : t);
+  const done = (g) => {
+    const text = styleText(g.text);
+    let textFill = null;
+    if (text && !V.legacy) {
+      if (V.frame) { const r = textRect(text, gapT * 0.5); r.forEach((p, i) => P.frame.segs.push([p, r[(i + 1) % 4]])); }
+      if (V.tfill === 1 || V.tfill === 2) textFill = { pts: textRect(text, gapT * 0.5), mode: V.tfill, color: V.tfill === 2 ? V.tfillc || null : null };
+    }
+    const parts = ["dim", "ext1", "ext2", "cen", "leader", "mark", "frame"].map((k) => ({ k, segs: P[k].segs, arcs: P[k].arcs })).filter((p) => p.segs.length || p.arcs.length);
+    const lines = parts.filter((p) => p.k !== "mark" && p.k !== "frame");
+    const solid = parts.filter((p) => p.k === "mark" || p.k === "frame");
+    const segments = [...lines.flatMap((p) => p.segs), ...solid.flatMap((p) => p.segs)];
+    const arcs = [...parts.flatMap((p) => p.arcs), ...P.mark.fills.filter((f) => f.c).map((f) => ({ c: f.c, r: f.r, a0: 0, a1: 0 }))];
+    return { ...g, parts, fills: P.mark.fills, marks, text, textFill, segments, lineCount: lines.reduce((n, p) => n + p.segs.length, 0), arcs };
+  };
   if (e.kind === "radius" || e.kind === "diameter") {
     const c = e.kind === "radius" ? e.p1 : G.mid(e.p1, e.p2);
     const r = e.kind === "radius" ? G.dist(e.p1, e.p2) : G.dist(e.p1, e.p2) / 2;
     const toward = G.dist(c, e.at) > 1e-9 ? e.at : e.p2;
     const u = G.normalize(G.sub(toward, c));
     const q = G.add(c, G.mul(u, r));
-    const measure = (e.kind === "radius" ? "R" : "\u00d8") + dimValue(e, e.kind === "radius" ? r : 2 * r, units);
+    const measure = dimValue(e, e.kind === "radius" ? r : 2 * r, units, e.kind === "radius" ? "R" : "Ø");
     const value = dimTextOf(e, measure);
     const outside = G.dist(c, e.at) > r + 1e-9;
     let text;
+    const inside = (from, to) => lineText(P, V, from, to, h, gapT, value);
     if (e.kind === "diameter") {
       const q0 = G.add(c, G.mul(u, -r));
-      segs.push([q0, q]);
-      endMark(marks, arcs, q0, u, e);
-      endMark(marks, arcs, q, G.mul(u, -1), e);
-      if (outside) { segs.push([q, e.at]); text = landing(segs, q, e.at, h, value); }
-      else text = readable(c, G.angleOf(q0, q), h, value);
+      P.dim.segs.push([q0, q]);
+      mark(q0, u, a1t);
+      mark(q, G.mul(u, -1), a2t);
+      if (outside) { P.dim.segs.push([q, e.at]); text = landing(P.dim.segs, q, e.at, h, value); }
+      else text = inside(q0, q);
     } else if (outside) {
-      segs.push([q, e.at]);
-      endMark(marks, arcs, q, u, e);
-      text = landing(segs, q, e.at, h, value);
+      P.dim.segs.push([q, e.at]);
+      mark(q, u, a1t);
+      text = landing(P.dim.segs, q, e.at, h, value);
     } else {
-      segs.push([c, q]);
-      endMark(marks, arcs, q, G.mul(u, -1), e);
-      text = readable(G.mid(c, q), G.angleOf(c, q), h, value);
+      P.dim.segs.push([c, q]);
+      mark(q, G.mul(u, -1), a1t);
+      text = inside(c, q);
     }
-    return done({ segments: segs, arcs, text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) });
+    // centre mark (DIMCEN): drawn when the dimension line is outside the circle, as AutoCAD
+    if (V.cen && outside) {
+      const m = Math.abs(V.cen), X = { x: 1, y: 0 }, Y = { x: 0, y: 1 };
+      for (const d of [X, Y]) P.cen.segs.push([G.add(c, G.mul(d, -m)), G.add(c, G.mul(d, m))]);
+      if (V.cen < 0 && r > 2 * m) for (const d of [X, Y, G.mul(X, -1), G.mul(Y, -1)]) P.cen.segs.push([G.add(c, G.mul(d, 2 * m)), G.add(c, G.mul(d, r + m))]);
+    }
+    return done({ text, len: e.kind === "radius" ? r : 2 * r, measure, d1: c, d2: q, rot: G.angleOf(c, q) });
   }
   if (e.kind === "angular") {
     const a1 = G.angleOf(e.c, e.p1), a2 = G.angleOf(e.c, e.p2), aa = G.angleOf(e.c, e.at);
     const [s0, s1] = G.angleInArc(G.normAngle(aa), G.normAngle(a1), G.normAngle(a2)) ? [a1, a2] : [a2, a1];
     const R = Math.max(G.dist(e.c, e.at), 1e-9);
     const sweep = G.ccwSweep(s0, s1);
-    for (const [P, a] of [[s0 === a1 ? e.p1 : e.p2, s0], [s1 === a2 ? e.p2 : e.p1, s1]]) {
-      const u = { x: Math.cos(a), y: Math.sin(a) }, dP = G.dist(e.c, P);
-      if (dP < R - gap) segs.push([G.add(e.c, G.mul(u, dP + gap)), G.add(e.c, G.mul(u, R + over))]);
-      else if (dP > R + gap) segs.push([G.add(e.c, G.mul(u, dP - gap)), G.add(e.c, G.mul(u, Math.max(0, R - over)))]);
-    }
-    arcs.push({ c: e.c, r: R, a0: G.normAngle(s0), a1: G.normAngle(s1) });
+    [[s0 === a1 ? e.p1 : e.p2, s0], [s1 === a2 ? e.p2 : e.p1, s1]].forEach(([Pt, a], i) => {
+      if (V[`se${i + 1}`]) return;
+      const u = { x: Math.cos(a), y: Math.sin(a) }, dP = G.dist(e.c, Pt), part = i ? P.ext2 : P.ext1;
+      if (dP < R - exo) part.segs.push([G.add(e.c, G.mul(u, dP + exo)), G.add(e.c, G.mul(u, R + over))]);
+      else if (dP > R + exo) part.segs.push([G.add(e.c, G.mul(u, dP - exo)), G.add(e.c, G.mul(u, Math.max(0, R - over)))]);
+    });
+    P.dim.arcs.push({ c: e.c, r: R, a0: G.normAngle(s0), a1: G.normAngle(s1) });
     const A0 = G.arcPoint(e.c, R, s0), A1 = G.arcPoint(e.c, R, s1);
     if (R * sweep > 2.5 * ah) {
-      endMark(marks, arcs, A0, { x: -Math.sin(s0), y: Math.cos(s0) }, e);
-      endMark(marks, arcs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, e);
+      mark(A0, { x: -Math.sin(s0), y: Math.cos(s0) }, a1t);
+      mark(A1, { x: Math.sin(s1), y: -Math.cos(s1) }, a2t);
     }
     const m = s0 + sweep / 2;
-    const measure = angleText(sweep, units), value = dimTextOf(e, measure);
+    const measure = V.afmt ? formatDimAngle(sweep, V.afmt) : angleText(sweep, units), value = dimTextOf(e, measure);
     const t = readable(G.arcPoint(e.c, R, m), m - Math.PI / 2, h, value, 0);
     // keep the text outside the arc whichever way it reads
     const out = { x: Math.cos(m), y: Math.sin(m) };
     t.p = G.add(G.arcPoint(e.c, R, m), G.mul(out, h * 0.3));
     const up = { x: -Math.sin(t.rot), y: Math.cos(t.rot) };
     t.vAlign = G.dot(up, out) >= 0 ? "bottom" : "top";
-    return done({ segments: segs, arcs, text: t, len: sweep, measure, d1: A0, d2: A1, rot: m });
+    if (V.talign === "horizontal") t.rot = 0;
+    if (V.tdir === 1) t.rot = G.normAngle(t.rot + Math.PI);
+    return done({ text: t, len: sweep, measure, d1: A0, d2: A1, rot: m });
   }
+  // ---------------------------------------------------------------- linear and aligned
   const rot = e.kind === "aligned" ? G.angleOf(e.p1, e.p2) : e.rot || 0;
   const d = { x: Math.cos(rot), y: Math.sin(rot) }, n = { x: -d.y, y: d.x };
   const d1 = G.add(e.p1, G.mul(n, G.dot(G.sub(e.at, e.p1), n)));
   const d2 = G.add(e.p2, G.mul(n, G.dot(G.sub(e.at, e.p2), n)));
   const len = Math.abs(G.dot(G.sub(e.p2, e.p1), d));
-  for (const [p, q] of [[e.p1, d1], [e.p2, d2]]) {
+  // extension lines (DIMSE1/2 suppress them; DIMFXL gives them a fixed length from the dimension line)
+  [[e.p1, d1], [e.p2, d2]].forEach(([p, q], i) => {
+    if (V[`se${i + 1}`]) return;
     const v = G.sub(q, p), L = G.len(v);
-    if (L > gap) { const u = G.mul(v, 1 / L); segs.push([G.add(p, G.mul(u, gap)), G.add(q, G.mul(u, over))]); }
-  }
-  segs.push([d1, d2]);
-  if (G.dist(d1, d2) > 1e-9) {
-    const u = G.normalize(G.sub(d2, d1));
-    endMark(marks, arcs, d1, u, e);
-    endMark(marks, arcs, d2, G.mul(u, -1), e);
-  }
+    if (!(L > exo)) return;
+    const u = G.mul(v, 1 / L), s0 = V.fxl >= 0 ? Math.max(exo, L - V.fxl) : exo;
+    (i ? P.ext2 : P.ext1).segs.push([G.add(p, G.mul(u, s0)), G.add(q, G.mul(u, over))]);
+  });
   const measure = dimValue(e, len, units);
-  return done({ rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, dimTextOf(e, measure)) });
+  const value = dimTextOf(e, measure);
+  const D = G.dist(d1, d2);
+  const u = D > 1e-9 ? G.normalize(G.sub(d2, d1)) : d;
+  const at = (t) => G.add(d1, G.mul(u, t));
+  const ru = Math.atan2(u.y, u.x);
+  const tw = dimTextWidth(value, h, !!stack);
+  const flatDim = Math.abs(Math.sin(ru)) < 1e-6;
+  // text direction: aligned with the dimension line, horizontal, or ISO (aligned inside, horizontal outside)
+  const horizFor = (inside) => !V.legacy && (V.talign === "horizontal" || (V.talign === "iso" && !inside));
+  const rotFor = (inside) => {
+    const r0 = horizFor(inside) ? 0 : readableRot(ru);
+    return V.tdir === 1 ? G.normAngle(r0 + Math.PI) : r0;
+  };
+  const along = (rt) => Math.abs(tw * Math.cos(rt - ru)) + Math.abs(h * Math.sin(rt - ru));       // the text's extent along the line
+  // ticks (and no mark) sit on the extension lines and take no room: only arrowheads and dots ever move outside
+  const space = (t) => (t === "none" || t === "tick" || t === "oblique" ? 0 : ah);
+  const manual = !V.legacy && e.tp && finPt(e.tp);
+  // fit (DIMATFIT, DIMTIX, DIMSOXD): what goes outside the extension lines when the text and the arrows do not both fit
+  let textIn = true, arrowsIn = true;
+  if (!V.legacy && !manual && V.just <= 2) {
+    const need = along(rotFor(true)) + 2 * gapT, arrowsNeed = space(a1t) + space(a2t);
+    const both = D >= need + arrowsNeed - 1e-9, textFits = D >= need - 1e-9, arrowsFit = D >= arrowsNeed - 1e-9;
+    if (!both) {
+      if (V.atfit === 0) { textIn = false; arrowsIn = false; }
+      else if (V.atfit === 1) { arrowsIn = false; textIn = textFits; }
+      else if (V.atfit === 2) { textIn = false; arrowsIn = arrowsFit; }
+      else if (textFits) arrowsIn = false;
+      else if (arrowsFit) textIn = false;
+      else { textIn = false; arrowsIn = false; }
+      if (V.tix) { textIn = true; arrowsIn = false; }
+      if (!arrowsNeed) arrowsIn = true;
+    }
+  }
+  if (manual) { const t = G.dot(G.sub(e.tp, d1), u); textIn = t >= 0 && t <= D; }
+  const rotT = rotFor(textIn), alongT = along(rotT);
+  const up = { x: -Math.sin(rotT), y: Math.cos(rotT) };
+  // the dimension line, as pieces along it (t from d1)
+  const stub = 2 * ah;
+  let line = arrowsIn ? [[0, D]] : V.tofl ? [[-stub, D + stub]] : [[-stub, 0], [D, D + stub]];
+  if (arrowsIn && V.dle > 0) line = [[TICK_MARKS.has(a1t) ? -V.dle : 0, TICK_MARKS.has(a2t) ? D + V.dle : D]];
+  let text, brk = null;
+  if (!V.legacy && (V.just === 3 || V.just === 4)) {
+    // over an extension line: along it, past the dimension line
+    const i = V.just - 2, p = i === 1 ? e.p1 : e.p2, q = i === 1 ? d1 : d2;
+    const ue = G.dist(p, q) > 1e-9 ? G.normalize(G.sub(q, p)) : n;
+    const re = readableRot(Math.atan2(ue.y, ue.x)), rt = V.tdir === 1 ? G.normAngle(re + Math.PI) : re;
+    const upE = { x: -Math.sin(rt), y: Math.cos(rt) };
+    const out = G.dot(upE, i === 1 ? G.mul(u, -1) : u) >= 0 ? 1 : -1;                       // on the outer side of that line
+    const c = G.add(q, G.mul(ue, over + gapT + tw / 2));
+    text = { p: G.add(c, G.mul(upE, out * gapT)), h, rot: rt, value, hAlign: "center", vAlign: out > 0 ? "bottom" : "top" };
+  } else if (!V.legacy && !textIn && !manual && V.tmove > 0) {
+    // over the dimension line (DIMTMOVE 1 with a leader, 2 without), past the second extension line
+    const t = D + (arrowsIn ? 0 : stub) + gapT + alongT / 2;
+    const base = G.add(at(t), G.mul(up, h * 1.2 + gapT));
+    text = { p: base, h, rot: rotT, value, hAlign: "center", vAlign: "bottom" };
+    if (V.tmove === 1) {
+      const end = G.add(at(t - alongT / 2 - gapT), G.mul(up, h * 1.2 + gapT + h / 2));
+      P.leader.segs.push([at(D / 2), end]);
+    }
+  } else {
+    let t;
+    if (manual) t = G.dot(G.sub(e.tp, d1), u);
+    else if (!textIn) t = D + (arrowsIn ? 0 : stub) + gapT + alongT / 2;                  // beside the line, past ext line 2
+    else if (V.just === 1) t = 2 * ah + gapT + alongT / 2;
+    else if (V.just === 2) t = D - (2 * ah + gapT + alongT / 2);
+    else t = D / 2;
+    const B = at(t);
+    // centred on the line (DIMTAD 0), and horizontal text on a sloping or vertical line, break the line around the text
+    const centred = !V.legacy && (V.tad === 0 || (horizFor(textIn) && !flatDim));
+    if (V.legacy) text = readable(B, rot, h, value);
+    else if (centred) {
+      text = { p: B, h, rot: rotT, value, hAlign: "center", vAlign: "middle" };
+      brk = [t - alongT / 2 - gapT, t + alongT / 2 + gapT];
+    } else {
+      let above = V.tad !== 4;
+      if (V.tad === 2) { const side = G.dot(G.sub(e.at, e.p1), n) >= 0 ? 1 : -1; above = G.dot(up, G.mul(n, side)) >= 0; }
+      text = { p: G.add(B, G.mul(up, above ? gapT : -gapT)), h, rot: rotT, value, hAlign: "center", vAlign: above ? "bottom" : "top" };
+    }
+    // text outside the extension lines: the dimension line runs on to it (under it, or up to it when centred)
+    if (!V.legacy && t > D) line.push([D, brk ? brk[0] : t + alongT / 2]);
+    if (!V.legacy && t < 0) line.push([brk ? brk[1] : t - alongT / 2, 0]);
+  }
+  line = merge(line);
+  if (brk) line = cut(line, brk[0], brk[1]);
+  if (V.sd1) line = cut(line, -Infinity, D / 2);
+  if (V.sd2) line = cut(line, D / 2, Infinity);
+  for (const [a, b] of line) if (b - a > 1e-9) P.dim.segs.push([at(a), at(b)]);
+  if (D > 1e-9 && !(V.soxd && !arrowsIn)) {
+    if (!V.sd1) mark(d1, arrowsIn ? u : G.mul(u, -1), a1t);
+    if (!V.sd2) mark(d2, arrowsIn ? G.mul(u, -1) : u, a2t);
+  }
+  return done({ rot, d1, d2, len, measure, text, fit: { textIn, arrowsIn } });
 }
 /** Arcs as short segments (for picking and window selection). */
 export function arcSegs(a, n = 48) {
@@ -572,9 +833,12 @@ const T = {
     insideRect: (e, r) => { const g = dimGeometry(e); return [...dimSegs(g).flat(), ...textBox(g.text)].every((p) => G.bboxContainsPoint(r, p)); },
     touchesRect: (e, r) => dimPieces(e).some((s) => G.segmentIntersectsRect(s.a, s.b, r)),
     snaps: (e) => { const g = dimGeometry(e); return [{ type: "endpoint", point: g.d1 }, { type: "endpoint", point: g.d2 }, ...(e.kind === "angular" ? [] : [{ type: "midpoint", point: G.mid(g.d1, g.d2) }])]; },
-    grips: (e) => (e.kind === "angular" ? [e.p1, e.p2, e.at, e.c] : [e.p1, e.p2, e.at]),
+    // linear, aligned: the fourth grip is the text (AutoCAD's text grip): dragged, the text stays where it is put (tp)
+    grips: (e) => (e.kind === "angular" ? [e.p1, e.p2, e.at, e.c] : e.kind === "radius" || e.kind === "diameter" ? [e.p1, e.p2, e.at]
+      : [e.p1, e.p2, e.at, dimGeometry(e).text?.p || e.at]),
     // dragging a measured point detaches it from the object it followed
     moveGrip: (e, i, p) => {
+      if (i === 3 && e.kind !== "angular") return { ...e, tp: cp(p), dv: e.dv || {} };
       const key = ["p1", "p2", "at", "c"][i];
       const out = { ...e, [key]: cp(p) };
       if (e.assoc?.[key]) { out.assoc = { ...e.assoc }; delete out.assoc[key]; if (!Object.keys(out.assoc).length) delete out.assoc; }
@@ -586,6 +850,8 @@ const T = {
       if (e.exe >= 0) out.exe = e.exe * G.mUniformScale(m);
       if (e.exo >= 0) out.exo = e.exo * G.mUniformScale(m);
       if (e.c) out.c = G.mApply(m, e.c);
+      if (e.tp) out.tp = G.mApply(m, e.tp);
+      if (e.dv) { out.dv = { ...e.dv }; for (const k of DV_LENGTH_KEYS) if (Number.isFinite(e.dv[k])) out.dv[k] = e.dv[k] * G.mUniformScale(m); }
       if (e.kind === "linear") {
         const o = G.mApply(m, { x: 0, y: 0 }), dir = G.mApply(m, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) });
         out.rot = G.normAngle(G.angleOf(o, dir));
@@ -597,7 +863,8 @@ const T = {
       && fin(e.rot ?? 0) && (e.text === undefined || (typeof e.text === "string" && e.text.length <= 200))
       && (e.arrow === undefined || ARROW_TYPES.includes(e.arrow)) && (e.as === undefined || (fin(e.as) && e.as > 0))
       && (e.exe === undefined || (fin(e.exe) && e.exe >= 0)) && (e.exo === undefined || (fin(e.exo) && e.exo >= 0))
-      && (e.fmt === undefined || validDimFormat(e.fmt))
+      && (e.fmt === undefined || validDimFormat(e.fmt)) && (e.dv === undefined || validDimVars(e.dv))
+      && (e.dstyle === undefined || (typeof e.dstyle === "string" && e.dstyle.length > 0 && e.dstyle.length <= 255)) && (e.tp === undefined || finPt(e.tp))
       && (e.assoc === undefined || (e.assoc && typeof e.assoc === "object" && Object.values(e.assoc).every((r) => r && typeof r.id === "string" && Number.isInteger(r.i))))
       && (e.kind === "angular"
         ? finPt(e.c) && G.dist(e.c, e.p1) >= G.TOL.zeroLength && G.dist(e.c, e.p2) >= G.TOL.zeroLength

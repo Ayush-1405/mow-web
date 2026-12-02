@@ -225,5 +225,8 @@ export const SWEEP = [
   // TEXTEDIT typed: pick the text (inside its box), type the new text; Enter at the next prompt ends it
   { cmd: "TEXTEDIT", seed: [["TEXT", "0,0", "100", "0", "HALL", ""]], run: ["TEXTEDIT", "50,50", "KITCHEN", ""],
     check: ({ ents }) => ok(of(ents, "text")[0]?.value === "KITCHEN", "the text now reads KITCHEN") },
+  // -DIMSTYLE Save: the current settings become a named style, made current
+  { cmd: "-DIMSTYLE", seed: [["DLI", "0,0", "1000,0", "500,-300"]], run: ["-DIMSTYLE", "S", "ARCH"],
+    check: ({ doc }) => ok((doc.dimStyles || []).some((s) => s.name === "ARCH") && doc.settings.dimStyle?.name === "ARCH", "style ARCH saved and current") },
   { cmd: "SAVE", host: true, seed: [["LINE", "0,0", "1000,0", ""]], run: ["SAVE"], page: "/Saved/.test(document.body.innerText)" },
 ];
