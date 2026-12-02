@@ -10,6 +10,7 @@ import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
 import { currentProps } from "./sysvars.js";
 import { sanitizeGroups } from "./groups.js";
 import { sanitizeDimStyles } from "./dimstyles.js";
+import { sanitizeMaterials, sanitizeWallStyles } from "./archstyles.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -104,6 +105,8 @@ export function validateDocument(raw) {
   if (doc.layouts !== undefined) doc.layouts = sanitizeLayouts(doc.layouts);     // paper layouts: bad values repaired
   doc.textStyles = sanitizeTextStyles(doc.textStyles);                          // text styles: always a Standard one
   if (doc.dimStyles !== undefined) doc.dimStyles = sanitizeDimStyles(doc.dimStyles, doc.settings?.dimStyle);   // dimension styles: always Standard
+  if (doc.materials !== undefined) doc.materials = sanitizeMaterials(doc.materials);           // materials: bad ones dropped, names unique
+  if (doc.wallStyles !== undefined) doc.wallStyles = sanitizeWallStyles(doc.wallStyles);      // wall styles: the same
   if (doc.groups !== undefined) doc.groups = sanitizeGroups(doc.groups, entities);          // named groups: members that exist
   doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };

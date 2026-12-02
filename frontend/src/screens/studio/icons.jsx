@@ -4,6 +4,8 @@ import React from "react";
 const P = {
   line: <path d="M4 19 L20 5" />,
   wall: <path d="M3 6 H21 M3 10 H17 V20 M21 6 V20" />,
+  wallstyle: <path d="M3 5 H21 V19 H3 Z M9 5 V19 M15 5 V19 M11 9 L13 7 M11 13 L13 11 M11 17 L13 15" />,
+  materials: <path d="M4 4 H11 V11 H4 Z M13 4 H20 V11 H13 Z M4 13 H11 V20 H4 Z M13 13 H20 V20 H13 Z M13 16 L16 13 M16 20 L20 16" />,
   door: <path d="M4 20 H20 M7 20 V6 M7 6 A14 14 0 0 1 21 20" />,
   window: <path d="M3 8 H21 M3 16 H21 M3 11 H21 M3 13 H21 M3 8 V16 M21 8 V16" />,
   opening: <path d="M2 10 H8 V14 H2 M22 10 H16 V14 H22" />,

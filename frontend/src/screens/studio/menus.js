@@ -28,7 +28,7 @@ export const MENUS = [
     { label: "Command history (expanded)", a: "ui:history" }, { label: "Properties panel", a: "ui:toggleProps" }, { label: "Full screen", a: "ui:fullscreen" }, "-", P("Named views", 4), P("3D views / orbit", 6),
   ] },
   { label: "Insert", items: [{ label: "Block…", a: "cmd:INSERT", key: "I" }, { label: "Create block…", a: "cmd:BLOCK", key: "B" }, { label: "Attribute definition…", a: "cmd:ATTDEF", key: "ATT" }, { label: "Edit attributes…", a: "cmd:ATTEDIT", key: "ATE" }, "-", P("Reference image…", 4), P("DXF underlay…", 4)] },
-  { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }] },
+  { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }, "-", { label: "Wall styles…", a: "cmd:WALLSTYLE", key: "WALLSTYLE" }, { label: "Materials…", a: "cmd:MATERIALS", key: "MAT" }] },
   { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, { label: "Group selection on / off", a: "pref:pickstyle", key: "Ctrl+Shift+A" }, "-", { label: "Keyboard shortcuts…", a: "ui:shortcuts", key: "CUI" }, { label: "System variables…", a: "ui:sysvars", key: "SYSVDLG" }, P("Customize aliases", 3)] },
   { label: "Draw", items: [
     { label: "Line", a: "cmd:LINE", key: "L" }, { label: "Polyline", a: "cmd:PLINE", key: "PL" }, { label: "Rectangle", a: "cmd:RECTANG", key: "REC" },
@@ -109,11 +109,12 @@ export const RIBBON = [
     { name: "Build", tools: [{ label: "Wall", a: "cmd:WALL", icon: "wall", key: "WALL", big: true }, { label: "Door", a: "cmd:DOOR", icon: "door", key: "DOOR" }, { label: "Window", a: "cmd:WINDOW", icon: "window", key: "WINDOW" }, { label: "Opening", a: "cmd:OPENING", icon: "opening", key: "OPENING" }] },
     { name: "Spaces", tools: [{ label: "Room", a: "cmd:ROOM", icon: "room", key: "ROOM", big: true }] },
     { name: "Structure", tools: [{ label: "Column", a: "cmd:COLUMN", icon: "column", key: "COLUMN" }, { label: "Beam", a: "cmd:BEAM", icon: "beam", key: "BEAM" }] },
+    { name: "Styles", tools: [{ label: "Wall styles", a: "cmd:WALLSTYLE", icon: "wallstyle", key: "WALLSTYLE" }, { label: "Materials", a: "cmd:MATERIALS", icon: "materials", key: "MAT" }] },
   ] },
   { tab: "3D Modeling", groups: [{ name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
   { tab: "Interior", groups: [{ name: "Place", tools: [P("Furniture", 7), P("Lighting", 7)] }] },
   { tab: "Furniture", groups: [{ name: "Engineer", tools: [P("Panel", 7), P("Parametric template", 7), P("Hardware", 7)] }] },
-  { tab: "Materials", groups: [{ name: "Library", tools: [P("Boards", 7), P("Laminates", 7), P("Hardware", 7)] }] },
+  { tab: "Materials", groups: [{ name: "Drawing", tools: [{ label: "Materials", a: "cmd:MATERIALS", icon: "materials", key: "MAT", big: true }, { label: "Wall styles", a: "cmd:WALLSTYLE", icon: "wallstyle", key: "WALLSTYLE" }] }, { name: "Library", tools: [P("Boards", 7), P("Laminates", 7), P("Hardware", 7)] }] },
   { tab: "Render", groups: [{ name: "Render", tools: [P("Preview", 10), P("Render job", 10), P("Gallery", 10)] }] },
   { tab: "Manufacturing", groups: [{ name: "Outputs", tools: [P("Cutting list", 8), P("BOM", 8), P("Board optimisation", 8)] }] },
 ];

@@ -26,6 +26,7 @@ import * as TE from "./textedit.js";
 import * as HE from "./hatchedit.js";
 import * as AR from "./arch.js";
 import { archLayer, roomGeom, wallFaces } from "./archupdate.js";
+import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
@@ -41,7 +42,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -1778,35 +1779,60 @@ function* askLength(ctx, prompt, value, { min = 0 } = {}) {
   return r.value;
 }
 
-def("WALL", "Draw walls (AutoCAD Architecture's WALLADD): a start point, then each next point; the walls join at their ends and where they meet others. Width, Height, Justify (Center / Left / Right); Close, Undo.", function* (ctx) {
+def("WALL", "Draw walls (AutoCAD Architecture's WALLADD): a start point, then each next point; the walls join at their ends and where they meet others. Arc: a curved wall through a middle point. Width, Height, Justify (Center / Left / Right), Style (a wall style: its components and width); Close, Undo.", function* (ctx) {
   const st = ARCH.wall;
+  const doc = ctx.drawing.doc;
+  if (st.style && !AS.wallStyleOf(doc, st.style)) st.style = null;          // a style deleted since: back to Standard
   let first = null;
   for (;;) {
-    ctx.message(`Width = ${formatLength(st.t, ctx.units())}, Height = ${formatLength(st.h, ctx.units())}, Justify = ${st.just}`);
-    const r = yield { want: "point", prompt: "Specify start point", options: [opt("W", "Width"), opt("H", "Height"), opt("J", "Justify")], allowNone: true };
+    ctx.message(`${st.style ? `Style = ${st.style}, ` : ""}Width = ${formatLength(st.t, ctx.units())}, Height = ${formatLength(st.h, ctx.units())}, Justify = ${st.just}`);
+    const r = yield { want: "point", prompt: "Specify start point", options: [opt("W", "Width"), opt("H", "Height"), opt("J", "Justify"), opt("S", "Style")], allowNone: true };
     if (r.none) return;
-    if (r.option?.key === "W") { st.t = yield* askLength(ctx, "Wall width", st.t); continue; }
+    if (r.option?.key === "W") { const t = yield* askLength(ctx, "Wall width", st.t); if (t !== st.t || st.style) { st.t = t; st.style = null; } continue; }
     if (r.option?.key === "H") { st.h = yield* askLength(ctx, "Wall height", st.h); continue; }
     if (r.option?.key === "J") {
       const j = yield { want: "value", kind: "option", prompt: "Justify", options: [opt("C", "Center"), opt("L", "Left"), opt("R", "Right")], defaultText: st.just[0].toUpperCase(), allowNone: true };
       if (!j.none) st.just = { C: "center", L: "left", R: "right" }[j.option.key];
       continue;
     }
+    if (r.option?.key === "S") {
+      const v = yield { want: "value", kind: "text", prompt: "Wall style name (Standard for none) or [?]", defaultText: st.style || "Standard", allowNone: true };
+      const name = v.none ? "" : String(v.value || "").trim();
+      if (!name) continue;
+      if (name === "?") { ctx.message(`Wall styles: ${AS.wallStylesOf(doc).map((x) => `${x.name} (${formatLength(AS.styleThickness(x), ctx.units())})`).join(", ") || "none"}.`); continue; }
+      if (/^(standard|\.)$/i.test(name)) { st.style = null; continue; }
+      const ws = AS.wallStyleOf(doc, name);
+      if (!ws) { ctx.message(`There is no wall style "${name}". Type ? to list them.`); continue; }
+      st.style = ws.name; st.t = AS.styleThickness(ws);
+      continue;
+    }
     first = r.point;
     break;
   }
-  const layer = archLayer(ctx.drawing.doc, "wall");
+  const layer = archLayer(doc, "wall");
   const made = [];
   let last = first;
+  const shape = (p, bulge = 0) => ({ type: "wall", layer, a: last, b: p, t: st.t, h: st.h, base: 0, just: st.just, ...(bulge ? { bulge } : {}), ...(st.style ? { style: st.style } : {}) });
   for (;;) {
-    const options = [...(made.length ? [opt("U", "Undo")] : []), ...(made.length >= 2 ? [opt("C", "Close")] : [])];
-    const shape = (p) => ({ type: "wall", layer, a: last, b: p, t: st.t, h: st.h, base: 0, just: st.just });
+    const options = [opt("A", "Arc"), ...(made.length ? [opt("U", "Undo")] : []), ...(made.length >= 2 ? [opt("C", "Close")] : [])];
     const r = yield { want: "point", prompt: "Specify end point", options, base: last, allowNone: true, preview: (p) => (G.dist(last, p) > 1e-6 ? wallPreview(shape(p)) : []) };
     if (r.none) return;
     if (r.option?.key === "U") { ctx.drawing.undo(); made.pop(); last = made.length ? ctx.drawing.get(made[made.length - 1])?.b || first : first; continue; }
-    const p = r.option?.key === "C" ? first : r.point;
+    let p, bulge = 0;
+    if (r.option?.key === "A") {
+      // a curved wall: a point on it, then its end
+      const m = yield { want: "point", prompt: "Specify mid point", base: last, allowNone: true };
+      if (!m.point) continue;
+      const e = yield { want: "point", prompt: "Specify end point", allowNone: true,
+        preview: (q) => { const k = AR.bulgeThrough(last, m.point, q); return k === null || G.dist(last, q) < 1e-6 ? [] : wallPreview(shape(q, k)); } };
+      if (!e.point) continue;
+      const k = AR.bulgeThrough(last, m.point, e.point);
+      if (k === null || G.dist(last, e.point) < 1e-6) { ctx.message("The three points must be different."); continue; }
+      p = e.point; bulge = k;
+    } else p = r.option?.key === "C" ? first : r.point;
     if (G.dist(last, p) < 1e-6) { ctx.message("The end point is the start point."); continue; }
-    const w = addEntity(ctx, "Wall", shape(p));
+    if (bulge && !AR.wallFrame(shape(p, bulge))) { ctx.message("That curve is too tight for the wall's width."); continue; }
+    const w = addEntity(ctx, "Wall", shape(p, bulge));
     if (w) made.push(w.id);
     if (r.option?.key === "C") return;
     last = p;
@@ -1835,14 +1861,14 @@ function* placeOpening(ctx, kind) {
     }
     const wall = nearestEditable(ctx, r.point, ["wall"]);
     if (!wall) { ctx.message("Click on a wall."); continue; }
-    const L = G.dist(wall.a, wall.b), u = G.mul(G.sub(wall.b, wall.a), 1 / L);
+    const L = AR.wallLength(wall);
     // where along the wall: the point clicked, moved in just enough to fit
-    let at = G.dot(G.sub(r.point, wall.a), u);
+    let at = AR.wallStation(wall, r.point).at;
     at = Math.min(Math.max(at, st.w / 2), L - st.w / 2);
     const openings = Object.values(ctx.drawing.doc.entities).filter((e) => e?.type === "opening");
     const bad = AR.openingFits(wall, openings, at, st.w);
     if (bad) { ctx.message(bad); continue; }
-    const side = G.cross(u, G.sub(r.point, wall.a)) >= 0 ? 1 : -1;
+    const side = AR.wallStation(wall, r.point).side;
     const ent = { type: "opening", layer, kind, wall: wall.id, at, w: st.w, h: st.h, sill: kind === "window" ? st.sill : 0, style: st.style, hinge: "start", side, frame: st.frame };
     const made = addEntity(ctx, name[0].toUpperCase() + name.slice(1), ent);
     if (!made) continue;
@@ -1850,8 +1876,9 @@ function* placeOpening(ctx, kind) {
       // the side it opens to, and (single doors) the hinge: the jamb nearer the point
       const q = yield { want: "point", prompt: "Specify the side the door opens to <keep>", allowNone: true, base: ctx.drawing.get(made.id)?.geom?.o };
       if (q.point) {
-        const sd = G.cross(u, G.sub(q.point, wall.a)) >= 0 ? 1 : -1;
-        const hinge = G.dot(G.sub(q.point, wall.a), u) < at ? "start" : "end";
+        const where = AR.wallStation(wall, q.point);
+        const sd = where.side;
+        const hinge = where.at < at ? "start" : "end";
         const now = ctx.drawing.get(made.id);
         if (now && (now.side !== sd || now.hinge !== hinge)) {
           try { ctx.drawing.transact("Door swing", (tx) => tx.update({ ...now, side: sd, hinge })); } catch (err) { ctx.message(err.message); }
@@ -2069,6 +2096,8 @@ for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
   ["LAYER", "Open the layer manager."], ["UNITS", "Drawing units and precision."], ["OSNAP", "Object snap, tracking and cursor settings."],
   ["DIMSTYLE", "Dimension Style Manager: named styles (Set Current, New, Modify, Override, Compare) with AutoCAD's tabs: Lines, Symbols and Arrows, Text, Fit, Primary Units."],
+  ["WALLSTYLE", "Wall styles: named walls made of components (for example plaster, brick, plaster), each a material and a thickness; a wall with a style takes its width from it and draws each component."],
+  ["MATERIALS", "Materials: name, category, the hatch they show where cut in plan, and colour (for 3D); wall styles are made of them."],
   ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],

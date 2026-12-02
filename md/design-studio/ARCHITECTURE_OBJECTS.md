@@ -1,21 +1,23 @@
-# Mood Design Studio — architectural objects (Phase 7, batch 7a)
+# Mood Design Studio — architectural objects (Phase 7, batches 7a and 7b)
 
-**Date:** 2026-12-02. First part of Phase 7 (spec §18): walls, doors, windows, openings, rooms, columns and beams as real
-objects with their own properties, drawn on the same precision core as everything else. The commands and the way they ask
-follow AutoCAD Architecture.
+**Date:** 2026-12-02. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
+their own properties, drawn on the same precision core as everything else (7a); curved walls, wall styles made of components,
+and materials (7b). The commands and the way they ask follow AutoCAD Architecture.
 
 **Code:**
 - `frontend/src/studio/core/arch.js`: the objects, the wall joins, what each one draws.
 - `core/archupdate.js`: kept right inside every edit.
+- `core/archstyles.js`: wall styles and materials (7b).
+- `screens/studio/archstyles.jsx`: the Wall Styles and Materials dialogs (7b).
 - `core/entities.js`: the object types.
 - `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM.
 - `screens/studio/panels.jsx`: Properties.
 - `screens/studio/menus.js`: the Architecture ribbon tab.
 
 **Tests:**
-- `tests/studio_arch.test.mjs` (7 tests, values by hand).
-- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks).
-- The command sweep: 7 new commands.
+- `tests/studio_arch.test.mjs` (7 tests, values by hand) and `tests/studio_arch2.test.mjs` (7 tests, 7b).
+- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks) and `dev/e2e_arch2.mjs` (43 checks, 7b).
+- The command sweep: 9 new commands (WALLSTYLE and MATERIALS in 7b).
 
 ## The objects
 
@@ -83,17 +85,96 @@ The result is kept with the wall and worked out again in the same edit (one undo
 - **With a 230 × 450 column:** less 103,500 mm².
 - **A wall's net face area:** 4000 × 3000 − door 900 × 2100 − window 1200 × 1200 = 8.67 m².
 
+## Curved walls (7b)
+
+- **WALL › Arc:** after the start point, type A (or pick Arc), then a point on the curve, then its end. The next wall goes on
+  straight from there; type A again for another curve. Width, Height, Justify and Style work as for straight walls.
+- **Joins:** a curved wall joins straight and curved walls as a straight one does (L, T, cross, straight on). The corners are
+  where the faces really cross (a circle and a line, or two circles), so the faces meet exactly.
+- **Drawn as arcs:** the faces are stored and drawn as true arcs (DXF: ARC). To work out joins, cuts and rooms, the curve is
+  taken as short straight pieces no more than 0.05 mm off it.
+- **Changing the curve:**
+  - the middle grip bends the wall through the point it is dragged to (on the straight line between the ends, the wall is
+    straight again);
+  - in Properties, Shape (Straight / Curved) and Radius (at least half the distance between the ends).
+- **Doors and windows** in a curved wall sit round the curve: their position is measured along the wall, the cut is the
+  wall's own curve, window frames and glass are arcs, the grip slides them round.
+- **Rooms** follow a curved wall too. If a wall is moved or bent over a room's point, the room looks again from the middle of
+  its last boundary, and that becomes its point.
+
+**Checked by hand:**
+- **Half-circle wall** (radius 3000, 200 thick) closed by a straight wall:
+  - corners at √(3100² − 100²) = 3098.387 and √(2900² − 100²) = 2898.275;
+  - the room is the circle of radius 2900 cut 100 from its centre: 2900² acos(100/2900) − 100 √(2900² − 100²) = 12.63 m².
+- **Middle grip** dragged to 0,1500: the circle through the ends has radius 3750, so the bulge is 0.5.
+- **Door at 45°:** 3000 π / 4 = 2356 along the wall, jambs ±0.15 rad round.
+
+## Wall styles (7b)
+
+- **WALLSTYLE** (Architecture tab › Wall styles; Format › Wall styles…) opens the **Wall Styles** dialog:
+  - the styles on the left;
+  - a style's name, its use (external or internal), and its components from the left face to the right face, each a
+    material and a thickness (Add component, ▲ ▼ to reorder, ✕ to remove);
+  - the total thickness, and a drawing of the layers in their materials' colours;
+  - how many walls use it. New..., Delete.
+- **Apply:** the style's walls take the new total width and are drawn again, all in one undo step.
+- **Rename:** the walls follow.
+- **Delete:** refused while walls use the style.
+- **A wall with a style:**
+  - takes its width from the style (Properties shows it, not editable there);
+  - draws a thin line between components, clipped to the wall, so the lines stop at its joins, doors and windows, and meet
+    at the mitre of an L between walls of the same style;
+  - hatches each component with its material's pattern.
+- **Flip components** (Properties) puts them in the other order. A mirror flips them, so each finish stays on the face it
+  was on.
+- **WALL › Style:** type a style's name (? lists them, Standard for none). Width on its own makes a Standard wall again.
+- **Properties › Style:** Standard keeps the wall's width and drops the style.
+- **The styles a drawing starts with** (12 mm plaster both sides, as built here):
+  - Brick 230 plastered (254);
+  - Brick 115 plastered (139);
+  - AAC 200 plastered (cement outside, gypsum inside; 224);
+  - AAC 100 partition (124);
+  - Gypsum partition 100 (board 12.5 | mineral wool 75 | board 12.5);
+  - RCC 150.
+
+**Checked by hand:**
+- **Brick 230 plastered:** components at +127…+115, +115…−115, −115…−127 from the centre line.
+- **L corner:** the inner component line runs to 4000 − 115 = 3885 on both walls.
+- **Brick hatch:** 4000 × 230 = 920,000 mm².
+- **The brick made 300 thick:** both walls 324 wide.
+
+## Materials (7b)
+
+- **MATERIALS** (MAT; Architecture or Materials tab; Format › Materials…) opens the **Materials** dialog. Each material has:
+  - a name and a category (masonry, concrete, plaster, board, insulation, stone, flooring, ceiling, wood, glass, metal,
+    finish, other);
+  - the hatch it shows where it is cut in plan, and that hatch's scale;
+  - a colour, kept for 3D and rendering.
+- **Apply:** walls whose styles use the material are drawn again.
+- **Rename:** the styles and walls that use it follow.
+- **Delete:** refused while a style or a wall uses it.
+- **The list a drawing starts with:**
+  - brick, AAC block, concrete (RCC), cement and gypsum plaster;
+  - gypsum board, plywood, mineral wool, stone;
+  - vitrified tile 600 × 600, marble, wooden flooring;
+  - gypsum false ceiling, glass, mild steel, paint.
+- **A Standard wall's Material** is chosen from this list in Properties.
+- **Saved with the drawing:** styles and materials are kept in the drawing file. A damaged entry is dropped when it is read
+  (names must be unique and valid).
+
 ## DXF, explode, plot
 
-- **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
+- **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
 - **EXPLODE:** gives the same plain objects.
 - **Screen and PDF:** both draw them through the same parts as any block.
 
 ## Not built yet (next Phase 7 batches)
 
-- Arc (curved) walls;
-- wall styles with layers (brick + plaster);
-- floors, ceilings, multiple levels, a materials library;
+- floors, ceilings and multiple levels (7c);
+- where walls of different styles meet, their components are not cleaned up against each other (each wall's lines stop at
+  the join); AutoCAD Architecture's component priorities are not copied;
+- the product library (boards, laminates, hardware with suppliers and prices: spec §8) is a later phase; the materials here
+  are the drawing's own list;
 - furniture placement, lighting fixtures, electrical symbols;
 - room schedules and tags as separate objects;
 - reading AutoCAD Architecture objects from DWG / DXF.
@@ -108,4 +189,10 @@ The result is kept with the wall and worked out again in the same edit (one undo
   - beams: 230 × 450.
 
   These are the usual Indian residential sizes, chosen here. The office may use others.
+- **Wall styles and materials (7b):**
+  - 12 mm plaster on both faces;
+  - the six starting styles and sixteen starting materials;
+  - their hatches (brick ANSI31 at scale 20).
+
+  The office may build with other thicknesses and want other names.
 - **Rooms:** areas in m² with 2 decimals; the office may want sq ft (as its dimensions are in inches) or carpet / built-up area rules.

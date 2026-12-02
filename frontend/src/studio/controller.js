@@ -127,6 +127,8 @@ export class TabController {
       case "OSNAP": ui.openOsnap(); break;
       case "DIMSTYLE": ui.openDimStyle?.(); break;
       case "STYLE": ui.openTextStyle?.(); break;
+      case "WALLSTYLE": ui.openWallStyles?.(); break;
+      case "MATERIALS": ui.openMaterials?.(); break;
       case "REGEN": this.redraw(); break;
       case "ORTHO": case "GRID": case "SNAP": { const k = name.toLowerCase(); this.env.setPref(k, !this.env.prefs()[k]); this.engine.log(`${name} ${this.env.prefs()[k] ? "on" : "off"}`); this.redraw(); break; }
       case "SELECTALL": this.setSelection(this.allEditable()); break;
