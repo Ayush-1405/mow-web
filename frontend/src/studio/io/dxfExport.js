@@ -199,6 +199,16 @@ export function documentToDxf(doc, { unit = null } = {}) {
         common(e.type === "xline" ? "XLINE" : "RAY", owner, e, e.type === "xline" ? "AcDbXline" : "AcDbRay");
         xy(10, e.p); w(11, e.d.x); w(21, e.d.y); w(31, 0);
         return;
+      case "table":
+        // AutoCAD's ACAD_TABLE needs a table style object and its own cell records: the table goes out as what it draws
+        for (const k of E.tableChildren(e0)) writeEntity(k, owner);
+        bump("approximated", "tables (written as lines and text: AutoCAD opens them as lines and text, not as a table)");
+        return;
+      case "region":
+        // an AutoCAD REGION holds ACIS solid-modelling data the Studio cannot write: each loop goes out as a closed polyline
+        for (const k of E.regionChildren(e0)) writeEntity(k, owner);
+        bump("approximated", "regions (written as closed polylines, one per loop: AutoCAD's REGION needs ACIS data)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);

@@ -128,7 +128,7 @@ export function boundarySegments(e, curvePoints) {
   switch (e.type) {
     case "line": segs.push([e.a, e.b]); break;
     case "polyline": {
-      const n = e.pts.length, last = e.closed && n > 2 ? n : n - 1;
+      const n = e.pts.length, last = e.closed && n >= 2 ? n : n - 1;
       for (let i = 0; i < last; i++) {
         const a = e.pts[i], b = e.pts[(i + 1) % n], bu = e.b?.[i] || 0;
         if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) {

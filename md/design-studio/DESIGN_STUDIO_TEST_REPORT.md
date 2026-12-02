@@ -343,3 +343,21 @@ dated from the previous batch).
 
 Not verified: an exported DXF with groups opened in AutoCAD; Ctrl+Shift+A in a normal (not headless) Chrome or Edge window,
 where the browser may keep the key for its tab search.
+
+## 24. Tables and regions (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_table_region.test.mjs`: a new table (title merged across, header, least row heights, A1 … AA names, invalid tables refused); layout and drawing (9 border lines for a 3 × 4 table with a title, none inside the merge; title text 1.4 × in the middle; data text top-centre with the cell margin; a long text wraps and only its row grows); cells under a point, grips (column width, row height, move), picking inside a cell, move / turn / scale / mirror (stays readable, covers the mirrored area); edits (rows and columns in and out with merges following, title kept across, insert above the title refused, merge growing to take in cut ranges with texts joined, unmerge, alignment, sizes, text height); TABLE (typed cells in reading order, `\P` line breaks, `.` stops, one undo step for table and text, Esc keeps it, settings remembered, bad counts refused); TABLEDIT (Text, Empty, Align, Row Above / Below, Delete Row, Column Left / Right, Delete Column, Merge, Unmerge, Width, Height — 11 undo steps); DXF out (lines and texts back in), PDF (every border line and the text), EXPLODE, a hatch in a cell; joining undo steps; region loops (turned counter-clockwise, repeated points, circle, ellipse, bow tie found); 11 combine cases (overlap, shared edge → 4 corners, touching corners → 2 loops, apart, hole, notch, same shape, L shape → 6 corners, 3 × 3 grid → one square, turned squares); arcs fitted back (two circles: 2 arcs of 240°, radius kept, area exact to 0.001 mm², crossing point; a ring; a slot → 2 sides + 2 half circles); region object (area, perimeter, edge picking, mirror keeps orientation, EXPLODE into lines / arcs); REGION (rectangle, circle, three lines → regions; a bow tie refused; one undo step); UNION / SUBTRACT / INTERSECT commands (non-regions left out, the subtracted region used up, an empty intersection deletes both); BOUNDARY Object type Region; HATCH Select of a region with a hole; DXF out as polylines; PDF curves; a closed two-vertex polyline with arcs drawn whole and imported whole from DXF | 16 / 16 pass |
+| All node tests | 459: 454 pass, 5 TODO, 0 fail |
+| `dev/e2e_table_region.mjs` (headless Edge, real mouse and keys): Annotate ribbon fits and its Table button; TABLE with typed cells; title and borders drawn (pixels); a click in an empty cell selects the table (Properties: Table, 4 rows with title and header, 3 columns); dragging column A's grip (1000 → 1300 mm); TABLEDIT by clicking (Enter = Text, Row Below); REGION by a window; UNION by two clicks (one region, the arc inside the rectangle gone from the screen, area in the history); SUBTRACT by clicks (a hole); HATCH Select on the region (area less the hole, within 0.5 %); Draw and Modify menus; 3D Modeling ribbon fits, its Intersect button | 18 / 18 pass |
+| Command sweep with 6 new scenarios (TABLE, TABLEDIT, REGION, UNION, SUBTRACT, INTERSECT) | 111 / 111 pass (node and browser) |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | The schedule table (merged title, typed cells, a widened column, a wrapped cell), the rectangle-and-circle region with a round hole, hatched |
+
+Found and fixed while testing: a closed polyline with only two vertices (a circle stored as two half arcs, AutoCAD's donut, a
+polyline closed by PEDIT after converting an arc) drew and measured only its first segment, and DXF import dropped its
+second half; arcs of one circle came back as several arcs after a union when the circle's centre printed as "-0.000000".
+
+Not verified: tables and regions exported to DXF opened in AutoCAD (written as lines / text and closed polylines).

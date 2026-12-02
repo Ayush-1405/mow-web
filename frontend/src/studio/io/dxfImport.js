@@ -406,9 +406,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         const wide = constW > 0 && isSimilar(MM) ? { w: constW } : {};
         if (constW > 0 && !wide.w) bump("approximated", "wide polylines in unevenly scaled blocks (shown with no width)");
         if (!bulged) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, ...wide }, MM)); return; }
-        if (isSimilar(MM)) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length > 2, b: verts.map((v) => v.b || 0), ...wide }, MM)); return; }
+        if (isSimilar(MM)) { put(E.transform({ type: "polyline", ...p, pts, closed: closed && pts.length >= 2, b: verts.map((v) => v.b || 0), ...wide }, MM)); return; }
         bump("approximated", "polylines with arcs in unevenly scaled blocks (fine polylines)");
-        put({ type: "polyline", ...p, pts: bulgePts(verts, closed).map((q) => G.mApply(MM, q)), closed: closed && pts.length > 2 });
+        put({ type: "polyline", ...p, pts: bulgePts(verts, closed).map((q) => G.mApply(MM, q)), closed });
         return;
       }
       case "TEXT": {

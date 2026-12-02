@@ -33,7 +33,7 @@ import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -132,7 +132,7 @@ export function pieces(e) {
   switch (e.type) {
     case "line": return [{ k: "seg", a: e.a, b: e.b }];
     case "polyline": {
-      const out = [], n = e.pts.length, segs = e.closed && n > 2 ? n : n - 1;
+      const out = [], n = e.pts.length, segs = e.closed && n >= 2 ? n : n - 1;          // a closed polyline has as many segments as vertices (2 + arcs = a circle)
       for (let i = 0; i < segs; i++) {
         const a = e.pts[i], b = e.pts[(i + 1) % n], bu = e.b?.[i] || 0;
         if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) out.push({ k: "arc", ...G.bulgeArc(a, b, bu), bulge: bu, from: a, to: b });
@@ -143,6 +143,8 @@ export function pieces(e) {
     case "circle": return [{ k: "circle", c: e.c, r: e.r }];
     case "arc": return [{ k: "arc", c: e.c, r: e.r, a0: e.a0, a1: e.a1 }];
     case "insert": return insertChildren(e).flatMap(pieces);
+    case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
+    case "region": return regionChildren(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -745,6 +747,76 @@ const T = {
     length: () => Infinity,
     valid: (e) => finPt(e.p) && finPt(e.d) && Math.abs(Math.hypot(e.d.x, e.d.y) - 1) < 1e-6,
   },
+  table: {
+    label: "Table",
+    bbox: (e) => G.bboxOf(tableCorners(e)),
+    insideRect: (e, r) => tableCorners(e).every((p) => G.bboxContainsPoint(r, p)),
+    touchesRect: (e, r) => tableChildren(e).some((k) => T[k.type].touchesRect(k, r)) || G.pointInPolygon({ x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 }, tableCorners(e)),
+    snaps: (e) => {
+      const seen = new Set(), out = [];
+      for (const k of tableChildren(e)) if (k.type === "line") for (const q of [k.a, k.b]) { const key = `${q.x.toFixed(6)},${q.y.toFixed(6)}`; if (!seen.has(key) && out.length < 4000) { seen.add(key); out.push({ type: "endpoint", point: q }); } }
+      return out;
+    },
+    // grips: the insertion point (moves the table), each column's right end on the top edge (its width), each row's bottom end on the left edge (its height)
+    grips: (e) => { const L = tableLayout(e), M = tableMatrix(e); return [e.p, ...L.X.slice(1).map((x) => G.mApply(M, { x, y: 0 })), ...L.Y.slice(1).map((y) => G.mApply(M, { x: 0, y }))]; },
+    moveGrip: (e, i, p) => {
+      if (i === 0) return { ...e, p: cp(p) };
+      const L = tableLayout(e), q = tableLocal(e, p), nc = e.cols.length;
+      if (i <= nc) { const cols = [...e.cols]; cols[i - 1] = Math.max(e.h, q.x - L.X[i - 1]); return { ...e, cols }; }
+      const r = i - nc - 1, rows = [...e.rows];
+      rows[r] = Math.max(e.h, L.Y[r] - q.y);
+      return { ...e, rows };
+    },
+    transform: (e, m) => {
+      const k = G.mUniformScale(m);
+      const out = { ...e, cols: e.cols.map((w) => w * k), rows: e.rows.map((h) => h * k), h: e.h * k };
+      if (G.mDet(m) >= 0) {
+        const p = G.mApply(m, e.p), dir = G.mApply(m, G.add(e.p, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) }));
+        return { ...out, p, rot: G.normAngle(G.angleOf(p, dir)) };
+      }
+      // mirrored: the table stays readable (like text, MIRRTEXT 0) and covers the mirrored area, columns in their order
+      const [tl, tr, br, bl] = tableCorners(e).map((q) => G.mApply(m, q));
+      const fa = G.angleOf(tr, tl), fb = G.angleOf(bl, br);
+      const off = (a) => Math.abs(G.normAngle(a - (e.rot || 0) + Math.PI) - Math.PI);
+      const nr = (x) => { const y = G.normAngle(x); return y > G.TAU - 1e-12 ? 0 : y; };
+      return off(fa) <= off(fb) ? { ...out, p: tr, rot: nr(fa) } : { ...out, p: bl, rot: nr(fb) };
+    },
+    length: () => 0,
+    valid: (e) => finPt(e.p) && fin(e.rot ?? 0) && fin(e.h) && e.h > 0
+      && Array.isArray(e.cols) && e.cols.length >= 1 && e.cols.length <= TABLE_LIMITS.cols && e.cols.every((w) => fin(w) && w > 0)
+      && Array.isArray(e.rows) && e.rows.length >= 1 && e.rows.length <= TABLE_LIMITS.rows && e.rows.every((h) => fin(h) && h > 0)
+      && Array.isArray(e.cells) && e.cells.length === e.rows.length
+      && e.cells.every((row) => Array.isArray(row) && row.length === e.cols.length && row.every((t) => typeof t === "string" && t.length <= TABLE_LIMITS.text))
+      && (e.aligns === undefined || (Array.isArray(e.aligns) && e.aligns.length === e.rows.length
+        && e.aligns.every((row) => Array.isArray(row) && row.length === e.cols.length && row.every((a) => a === null || TABLE_ALIGNS.includes(a)))))
+      && (e.title === undefined || typeof e.title === "boolean") && (e.header === undefined || typeof e.header === "boolean")
+      && (e.merges === undefined || validMerges(e)),
+  },
+  region: {
+    label: "Region",
+    bbox: (e) => regionChildren(e).reduce((b, k) => G.bboxUnion(b, T.polyline.bbox(k)), null),
+    insideRect: (e, r) => regionChildren(e).every((k) => T.polyline.insideRect(k, r)),
+    touchesRect: (e, r) => regionChildren(e).some((k) => T.polyline.touchesRect(k, r)),
+    snaps: (e) => regionChildren(e).flatMap((k) => T.polyline.snaps(k)),
+    grips: (e) => e.loops.flatMap((L) => L.pts),
+    moveGrip: (e, i, p) => {
+      let k = i;
+      return { ...e, loops: e.loops.map((L) => { const j = k; k -= L.pts.length; return j >= 0 && j < L.pts.length ? { ...L, pts: L.pts.map((q, n) => (n === j ? cp(p) : q)) } : L; }) };
+    },
+    // a mirror turns every loop the other way round: they are reversed so outer loops stay counter-clockwise
+    transform: (e, m) => ({ ...e, loops: e.loops.map((L) => {
+      const t = T.polyline.transform({ type: "polyline", pts: L.pts, ...(L.b ? { b: L.b } : {}), closed: true }, m);
+      const out = { pts: t.pts, ...(t.b ? { b: t.b } : {}) };
+      return G.mDet(m) < 0 ? reverseLoop(out) : out;
+    }) }),
+    length: (e) => regionChildren(e).reduce((s, k) => s + T.polyline.length(k), 0),
+    area: (e) => Math.abs(e.loops.reduce((s, L) => s + loopArea(L), 0)),
+    valid: (e) => Array.isArray(e.loops) && e.loops.length >= 1 && e.loops.length <= 10000
+      && e.loops.reduce((n, L) => n + (Array.isArray(L?.pts) ? L.pts.length : 0), 0) <= 200000
+      && e.loops.every((L) => L && Array.isArray(L.pts) && L.pts.length >= 2 && L.pts.every(finPt)
+        && (L.b === undefined || (Array.isArray(L.b) && L.b.length === L.pts.length && L.b.every((x) => fin(x) && Math.abs(x) <= 1e6)))
+        && Math.abs(loopArea(L)) > G.TOL.zeroLength ** 2),
+  },
   wipeout: {
     label: "Wipeout",
     bbox: (e) => G.bboxOf(e.pts),
@@ -759,6 +831,151 @@ const T = {
     valid: (e) => Array.isArray(e.pts) && e.pts.length >= 3 && e.pts.length <= 10000 && e.pts.every(finPt) && Math.abs(G.signedArea(e.pts)) > G.TOL.zeroLength ** 2,
   },
 };
+// ------------------------------------------------------------------ tables (TABLE)
+// { p: top-left corner, rot, h: text height, cols: [widths], rows: [least heights], cells: [[text]], title, header,
+//   merges: [{ r, c, rs, cs }], aligns: [[code | null]], style }. Rows grow to fit their text (wrapped to the column width).
+export const TABLE_LIMITS = { rows: 1000, cols: 100, text: 2000 };
+export const TABLE_ALIGNS = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"];
+export const TABLE_TITLE_SCALE = 1.4;                           // title text is 1.4 × the cell text (AutoCAD's Standard style: 0.25 / 0.18)
+export const tableMargin = (e) => e.h / 3;                     // cell margin (AutoCAD's Standard style: 0.06 for 0.18 text)
+export function tableRowKind(e, r) {
+  if (e.title && r === 0) return "title";
+  if (e.header && r === (e.title ? 1 : 0)) return "header";
+  return "data";
+}
+const TABLE_DEFAULT_ALIGN = { title: "MC", header: "MC", data: "TC" };
+export const tableAlign = (e, r, c) => e.aligns?.[r]?.[c] || TABLE_DEFAULT_ALIGN[tableRowKind(e, r)];
+export const tableTextHeight = (e, r) => (tableRowKind(e, r) === "title" ? e.h * TABLE_TITLE_SCALE : e.h);
+/** The merged range a cell belongs to (or null). */
+export const tableMerge = (e, r, c) => (e.merges || []).find((m) => r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs) || null;
+function validMerges(e) {
+  if (!Array.isArray(e.merges) || e.merges.length > 10000) return false;
+  const nr = e.rows.length, nc = e.cols.length;
+  const ok = e.merges.every((m) => m && [m.r, m.c, m.rs, m.cs].every(Number.isInteger) && m.r >= 0 && m.c >= 0 && m.rs >= 1 && m.cs >= 1
+    && m.rs * m.cs > 1 && m.r + m.rs <= nr && m.c + m.cs <= nc);
+  if (!ok) return false;
+  for (let i = 0; i < e.merges.length; i++) for (let j = i + 1; j < e.merges.length; j++) {
+    const a = e.merges[i], b = e.merges[j];
+    if (a.r < b.r + b.rs && b.r < a.r + a.rs && a.c < b.c + b.cs && b.c < a.c + a.cs) return false;
+  }
+  return true;
+}
+export const tableMatrix = (e) => G.mMultiply(G.mTranslate(e.p.x, e.p.y), G.mRotate(e.rot || 0));
+/** World point → the table's own axes (x along the top edge, y up; rows go down to negative y). */
+export function tableLocal(e, p) { const d = G.sub(p, e.p), c = Math.cos(-(e.rot || 0)), s = Math.sin(-(e.rot || 0)); return { x: d.x * c - d.y * s, y: d.x * s + d.y * c }; }
+const TLAYOUT = new WeakMap();
+/**
+ * Column edges X (0 → width), row edges Y (0 → −height) and the cells drawn (merged ranges once), with each row as tall as
+ * its least height or its text (wrapped to the cell width), whichever is more.
+ */
+export function tableLayout(e) {
+  const hit = TLAYOUT.get(e);
+  if (hit) return hit;
+  const m = tableMargin(e), nr = e.rows.length, nc = e.cols.length;
+  const X = [0];
+  for (const w of e.cols) X.push(X[X.length - 1] + w);
+  const cells = [];
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+    const mg = tableMerge(e, r, c);
+    if (mg && (mg.r !== r || mg.c !== c)) continue;
+    const rs = mg?.rs || 1, cs = mg?.cs || 1, h = tableTextHeight(e, r), text = e.cells[r][c] || "";
+    const width = Math.max(h, X[c + cs] - X[c] - 2 * m);
+    const lines = text ? textLines({ value: text, h, width }).length : 1;
+    cells.push({ r, c, rs, cs, h, text, width, need: 2 * m + h + (lines - 1) * h * TEXT_LINE_SPACING });
+  }
+  const H = [...e.rows];
+  for (const k of cells) if (k.rs === 1) H[k.r] = Math.max(H[k.r], k.need);
+  for (const k of cells) if (k.rs > 1) { let s = 0; for (let i = 0; i < k.rs; i++) s += H[k.r + i]; if (k.need > s) H[k.r + k.rs - 1] += k.need - s; }
+  const Y = [0];
+  for (const h of H) Y.push(Y[Y.length - 1] - h);
+  const out = { X, Y, H, cells, m, W: X[nc], Ht: -Y[nr] };
+  TLAYOUT.set(e, out);
+  return out;
+}
+/** Corners in the world: top-left, top-right, bottom-right, bottom-left. */
+export function tableCorners(e) {
+  const L = tableLayout(e), M = tableMatrix(e);
+  return [{ x: 0, y: 0 }, { x: L.W, y: 0 }, { x: L.W, y: -L.Ht }, { x: 0, y: -L.Ht }].map((q) => G.mApply(M, q));
+}
+/** The cell under a world point ({ r, c } of the cell or of its merged range), or null outside the table. */
+export function tableCellAt(e, p) {
+  const L = tableLayout(e), q = tableLocal(e, p);
+  if (q.x < 0 || q.x > L.W || q.y > 0 || q.y < -L.Ht) return null;
+  let c = L.X.findIndex((x, i) => i > 0 && q.x <= x) - 1, r = L.Y.findIndex((y, i) => i > 0 && q.y >= y) - 1;
+  if (c < 0) c = e.cols.length - 1;
+  if (r < 0) r = e.rows.length - 1;
+  const mg = tableMerge(e, r, c);
+  return mg ? { r: mg.r, c: mg.c } : { r, c };
+}
+const TKIDS = new WeakMap();
+/** What a table draws: its border lines (none inside a merged range) and the text of each cell, in the world. */
+export function tableChildren(e) {
+  const hit = TKIDS.get(e);
+  if (hit) return hit;
+  const L = tableLayout(e), M = tableMatrix(e), nr = e.rows.length, nc = e.cols.length;
+  const props = { layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
+  const out = [];
+  let k = 0;
+  const seg = (a, b) => out.push(T.line.transform({ ...props, id: `${e.id}/l${k++}`, type: "line", a, b }, M));
+  const same = (r1, c1, r2, c2) => { const a = tableMerge(e, r1, c1); return !!a && a === tableMerge(e, r2, c2); };
+  const runs = (flags, emit) => { let s = -1; for (let i = 0; i <= flags.length; i++) { if (i < flags.length && flags[i]) { if (s < 0) s = i; } else if (s >= 0) { emit(s, i); s = -1; } } };
+  for (let j = 0; j <= nr; j++) runs(Array.from({ length: nc }, (_, c) => j === 0 || j === nr || !same(j - 1, c, j, c)), (s, t) => seg({ x: L.X[s], y: L.Y[j] }, { x: L.X[t], y: L.Y[j] }));
+  for (let i = 0; i <= nc; i++) runs(Array.from({ length: nr }, (_, r) => i === 0 || i === nc || !same(r, i - 1, r, i)), (s, t) => seg({ x: L.X[i], y: L.Y[s] }, { x: L.X[i], y: L.Y[t] }));
+  for (const cell of L.cells) {
+    if (!cell.text) continue;
+    const a = tableAlign(e, cell.r, cell.c), x0 = L.X[cell.c], x1 = L.X[cell.c + cell.cs], top = L.Y[cell.r], bottom = L.Y[cell.r + cell.rs];
+    const x = a[1] === "L" ? x0 + L.m : a[1] === "R" ? x1 - L.m : (x0 + x1) / 2;
+    const y = a[0] === "T" ? top - L.m : a[0] === "B" ? bottom + L.m : (top + bottom) / 2;
+    const t = { ...props, id: `${e.id}/t${cell.r}_${cell.c}`, type: "text", p: { x, y }, h: cell.h, rot: 0, value: cell.text, width: cell.width,
+      hAlign: a[1] === "L" ? "left" : a[1] === "R" ? "right" : "center", vAlign: a[0] === "T" ? "top" : a[0] === "B" ? "bottom" : "middle", ...(e.style ? { style: e.style } : {}) };
+    out.push(T.text.transform(t, M));
+  }
+  TKIDS.set(e, out);
+  return out;
+}
+
+// ------------------------------------------------------------------ regions (REGION, UNION, SUBTRACT, INTERSECT)
+// { loops: [{ pts, b? }] }: closed loops; outer loops run counter-clockwise, holes clockwise. Several outer loops = one
+// region made of separate areas (as AutoCAD's UNION of regions that do not touch).
+/** Signed area of a closed loop with arc segments (positive = counter-clockwise). */
+export function loopArea(L) {
+  let a = G.signedArea(L.pts);
+  const n = L.pts.length;
+  for (let i = 0; i < n; i++) {
+    const bu = L.b?.[i] || 0;
+    if (Math.abs(bu) < 1e-12) continue;
+    const p = L.pts[i], q = L.pts[(i + 1) % n];
+    if (G.dist(p, q) < 1e-12) continue;
+    const arc = G.bulgeArc(p, q, bu);
+    a += Math.sign(bu) * G.segmentArea(arc.r, G.ccwSweep(arc.a0, arc.a1));
+  }
+  return a;
+}
+export function reverseLoop(L) {
+  const n = L.pts.length, pts = [...L.pts].reverse();
+  if (!L.b) return { pts };
+  const b = new Array(n).fill(0);
+  for (let k = 0; k < n; k++) b[k] = -(L.b[(2 * n - 2 - k) % n] || 0);
+  return { pts, b };
+}
+const RKIDS = new WeakMap();
+/** What a region draws: one closed polyline per loop. */
+export function regionChildren(e) {
+  const hit = RKIDS.get(e);
+  if (hit) return hit;
+  const props = { layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
+  const out = e.loops.map((L, i) => ({ ...props, id: `${e.id}/k${i}`, type: "polyline", pts: L.pts, ...(L.b ? { b: L.b } : {}), closed: true }));
+  RKIDS.set(e, out);
+  return out;
+}
+/** Objects that are drawn as a set of other objects: block references, tables, regions (null for the rest). */
+export function partsOf(e) {
+  if (e.type === "insert") return insertChildren(e);
+  if (e.type === "table") return tableChildren(e);
+  if (e.type === "region") return regionChildren(e);
+  return null;
+}
+
 /** An attribute definition is shown (outside a block) as its tag, like AutoCAD. */
 export const asTag = (e) => ({ ...e, value: e.tag });
 /** The stored corners of a PEDIT Fit / Spline polyline. */
@@ -810,6 +1027,12 @@ export function hitDistance(e, p, tol = 0) {
   if (e.type === "polyline" && e.w > 0) { const d = closestPoint(e, p)?.distance ?? Infinity; return Math.max(0, d - e.w / 2); }
   if (e.type === "attdef") return hitDistance(asTag(e), p, tol);
   if (e.type === "insert") { let d = Infinity; for (const c of insertChildren(e)) d = Math.min(d, hitDistance(c, p, tol)); return d; }
+  if (e.type === "table") {
+    // inside a cell counts as a hit, a little less strongly than a line under the cursor (like a hatch)
+    if (G.pointInPolygon(p, tableCorners(e))) return Math.min(tol * 0.9, ...tableChildren(e).filter((k) => k.type === "line").map((k) => G.pointSegmentDistance(p, k.a, k.b)));
+    return Math.min(...tableChildren(e).filter((k) => k.type === "line").map((k) => G.pointSegmentDistance(p, k.a, k.b)));
+  }
+  if (e.type === "region") { let d = Infinity; for (const k of regionChildren(e)) d = Math.min(d, hitDistance(k, p, tol)); return d; }
   if (e.type === "text") {
     // inside the text box counts as a direct hit; otherwise the distance to its outline
     const box = textBox(e);

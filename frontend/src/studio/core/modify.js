@@ -12,7 +12,7 @@ const props = (e) => ({ layer: e.layer, color: e.color ?? null, linetype: e.line
 // ------------------------------------------------------------------ curve parameters
 // line: t in [0,1]; arc: ccw angle from a0 in [0, sweep]; circle: angle in [0, 2pi); polyline: segment index + t in [0, n]
 const sweepOf = (e) => G.ccwSweep(e.a0, e.a1) || G.TAU;
-const segCount = (e) => (e.closed && e.pts.length > 2 ? e.pts.length : e.pts.length - 1);
+const segCount = (e) => (e.closed && e.pts.length >= 2 ? e.pts.length : e.pts.length - 1);
 const segAt = (e, i) => [e.pts[i % e.pts.length], e.pts[(i + 1) % e.pts.length]];
 const bulgeAt = (e, i) => e.b?.[((i % e.pts.length) + e.pts.length) % e.pts.length] || 0;
 /** Point at fraction f (0..1) along segment i (straight or arc). */
@@ -65,7 +65,7 @@ export function pointAt(e, t) {
   }
 }
 const domain = (e) => (e.type === "line" ? 1 : e.type === "arc" ? sweepOf(e) : e.type === "circle" ? G.TAU : segCount(e));
-const cyclic = (e) => e.type === "circle" || (e.type === "polyline" && e.closed && e.pts.length > 2);
+const cyclic = (e) => e.type === "circle" || (e.type === "polyline" && e.closed && e.pts.length >= 2);
 
 /** Parameters on `e` where the other entities cross it (sorted, unique, inside its extent). */
 export function crossings(e, others) {
@@ -598,7 +598,7 @@ export function join(ents, tol = 1e-3) {
     const bs = closed ? c.bs.slice(0, pts.length) : [...c.bs, 0];
     return { type: "polyline", ...props(c.src), pts, closed, ...(bs.some((x) => Math.abs(x) > 1e-12) ? { b: bs } : {}) };
   });
-  return { add, remove: chains.flatMap((c) => c.ids), joined: chains.reduce((n, c) => n + c.ids.length, 0) };
+  return { add, chains: chains.map((c) => c.ids), remove: chains.flatMap((c) => c.ids), joined: chains.reduce((n, c) => n + c.ids.length, 0) };
 }
 
 /**
@@ -609,6 +609,8 @@ export const MAX_EXPLODE_PARTS = 20000;
 export function explode(e, units) {
   const p = props(e);
   if (e.type === "insert") return E.insertChildren(e).map((c) => ({ ...c, id: undefined }));
+  if (e.type === "table") return E.tableChildren(e).map((c) => ({ ...c, id: undefined }));                 // lines and text, as AutoCAD
+  if (e.type === "region") return E.regionChildren(e).flatMap((k) => explode({ ...k, id: undefined }, units) || []);   // lines and arcs
   if (e.type === "polyline") {
     const out = [];
     for (let i = 0; i < segCount(e); i++) {
@@ -744,7 +746,7 @@ export function curveWalker(e) {
   else if (e.type === "arc") { const th = sweepOf(e); segs.push({ kind: "arc", c: e.c, r: e.r, s: e.a0, th, L: e.r * th }); }
   else if (e.type === "circle") { segs.push({ kind: "arc", c: e.c, r: e.r, s: 0, th: G.TAU, L: e.r * G.TAU }); closed = true; }
   else if (e.type === "polyline") {
-    closed = !!e.closed && e.pts.length > 2;
+    closed = !!e.closed && e.pts.length >= 2;
     for (let i = 0; i < segCount(e); i++) {
       const [a, b] = segAt(e, i), bu = bulgeAt(e, i);
       if (Math.abs(bu) > 1e-12 && G.dist(a, b) > 1e-12) { const arc = G.bulgeArc(a, b, bu), th = 4 * Math.atan(bu); segs.push({ kind: "arc", c: arc.c, r: arc.r, s: G.angleOf(arc.c, a), th, L: arc.r * Math.abs(th) }); }

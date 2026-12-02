@@ -19,6 +19,8 @@ import { validDimFormat } from "./dimformat.js";
 import { newTextProps, setCurrentTextStyle, styleOf } from "./textstyle.js";
 import { getVar, isSysvar, listVars, setVar, sysvarDef, textSizeOf } from "./sysvars.js";
 import * as GR from "./groups.js";
+import * as RG from "./region.js";
+import * as TB from "./table.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -33,7 +35,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -329,7 +331,7 @@ export function dimProps(ctx) {
     ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
   };
 }
-const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, overkill: { tol: 1e-6, ignore: [], overlap: true, endToEnd: false, polylines: true }, pedit: { fuzz: 0 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
+const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, boundaryType: "polyline", table: { cols: 5, rows: 1, colW: null, lines: 1 }, overkill: { tol: 1e-6, ignore: [], overlap: true, endToEnd: false, polylines: true }, pedit: { fuzz: 0 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
 function nearestEditable(ctx, p, types) {
   const tol = ctx.view.pickTolerance?.() ?? 1;
@@ -775,7 +777,7 @@ export function findBoundary(drawing, p, startSize = 3000) {
     const segs = [];
     for (const e of drawing.visible()) {
       if (!G.bboxOverlaps(box, drawing.bbox(e.id))) continue;
-      const flat = (x, depth = 0) => (x.type === "insert" && depth < 16 ? E.insertChildren(x).flatMap((c) => flat(c, depth + 1)) : [x]);
+      const flat = (x, depth = 0) => { const parts = depth < 16 && E.partsOf(x); return parts ? parts.flatMap((c) => flat(c, depth + 1)) : [x]; };
       for (const x of flat(e)) if (BOUNDARY_TYPES.includes(x.type)) segs.push(...H.boundarySegments(x, E.curvePoints));
       if (segs.length > 60000) return { error: "There are too many objects around that point. Zoom in or use Select objects." };
     }
@@ -795,6 +797,7 @@ function loopsOf(e) {
   if (e.type === "ellipse" && C.isFullEllipse(e)) return [E.curvePoints(e).slice(0, -1)];
   if (e.type === "spline") { const p = E.curvePoints(e); if (G.samePoint(p[0], p[p.length - 1], 1e-6)) return [p.slice(0, -1)]; }
   if (e.type === "hatch") return e.loops;
+  if (e.type === "region") return E.regionChildren(e).map((k) => H.boundarySegments(k, E.curvePoints).map(([a]) => a));
   return null;
 }
 def("HATCH", "Fill an area with a pattern: click inside a closed area (islands are found too), or Select closed objects.", function* (ctx) {
@@ -1584,19 +1587,31 @@ def("REVCLOUD", "Revision cloud: Rectangular (two corners), Polygonal (corners, 
   }
 });
 
-def("BOUNDARY", "Closed polylines around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).", function* (ctx) {
+def("BOUNDARY", "Closed polylines (or regions: Object type) around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).", function* (ctx) {
   let made = 0;
+  const kind = () => LAST.boundaryType;
   for (;;) {
-    const r = yield { want: "point", pick: true, prompt: "Pick internal point", allowNone: true };
+    const r = yield { want: "point", pick: true, prompt: `Pick internal point (making ${kind() === "region" ? "regions" : "polylines"})`, options: [opt("O", "Object type")], allowNone: true };
+    if (r.option?.key === "O") {
+      const k = yield { want: "value", kind: "option", prompt: "Enter type of boundary object", options: [opt("R", "Region"), opt("P", "Polyline")], defaultText: kind() === "region" ? "Region" : "Polyline", allowNone: true };
+      if (k.option) LAST.boundaryType = k.option.key === "R" ? "region" : "polyline";
+      continue;
+    }
     if (!r.point) break;
     const found = findBoundary(ctx.drawing, r.point);
     if (found.error) { ctx.message(found.error); continue; }
-    try { ctx.drawing.transact("Boundary", (tx) => { for (const L of found.loops) tx.add({ type: "polyline", pts: L.map((q) => ({ ...q })), closed: true }); }); }
-    catch (err) { ctx.message(err.message); continue; }
+    try {
+      ctx.drawing.transact("Boundary", (tx) => {
+        for (const L of found.loops) {
+          if (kind() === "region") { const loop = RG.cleanLoop({ pts: L }); if (loop) tx.add({ type: "region", loops: [loop] }); }
+          else tx.add({ type: "polyline", pts: L.map((q) => ({ ...q })), closed: true });
+        }
+      });
+    } catch (err) { ctx.message(err.message); continue; }
     made += found.loops.length;
     ctx.message(`${found.loops.length} boundar${found.loops.length === 1 ? "y" : "ies"} made${found.loops.length > 1 ? " (with islands)" : ""}.`);
   }
-  if (made) ctx.message(`BOUNDARY made ${made} polyline${made === 1 ? "" : "s"}.`);
+  if (made) ctx.message(`BOUNDARY made ${made} ${kind() === "region" ? "region" : "polyline"}${made === 1 ? "" : "s"}.`);
 });
 
 def("WIPEOUT", "Wipeout: an area that hides what was drawn before it (corners, Enter to close), or from a closed Polyline. Frames shows or hides the outlines (WIPEOUTFRAME).", function* (ctx) {
@@ -2189,6 +2204,193 @@ def("PEDIT", "Edit polylines: Close / Open, Join, Width, Edit vertex, Fit, Splin
       continue;
     }
   }
+});
+
+// ------------------------------------------------------------------------------------------------ TABLE, REGION and booleans
+const short = (s) => (s.length > 30 ? `${s.slice(0, 30)}…` : s).replace(/\n/g, " ");
+function* askCount(ctx, prompt, dflt, max) {
+  for (;;) {
+    const v = yield { want: "value", kind: "number", prompt, defaultText: String(dflt), allowNone: true };
+    if (v.none) return dflt;
+    if (Number.isInteger(v.value) && v.value >= 1 && v.value <= max) return v.value;
+    ctx.message(`Type a whole number from 1 to ${max}.`);
+  }
+}
+def("TABLE", "Insert a table: number of columns and data rows, then its top-left corner (a title row and a header row come with it); then type the cells.", function* (ctx) {
+  const doc = ctx.drawing.doc, st = LAST.table, tp = newTextProps(doc);
+  const h = tp.h > 0 ? tp.h : textSizeOf(doc);
+  let colW = st.colW > 0 ? st.colW : niceHeight(14 * h);
+  ctx.message(`Text height ${formatLength(h, ctx.units())} (TEXTSIZE), column width ${formatLength(colW, ctx.units())}, data rows ${st.lines} line(s) tall.`);
+  const cols = yield* askCount(ctx, "Enter number of columns", st.cols, E.TABLE_LIMITS.cols);
+  const rows = yield* askCount(ctx, "Enter number of data rows", st.rows, E.TABLE_LIMITS.rows - 2);
+  const make = (p) => TB.newTable({ p, cols, rows, h, colW, lines: st.lines, style: tp.style });
+  let at;
+  for (;;) {
+    const r = yield { want: "point", prompt: "Specify insertion point (top-left corner)", options: [opt("W", "Width"), opt("H", "Height")], preview: (p) => [make(p)] };
+    if (r.option?.key === "W") {
+      const v = yield { want: "value", kind: "length", prompt: "Specify column width", defaultText: formatLength(colW, ctx.units()), allowNone: true };
+      if (!v.none) { if (v.value > 0) colW = v.value; else ctx.message("The width must be greater than zero."); }
+      continue;
+    }
+    if (r.option?.key === "H") {
+      const v = yield { want: "value", kind: "number", prompt: "Enter row height in lines", defaultText: String(st.lines), allowNone: true };
+      if (!v.none) { if (Number.isInteger(v.value) && v.value >= 1 && v.value <= 50) st.lines = v.value; else ctx.message("Type a whole number of lines from 1 to 50."); }
+      continue;
+    }
+    if (!r.point) return;
+    at = r.point;
+    break;
+  }
+  Object.assign(st, { cols, rows, colW });
+  const made = addEntity(ctx, "Table", make(at));
+  if (!made) return;
+  ctx.setSelection([]);
+  // type the cells in reading order: title, header, data (one undo step with the table; Esc keeps what is typed)
+  const order = [];
+  for (let r = 0; r < made.rows.length; r++) for (let c = 0; c < cols; c++) { const m = E.tableMerge(made, r, c); if (!m || (m.r === r && m.c === c)) order.push([r, c]); }
+  let typed = 0;
+  for (const [r, c] of order) {
+    const kind = E.tableRowKind(made, r);
+    const v = yield { want: "value", kind: "text", prompt: `Text for ${kind === "data" ? "cell" : `the ${kind}${kind === "header" ? " cell" : ""}`} ${TB.cellName(r, c)} (Enter: leave it empty; . : stop typing)`, allowNone: true };
+    const t = String(v.value ?? "");
+    if (t.trim() === ".") break;
+    if (!t) continue;
+    const cur = ctx.drawing.get(made.id);
+    if (!cur) return;
+    try { ctx.drawing.transact("Table", (tx) => tx.update(TB.setCell(cur, r, c, t.replace(/\\P/g, "\n"))), { join: true }); typed++; }
+    catch (err) { ctx.message(err.message); }
+  }
+  ctx.message(`Table of ${cols} column(s) and ${made.rows.length} row(s) made${typed ? `, ${typed} cell(s) filled` : ""}. TABLEDIT edits cells, rows and columns.`);
+});
+
+function* pickTableCell(ctx, prompt, onlyId = null) {
+  for (;;) {
+    const r = yield { want: "point", pick: true, prompt, allowNone: true };
+    if (!r.point) return null;
+    const t = nearestEditable(ctx, r.point, ["table"]);
+    const cell = t && (!onlyId || t.id === onlyId) ? E.tableCellAt(t, r.point) : null;
+    if (!cell) { ctx.message(onlyId ? "Click a cell of the same table." : "Click inside a table cell."); continue; }
+    return { t, ...cell };
+  }
+}
+def("TABLEDIT", "Edit a table: click a cell, then type its text (Enter) or choose an option — alignment, rows and columns, merging, column width, row height.", function* (ctx) {
+  for (;;) {
+    const s = yield* pickTableCell(ctx, "Pick a table cell");
+    if (!s) return;
+    const id = s.t.id, { r, c } = s, cur = () => ctx.drawing.get(id), name = TB.cellName(r, c);
+    const span = E.tableMerge(s.t, r, c) || { rs: 1, cs: 1 };
+    const k = yield { want: "value", kind: "option", prompt: `Cell ${name}: enter an option`, defaultText: "Text", allowNone: true, options: [
+      opt("T", "Text"), opt("E", "Empty"), opt("A", "Align"), opt("RA", "Row Above"), opt("RB", "Row Below"), opt("DR", "Delete Row"),
+      opt("CL", "Column Left"), opt("CR", "Column Right"), opt("DC", "Delete Column"), opt("M", "Merge"), opt("U", "Unmerge"), opt("W", "Width"), opt("H", "Height")] };
+    const key = k.option?.key || "T";
+    let next = null, said = "";
+    if (key === "T") {
+      const now = cur().cells[r][c];
+      const v = yield { want: "value", kind: "text", prompt: `Text for cell ${name}${now ? ` (now "${short(now)}"; Enter keeps it)` : ""}`, allowNone: true };
+      if (v.none || !v.value) continue;
+      next = TB.setCell(cur(), r, c, v.value.replace(/\\P/g, "\n")); said = `Cell ${name} written.`;
+    } else if (key === "E") { next = TB.setCell(cur(), r, c, ""); said = `Cell ${name} emptied.`; }
+    else if (key === "A") {
+      const a = yield { want: "value", kind: "option", prompt: `Alignment of cell ${name} (now ${E.tableAlign(cur(), r, c)})`, allowNone: true,
+        options: [...E.TABLE_ALIGNS.map((x) => opt(x, x)), opt("D", "Default")] };
+      if (!a.option) continue;
+      next = TB.setAlign(cur(), r, c, a.option.key === "D" ? null : a.option.key); said = `Cell ${name} aligned ${a.option.key === "D" ? "as its row" : a.option.key}.`;
+    }
+    else if (key === "RA") { next = TB.insertRow(cur(), r); said = "Row inserted above."; }
+    else if (key === "RB") { next = TB.insertRow(cur(), r + span.rs); said = "Row inserted below."; }
+    else if (key === "DR") { next = TB.deleteRow(cur(), r); said = `Row ${r + 1} deleted.`; }
+    else if (key === "CL") { next = TB.insertCol(cur(), c); said = "Column inserted on the left."; }
+    else if (key === "CR") { next = TB.insertCol(cur(), c + span.cs); said = "Column inserted on the right."; }
+    else if (key === "DC") { next = TB.deleteCol(cur(), c); said = `Column ${TB.colName(c)} deleted.`; }
+    else if (key === "M") {
+      const o = yield* pickTableCell(ctx, "Pick the cell at the other corner of the range", id);
+      if (!o) continue;
+      next = TB.mergeCells(cur(), r, c, o.r, o.c); said = "Cells merged.";
+    }
+    else if (key === "U") { next = TB.unmergeCell(cur(), r, c); said = "Cells unmerged."; }
+    else if (key === "W") {
+      const v = yield { want: "value", kind: "length", prompt: `Specify the width of column ${TB.colName(c)}`, defaultText: formatLength(cur().cols[c], ctx.units()), allowNone: true };
+      if (v.none) continue;
+      next = TB.setColWidth(cur(), c, v.value); said = `Column ${TB.colName(c)} is ${formatLength(v.value, ctx.units())} wide.`;
+    } else if (key === "H") {
+      const v = yield { want: "value", kind: "length", prompt: `Specify the least height of row ${r + 1} (it grows to fit its text)`, defaultText: formatLength(cur().rows[r], ctx.units()), allowNone: true };
+      if (v.none) continue;
+      next = TB.setRowHeight(cur(), r, v.value); said = `Row ${r + 1} is at least ${formatLength(v.value, ctx.units())} tall.`;
+    }
+    if (!next) continue;
+    if (next.error) { ctx.message(next.error); continue; }
+    try { ctx.drawing.transact("Edit table", (tx) => tx.update(next)); ctx.message(said); }
+    catch (err) { ctx.message(err.message); }
+  }
+});
+
+// ---- regions
+def("REGION", "Turn closed objects into regions: closed polylines, circles, full ellipses, closed splines, or lines and arcs that close a loop. The objects are replaced (one undo step).", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const ents = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  const made = [], used = new Set();
+  let crossing = 0;
+  const take = (L, from) => { if (!L) return; if (RG.loopSelfIntersects(L)) { crossing++; return; } made.push({ L, src: from[0] }); from.forEach((e) => used.add(e.id)); };
+  for (const e of ents) {
+    if (e.type === "polyline" && !e.closed && e.pts.length > 2 && G.samePoint(e.pts[0], e.pts[e.pts.length - 1], 1e-6)) take(RG.loopOf({ ...e, closed: true, pts: e.pts.slice(0, -1), ...(e.b ? { b: e.b.slice(0, -1) } : {}) }), [e]);
+    else take(RG.loopOf(e), [e]);
+  }
+  const loose = ents.filter((e) => !used.has(e.id) && (e.type === "line" || e.type === "arc" || (e.type === "polyline" && !e.closed)));
+  if (loose.length >= 2) {
+    const j = M.join(loose);
+    if (!j.error) j.add.forEach((p, i) => { if (p.closed) take(RG.cleanLoop(p), j.chains[i].map((id) => ctx.drawing.get(id))); });
+  }
+  if (!made.length) { ctx.message(crossing ? `${crossing} loop(s) cross themselves, so no region was made.` : "0 loops extracted. Select closed objects, or lines and arcs that close a loop."); return; }
+  try {
+    ctx.drawing.transact("Region", (tx) => {
+      used.forEach((id) => tx.remove(id));
+      for (const m of made) tx.add({ type: "region", layer: m.src.layer, color: m.src.color ?? null, linetype: m.src.linetype ?? null, lineweight: m.src.lineweight ?? null, loops: [m.L] });
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  ctx.message(`${made.length} loop(s) extracted. ${made.length} region(s) created.${crossing ? ` ${crossing} loop(s) cross themselves and were left as they are.` : ""}`);
+});
+const regionsIn = (ctx, ids) => (ids || []).map((id) => ctx.drawing.get(id)).filter((e) => e?.type === "region");
+function* regionSet(ctx, prompt, pre = true) {
+  const ids = pre ? yield* selectObjects(ctx, prompt) : (yield { want: "selection", prompt }).ids;
+  const regs = regionsIn(ctx, ids);
+  if (ids?.length && regs.length < ids.length) ctx.message(`${ids.length - regs.length} object(s) that are not regions were left out (REGION makes regions from closed objects).`);
+  return regs;
+}
+/** Replace the regions `gone` by one region with `loops` on the first one's place (or delete them all when nothing is left). */
+function applyBoolean(ctx, label, keep, gone, loops) {
+  if (loops.error) { ctx.message(loops.error); return; }
+  try {
+    ctx.drawing.transact(label, (tx) => {
+      for (const e of gone) if (e.id !== keep.id) tx.remove(e.id);
+      if (loops.length) tx.update({ ...keep, loops }); else tx.remove(keep.id);
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([]);
+  const area = loops.length ? Math.abs(loops.reduce((s, L) => s + E.loopArea(L), 0)) : 0;
+  ctx.message(loops.length ? `${label}: one region of ${loops.length} loop(s), area ${formatArea(area, ctx.units())}.` : `${label}: nothing is left, so the region was deleted (AutoCAD: null region – deleted).`);
+}
+def("UNION", "Join regions into one region (areas that do not touch stay separate parts of it).", function* (ctx) {
+  const regs = yield* regionSet(ctx, "Select regions");
+  if (regs.length < 2) { ctx.message("Select at least two regions."); return; }
+  applyBoolean(ctx, "Union", regs[0], regs, RG.unionAll(regs.map((e) => e.loops)));
+});
+def("SUBTRACT", "Cut regions out of others: first the regions to subtract from, then the regions to subtract.", function* (ctx) {
+  const from = yield* regionSet(ctx, "Select regions to subtract from");
+  if (!from.length) { ctx.message("Select at least one region to subtract from."); return; }
+  ctx.setSelection(from.map((e) => e.id));
+  const cut = (yield* regionSet(ctx, "Select regions to subtract", false)).filter((e) => !from.some((f) => f.id === e.id));
+  if (!cut.length) { ctx.message("Select at least one region to subtract."); ctx.setSelection([]); return; }
+  const A = RG.unionAll(from.map((e) => e.loops));
+  const B = A.error ? A : RG.unionAll(cut.map((e) => e.loops));
+  applyBoolean(ctx, "Subtract", from[0], [...from, ...cut], A.error ? A : B.error ? B : RG.combine("subtract", A, B));
+});
+def("INTERSECT", "Keep only the area that all the selected regions share.", function* (ctx) {
+  const regs = yield* regionSet(ctx, "Select regions");
+  if (regs.length < 2) { ctx.message("Select at least two regions."); return; }
+  let acc = regs[0].loops;
+  for (let i = 1; i < regs.length && acc.length && !acc.error; i++) acc = RG.combine("intersect", acc, regs[i].loops);
+  applyBoolean(ctx, "Intersect", regs[0], regs, acc);
 });
 
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));

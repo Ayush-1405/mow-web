@@ -62,7 +62,7 @@ export function tracePath(ctx, view, e) {
   addPath(ctx, view, e);
 }
 function addPath(ctx, view, e) {
-  if (e.type === "insert") { for (const c of E.insertChildren(e)) addPath(ctx, view, c); return; }
+  { const parts = E.partsOf(e); if (parts) { for (const c of parts) addPath(ctx, view, c); return; } }
   if (e.type === "attdef") { addPath(ctx, view, E.asTag(e)); return; }
   // curves start a new sub-path (several objects of a block share one path; no stray joining line)
   if (e.type === "circle" || e.type === "arc" || e.type === "ellipse") {
@@ -79,7 +79,7 @@ function addPath(ctx, view, e) {
       if (!i) { ctx.moveTo(s.x, s.y); return; }
       polySeg(ctx, view, e, i - 1, e.pts[i - 1], p);
     });
-    if (e.closed && n > 2) { polySeg(ctx, view, e, n - 1, e.pts[n - 1], e.pts[0]); ctx.closePath(); }
+    if (e.closed && n >= 2) { polySeg(ctx, view, e, n - 1, e.pts[n - 1], e.pts[0]); ctx.closePath(); }
   } else if (e.type === "circle") {
     const c = view.toScreen(e.c);
     ctx.arc(c.x, c.y, Math.max(0.5, e.r * view.scale), 0, G.TAU);
@@ -231,7 +231,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     const lt = e.linetype || layer?.linetype || "continuous";
     const lw = e.lineweight ?? layer?.lineweight ?? 0.25;
     const ink = inkColor(e, layer, theme);
-    if (e.type === "insert") { if (depth < 16) for (const c of E.insertChildren(e)) drawEnt(c, depth + 1); return; }
+    { const parts = E.partsOf(e); if (parts) { if (depth < 16) for (const c of parts) drawEnt(c, depth + 1); return; } }      // blocks, tables, regions
     if (e.type === "text") { drawText(ctx, view, e, ink); return; }
     if (e.type === "attdef") { drawText(ctx, view, E.asTag(e), ink); return; }
     if (e.type === "dim") {

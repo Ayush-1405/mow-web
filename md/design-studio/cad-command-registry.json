@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-02",
     "referenceCommands": 295,
-    "applicable": 279,
+    "applicable": 280,
     "excluded": 16,
-    "verified": 103,
+    "verified": 109,
     "implementedUnverified": 2,
-    "notStarted": 174,
-    "verifiedCoveragePercent": 36.9,
+    "notStarted": 169,
+    "verifiedCoveragePercent": 38.9,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -42,6 +42,7 @@
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_sysvars.mjs",
+          "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -104,6 +105,7 @@
           "tests/studio_edit_more.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -116,6 +118,7 @@
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs",
           "dev/e2e_studio.mjs",
+          "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -141,12 +144,14 @@
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_sysvars.test.mjs",
+          "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
+          "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -387,18 +392,26 @@
       "autocadAliases": [
         "REG"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "REGION",
+      "studioAliases": [
+        "REG"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Turn closed objects into regions: closed polylines, circles, full ellipses, closed splines, or lines and arcs that close a loop. The objects are replaced (one undo step).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_table_region.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -415,7 +428,7 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Closed polylines around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).",
+      "help": "Closed polylines (or regions: Object type) around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
@@ -449,11 +462,13 @@
       "evidence": {
         "unit": [
           "tests/studio_dxf.test.mjs",
+          "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dxf.mjs",
           "dev/e2e_phase3b.mjs",
+          "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -595,18 +610,25 @@
       "autocadAliases": [
         "TB"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "TABLE",
+      "studioAliases": [
+        "TB"
+      ],
       "category": "Annotation",
       "specSection": 19,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Insert a table: number of columns and data rows, then its top-left corner (a title row and a header row come with it); then type the cells.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1100,6 +1122,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -5119,18 +5142,26 @@
       "autocadAliases": [
         "UNI"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "UNION",
+      "studioAliases": [
+        "UNI"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Join regions into one region (areas that do not touch stay separate parts of it).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_table_region.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5138,18 +5169,26 @@
       "autocadAliases": [
         "SU"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "SUBTRACT",
+      "studioAliases": [
+        "SU"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Cut regions out of others: first the regions to subtract from, then the regions to subtract.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_table_region.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5157,18 +5196,25 @@
       "autocadAliases": [
         "IN"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "INTERSECT",
+      "studioAliases": [
+        "IN"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Keep only the area that all the selected regions share.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -6118,6 +6164,29 @@
       "evidence": {
         "unit": [],
         "browser": []
+      }
+    },
+    {
+      "command": "TABLEDIT",
+      "autocadAliases": [],
+      "studioCommand": "TABLEDIT",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Edit a table: click a cell, then type its text (Enter) or choose an option — alignment, rows and columns, merging, column width, row height.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_table_region.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_table_region.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     }
   ]

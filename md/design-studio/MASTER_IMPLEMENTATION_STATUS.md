@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-edit` (worktree `wt-edit`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-table` (worktree `wt-table`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, draw commands (second set), and this batch (editing commands, second set).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, draw commands (second set), editing commands (second set), and this batch (tables and regions).
 
 ## Honest position
 
@@ -165,6 +165,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done (next batch): TABLE, REGION (+ UNION / SUBTRACT / INTERSECT); PEDIT per-vertex width, Tangent, Ltype gen; groups from DWG; the group dialog; grouping ARRAY / MIRROR / paste copies. | EDIT_COMMANDS_2.md |
 | Totals | Node: 437 tests, 432 pass, 5 TODO, 0 fail. Browser: e2e_edit2 21/21, command sweep 105/105, all earlier suites pass (TEST_REPORT §23). Commands verified: 103 / 279 = 36.9 %. |
 
+## Batch "Tables and regions" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| TABLE (columns, data rows, corner; title merged across, header; cells typed in the command line, one undo step) and TABLEDIT (Text, Empty, Align, rows and columns in and out, Merge / Unmerge, column width, row height). Rows grow to fit wrapped text. Grips for column widths and row heights; Properties (rows, columns, text height, size). Screen, PDF, EXPLODE, HATCH inside a cell; DXF as lines and text (reported). | `tests/studio_table_region.test.mjs` (16 tests) + `dev/e2e_table_region.mjs` (18 checks) |
+| REGION (closed polylines, circles, ellipses, closed splines, loops of lines and arcs; crossing loops refused), UNION, SUBTRACT, INTERSECT (written in the Studio: overlay of both outlines, shared edges and touching corners handled, arcs fitted back with their radius). BOUNDARY can make regions; HATCH picks a region's area with its holes; DXF as closed polylines (reported). | Same + command sweep (111) |
+| Fixed: closed two-vertex polylines with arcs drew half and DXF import dropped their second half. | Same |
+| The free `polygon-clipping` library was considered for the booleans; installing it was refused by the session's safety check, so the booleans are the Studio's own code. | — |
+| Not done: table styles, formulas / fields in cells, real ACAD_TABLE and REGION in DXF, MASSPROP, 3D solids for UNION / SUBTRACT / INTERSECT. | TABLE_REGION.md |
+| Totals | Node: 459 tests, 454 pass, 5 TODO, 0 fail. Browser: e2e_table_region 18/18, command sweep 111/111, all earlier suites pass (TEST_REPORT §24). Commands verified: 109 / 280 = 38.9 % (TABLEDIT added to the register). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -231,7 +242,7 @@ See OFFICE_STYLE_REFERENCE.md.
    (dynamic input, angle formats, linetype scale, annotative scale, selection cycling, the missing snaps).
 5. **Remaining draw commands:** ~~POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, BOUNDARY, WIPEOUT, DRAWORDER~~ **done 2026-12-02**
    (DRAW_COMMANDS_2.md). ~~MATCHPROP, ALIGN, PEDIT, GROUP, OVERKILL and REVERSE~~ **done 2026-12-02** (EDIT_COMMANDS_2.md).
-   Still to do: TABLE, REGION (with UNION / SUBTRACT / INTERSECT).
+   ~~TABLE, REGION (with UNION / SUBTRACT / INTERSECT)~~ **done 2026-12-02** (TABLE_REGION.md). Task 5 is complete.
 6. **Selection:** fence, polygon, previous, select similar, quick select.
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
@@ -244,6 +255,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```
