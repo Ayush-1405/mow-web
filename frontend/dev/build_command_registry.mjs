@@ -156,6 +156,7 @@ CENTERLINE|CL|Annotation|19
 DIMEDIT|DED|Annotation|19
 DIMTEDIT||Annotation|19
 DIMSTYLE|D,DST|Annotation|19
+-DIMSTYLE||Annotation|19
 DIMOVERRIDE|DOV|Annotation|19
 DIMREASSOCIATE|DRE|Annotation|19
 STYLE|ST|Annotation|19

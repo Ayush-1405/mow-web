@@ -15,7 +15,7 @@ import { evaluate } from "./expr.js";
 import * as LO from "./layout.js";
 import { parsePoint } from "./coords.js";
 import { defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
-import { validDimFormat } from "./dimformat.js";
+import * as DS from "./dimstyles.js";
 import { newTextProps, setCurrentTextStyle, styleOf } from "./textstyle.js";
 import { getVar, isSysvar, listVars, setVar, sysvarDef, textSizeOf } from "./sysvars.js";
 import * as GR from "./groups.js";
@@ -325,20 +325,14 @@ export function niceHeight(h) {
  * format (fmt), the linetype and lineweight of the dimension lines and the layer new dimensions go on.
  */
 export function dimProps(ctx) {
-  const st = ctx.drawing.doc.settings.dimStyle || {};
+  const doc = ctx.drawing.doc;
+  const st = DS.currentVars(doc);                                         // the current style with its overrides
   const worldPerPx = (ctx.view.pickTolerance?.() ?? 6) / ((ctx.view.pickPx?.() ?? 6) || 6);
-  const k = st.scale > 0 ? st.scale : 1;                                   // DIMSCALE
-  const h = st.textHeight > 0 ? st.textHeight * k : niceHeight(14 * worldPerPx);
   const layer = st.layer ? ctx.drawing.layerByName(st.layer) : null;      // like AutoCAD's DIMLAYER
-  return {
-    h, ...(st.arrow && st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(st.arrowSize > 0 ? { as: st.arrowSize * k } : {}),
-    ...(st.exe >= 0 ? { exe: st.exe * k } : {}), ...(st.exo >= 0 ? { exo: st.exo * k } : {}),          // DIMEXE / DIMEXO
-    ...(st.fmt && validDimFormat(st.fmt) ? { fmt: { ...st.fmt } } : {}),
-    ...(st.linetype && E.LINETYPES.includes(st.linetype) ? { linetype: st.linetype } : {}),
-    ...(E.LINEWEIGHTS.includes(st.lineweight) ? { lineweight: st.lineweight } : {}),
-    ...(layer ? { layer: layer.id } : {}),
-    ...(newTextProps(ctx.drawing.doc, "dim").style ? { style: newTextProps(ctx.drawing.doc, "dim").style } : {}),
-  };
+  const look = DS.dimLook(st, niceHeight(14 * worldPerPx), DS.currentName(doc));
+  const ts = newTextProps(doc, "dim").style;
+  if (ts) look.style = ts; else delete look.style;
+  return { ...look, ...(layer ? { layer: layer.id } : {}) };
 }
 const LAST = { offset: null, filletR: 0, chamferA: 0, chamferB: 0, chamferMethod: "D", chamferAngle: Math.PI / 4, lengthen: { mode: "delta", value: 0 }, polygonSides: 4, donut: { inner: 50, outer: 100 }, revcloud: { mode: "R", arc: 200 }, boundaryType: "polyline", table: { cols: 5, rows: 1, colW: null, lines: 1 }, overkill: { tol: 1e-6, ignore: [], overlap: true, endToEnd: false, polylines: true }, pedit: { fuzz: 0 }, hatch: { pattern: "ANSI31", scale: 20, angle: 0 } };
 
@@ -689,7 +683,9 @@ function* dimCommand(ctx, kind) {
     const m = G.mid(p1.point, p2.point);
     return Math.abs(at.y - m.y) >= Math.abs(at.x - m.x) ? 0 : Math.PI / 2;
   };
-  const make = (at) => ({ type: "dim", kind, p1: p1.point, p2: p2.point, at, rot: kind === "linear" ? linearRot(at) : 0, ...dimProps(ctx) });
+  // DIMUPT (Fit tab, "Place text manually"): the click that places the dimension line also places the text along it
+  const upt = !!DS.currentVars(ctx.drawing.doc).upt;
+  const make = (at) => ({ type: "dim", kind, p1: p1.point, p2: p2.point, at, rot: kind === "linear" ? linearRot(at) : 0, ...dimProps(ctx), ...(upt ? { tp: at } : {}) });
   for (;;) {
     const options = [...(kind === "linear" ? [opt("H", "Horizontal"), opt("V", "Vertical")] : []), opt("T", "Text height")];
     const r = yield { want: "point", prompt: "Specify dimension line location", options, noOrtho: true, preview: (p) => [make(p)] };
@@ -707,6 +703,65 @@ function* dimCommand(ctx, kind) {
     return;
   }
 }
+// -DIMSTYLE: AutoCAD's command-line dimension styles (the dialog is DIMSTYLE / D)
+def("-DIMSTYLE", "Dimension styles on the command line: Save the current settings as a style, Restore one, STatus, Variables, Apply to dimensions, ? to list.", function* (ctx) {
+  const doc = () => ctx.drawing.doc;
+  const say = (rows) => rows.forEach((r) => ctx.message(`${r.variable.padEnd(16)} ${String(r.a).padEnd(18)} ${r.description}`));
+  ctx.message(`Current dimension style: ${DS.currentName(doc())}${DS.hasOverrides(doc()) ? " (with overrides)" : ""}`);
+  const o = yield { want: "value", kind: "option", prompt: "Enter a dimension style option", options: [opt("S", "Save"), opt("R", "Restore"), opt("ST", "STatus"), opt("V", "Variables"), opt("A", "Apply"), opt("?", "?")], allowNone: true, defaultText: "Restore" };
+  const key = o.none ? "R" : o.option?.key;
+  if (key === "?") { ctx.message(`Dimension styles: ${DS.stylesOf(doc()).map((x) => x.name).join(", ")}`); return; }
+  if (key === "ST") { ctx.message(`Dimension variables now (${DS.currentName(doc())}${DS.hasOverrides(doc()) ? " with overrides" : ""}):`); say(DS.compareStyles(DS.currentVars(doc()))); return; }
+  if (key === "A") {
+    const r = yield { want: "selection", prompt: "Select objects" };
+    const ids = (r.ids || []).filter((id) => ctx.drawing.get(id)?.type === "dim" && ctx.drawing.isEditable(ctx.drawing.get(id)));
+    if (!ids.length) { ctx.message("No dimensions selected."); return; }
+    const n = DS.applyStyleToDims(ctx.drawing, ids, DS.currentName(doc()));
+    ctx.message(`${n} dimension(s) now in style ${DS.currentName(doc())}.`);
+    return;
+  }
+  if (key === "S") {
+    for (;;) {
+      const t = yield { want: "value", kind: "text", prompt: "Enter name for new dimension style or [?]", allowNone: true };
+      if (t.none || !t.value?.trim()) return;
+      const name = t.value.trim();
+      if (name === "?") { ctx.message(`Dimension styles: ${DS.stylesOf(doc()).map((x) => x.name).join(", ")}`); continue; }
+      const existing = DS.findStyle(doc(), name);
+      try {
+        if (existing) {
+          const k = yield { want: "value", kind: "option", prompt: "That name is already in use, redefine it?", options: [opt("Y", "Yes"), opt("N", "No")], allowNone: true, defaultText: "N" };
+          if (k.option?.key !== "Y") return;
+          const n = DS.modifyStyle(ctx.drawing, existing.name, DS.currentVars(doc()));
+          DS.setCurrent(ctx.drawing, existing.name);
+          ctx.message(`Dimension style ${existing.name} redefined${n ? `: ${n} dimension(s) updated` : ""}.`);
+        } else {
+          const err = DS.styleNameError(name, DS.stylesOf(doc()));
+          if (err) { ctx.message(err); continue; }
+          DS.createStyle(ctx.drawing, name, null, DS.currentVars(doc()));
+          DS.setCurrent(ctx.drawing, name);
+          ctx.message(`Dimension style ${name} saved and made current.`);
+        }
+      } catch (e) { ctx.message(e.message); }
+      return;
+    }
+  }
+  // Restore / Variables: a style by name, or Enter and pick a dimension (its style)
+  for (;;) {
+    const t = yield { want: "value", kind: "text", prompt: "Enter a dimension style name, [?] or <select dimension>", allowNone: true };
+    let name;
+    if (t.none || !t.value?.trim()) {
+      const r = yield* pickObject(ctx, "Select dimension", { types: ["dim"], what: "a dimension" });
+      if (!r.e) return;
+      name = r.e.dstyle || DS.STANDARD;
+    } else name = t.value.trim();
+    if (name === "?") { ctx.message(`Dimension styles: ${DS.stylesOf(doc()).map((x) => x.name).join(", ")}`); continue; }
+    const st = DS.findStyle(doc(), name);
+    if (!st) { ctx.message(`No dimension style named ${name}.`); continue; }
+    if (key === "V") { ctx.message(`Dimension style ${st.name}:`); say(DS.compareStyles(DS.savedVars(doc(), st.name))); return; }
+    try { DS.setCurrent(ctx.drawing, st.name); ctx.message(`Current dimension style: ${st.name}.`); } catch (e) { ctx.message(e.message); }
+    return;
+  }
+});
 def("DIMLINEAR", "Horizontal or vertical dimension between two points.", function* (ctx) { yield* dimCommand(ctx, "linear"); });
 def("DIMALIGNED", "Dimension parallel to the two points.", function* (ctx) { yield* dimCommand(ctx, "aligned"); });
 
@@ -1727,7 +1782,7 @@ def("SETVAR", "Show or change a system variable (OSMODE, GRIDUNIT, LUPREC, DIMTX
 for (const [name, help] of [
   ["UNDO", "Undo the last change."], ["REDO", "Redo the last undone change."], ["SAVE", "Save the drawing to the server."],
   ["LAYER", "Open the layer manager."], ["UNITS", "Drawing units and precision."], ["OSNAP", "Object snap, tracking and cursor settings."],
-  ["DIMSTYLE", "Dimension style: text height, arrows or ticks, arrow size (and apply to existing dimensions)."],
+  ["DIMSTYLE", "Dimension Style Manager: named styles (Set Current, New, Modify, Override, Compare) with AutoCAD's tabs: Lines, Symbols and Arrows, Text, Fit, Primary Units."],
   ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],

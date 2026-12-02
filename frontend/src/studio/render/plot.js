@@ -85,6 +85,10 @@ function addPath(ctx, view, e) {
   if (e.type === "spline") { E.curvePoints(e).forEach((p, i) => { const q = S(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); return; }
   if (e.type === "hatch") { for (const lp of e.loops) { lp.forEach((p, i) => { const q = S(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); } }
 }
+function polyPath(ctx, view, pts) {
+  pts.forEach((p, i) => { const q = view.toScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+  ctx.closePath();
+}
 function segsPath(ctx, view, segs) { for (const [a, b] of segs) { const p = view.toScreen(a), q = view.toScreen(b); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); } }
 function arcsPath(ctx, view, arcs) {
   for (const a of arcs) {
@@ -116,7 +120,7 @@ function drawText(ctx, view, t, ink) {
   ctx.textBaseline = V_BASE[t.vAlign] || "alphabetic";
   const y0 = t.vAlign === "middle" ? -((n - 1) * step) / 2 : t.vAlign === "bottom" ? -(n - 1) * step : 0;
   ctx.setLineDash([]);
-  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, f.css, !!t.stack));
+  lines.forEach((l, i) => fillTextLine(ctx, l, 0, y0 + i * step, size, f.css, t.stack || false));
   ctx.restore();
 }
 
@@ -134,14 +138,25 @@ function drawEntity(ctx, view, e, env, depth = 0) {
   if (e.type === "dim" || e.type === "leader") {
     const g = e.type === "dim" ? E.dimGeometry(e, env.units) : E.leaderGeometry(e);
     if (e.type === "dim") {
-      // dimension / extension lines (and an angle's arc) in the linetype; end marks solid
-      const lt = e.linetype || layer?.linetype || "continuous";
-      ctx.setLineDash((PLOT_DASH_MM[lt] || []).map((v) => v * env.k));
-      ctx.beginPath(); segsPath(ctx, view, g.segments.slice(0, g.lineCount)); arcsPath(ctx, view, g.arcs.filter((a) => a.a0 !== a.a1)); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath(); segsPath(ctx, view, g.segments.slice(g.lineCount)); ctx.stroke();
-    } else { ctx.setLineDash([]); ctx.beginPath(); segsPath(ctx, view, g.segments); if (g.arcs) arcsPath(ctx, view, g.arcs); ctx.stroke(); }
-    if (e.arrow === "dot" && g.arcs) for (const a of g.arcs) if (a.a0 === a.a1) { const c = view.toScreen(a.c); ctx.beginPath(); ctx.arc(c.x, c.y, a.r * view.scale, 0, G.TAU); ctx.fill(); }
+      // each part in its colour, linetype and lineweight (Dimension Style Manager); end marks, frames, centre marks solid
+      const partInk = (k) => { const c = E.dimPartStyle(e, k).color; return c ? plotInk({ color: c }, null, env.style) : ink; };
+      if (g.textFill) {
+        ctx.fillStyle = g.textFill.mode === 2 && g.textFill.color ? plotInk({ color: g.textFill.color }, null, env.style) : "#ffffff";
+        ctx.beginPath(); polyPath(ctx, view, g.textFill.pts); ctx.fill();
+      }
+      for (const part of g.parts) {
+        const ps = E.dimPartStyle(e, part.k);
+        const plt = ps.linetype || layer?.linetype || "continuous";
+        ctx.lineWidth = Math.max(MIN_LW_MM, ps.lineweight ?? layer?.lineweight ?? 0.25) * env.k; ctx.strokeStyle = partInk(part.k);
+        ctx.setLineDash((PLOT_DASH_MM[plt] || []).map((v) => v * env.k));
+        ctx.beginPath(); segsPath(ctx, view, part.segs); arcsPath(ctx, view, part.arcs); ctx.stroke();
+      }
+      ctx.setLineDash([]); ctx.fillStyle = partInk("mark");
+      for (const f of g.fills) { ctx.beginPath(); if (f.c) { const c = view.toScreen(f.c); ctx.arc(c.x, c.y, f.r * view.scale, 0, G.TAU); } else polyPath(ctx, view, f.pts); ctx.fill(); }
+      if (g.text) drawText(ctx, view, g.text, partInk("text"));
+      return;
+    }
+    ctx.setLineDash([]); ctx.beginPath(); segsPath(ctx, view, g.segments); if (g.arcs) arcsPath(ctx, view, g.arcs); ctx.stroke();
     if (g.text) drawText(ctx, view, g.text, ink);
     return;
   }

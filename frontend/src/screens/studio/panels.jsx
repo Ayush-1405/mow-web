@@ -1,14 +1,14 @@
 /* eslint-disable react-refresh/only-export-components -- small shared helpers live next to the dialogs */
 // Mood Design Studio — Properties panel, Layer manager, Units, Object snaps, Help.
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as G from "../../studio/core/geom.js";
 import * as E from "../../studio/core/entities.js";
 import * as C from "../../studio/core/curves.js";
 import * as H from "../../studio/core/hatch.js";
 import { newLayer } from "../../studio/core/document.js";
-import { addOfficeLayers, applyOfficeStandard, OFFICE_LAYERS } from "../../studio/core/office.js";
-import { formatDimValue } from "../../studio/core/dimformat.js";
+import { addOfficeLayers, OFFICE_LAYERS } from "../../studio/core/office.js";
 import * as TS from "../../studio/core/textstyle.js";
+import * as DS from "../../studio/core/dimstyles.js";
 import * as TB from "../../studio/core/table.js";
 import { missingFonts, resolveFont } from "../../studio/render/fonts.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
@@ -22,14 +22,21 @@ export const STD_COLORS = [["#ff0000", "Red"], ["#ffff00", "Yellow"], ["#00ff00"
 const VARIES = "*VARIES*";
 
 export function Modal({ title, onClose, children, foot, size }) {
+  const backRef = useRef(null);
   useEffect(() => {
-    // a key being recorded (Keyboard shortcuts › Add key) may be Esc: the recorder has it, not the dialog
-    const k = (e) => { if (e.key === "Escape" && !e.target?.closest?.("[data-keycapture]")) { e.stopPropagation(); onClose(); } };
+    // a key being recorded (Keyboard shortcuts › Add key) may be Esc: the recorder has it, not the dialog. With a dialog
+    // opened from another (Dimension Style Manager › Modify) only the top one closes.
+    const k = (e) => {
+      if (e.key !== "Escape" || e.target?.closest?.("[data-keycapture]")) return;
+      const all = document.querySelectorAll(".mds-modal-back");
+      if (backRef.current && all.length && all[all.length - 1] !== backRef.current) return;
+      e.stopPropagation(); onClose();
+    };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [onClose]);
   return (
-    <div className="mds-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={backRef} className="mds-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`mds-modal ${size || ""}`} role="dialog" aria-label={title}>
         <div className="mds-modal-head"><span>{title}</span><button type="button" className="mds-ico" onClick={onClose} aria-label="Close">✕</button></div>
         <div className="mds-modal-body">{children}</div>
@@ -145,17 +152,28 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
   const dimSection = dims ? (
     <>
       <div className="mds-psec">{dims.length > 1 ? `Dimensions (${dims.length})` : "Dimension style"}</div>
+      {(() => {
+        // the named style (Dimension Style Manager): choosing one gives the dimensions that style's look, as AutoCAD
+        const names = sel.map((e) => DS.findStyle(d.doc, e.dstyle || DS.STANDARD)?.name || DS.STANDARD);
+        const v = names.every((n) => n === names[0]) ? names[0] : VARIES;
+        return (
+          <Row label="Dim style"><span className="v"><select aria-label="Dim style" data-testid="prop-dimstyle" disabled={ro} value={v}
+            onChange={(ev) => { if (ev.target.value === VARIES) return; try { DS.applyStyleToDims(d, sel.map((e) => e.id), ev.target.value); setErr(null); } catch (x) { setErr(x.message); } }}>
+            {v === VARIES && <option value={VARIES}>{VARIES}</option>}
+            {DS.stylesOf(d.doc).map((st) => <option key={st.name} value={st.name}>{st.name}</option>)}
+          </select></span></Row>);
+      })()}
       <Row label="Text height"><EditField readOnly={ro} text={common("h") === VARIES ? VARIES : fl(common("h"))} parse={pl}
         onCommit={(v) => (v > 0 ? bulk("h", v) : (setErr("The height must be greater than zero."), "x"))} /></Row>
       <Row label="Arrows"><span className="v"><select disabled={ro} value={common("arrow") === VARIES ? VARIES : common("arrow") || "arrow"}
         onChange={(ev) => apply("Properties", () => sel.map((e) => { const { arrow: _a, ...rest } = e; return ev.target.value === "arrow" ? rest : { ...rest, arrow: ev.target.value }; }))}>
         {common("arrow") === VARIES && <option value={VARIES}>{VARIES}</option>}
-        <option value="arrow">Arrowheads</option><option value="tick">Architectural ticks</option><option value="dot">Dots</option>
+        {DS.ARROWHEADS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
       </select></span></Row>
       <Row label="Arrow size"><EditField readOnly={ro} text={common("as") === VARIES ? VARIES : common("as") ? fl(common("as")) : ""}
         parse={(t) => (String(t).trim() === "" ? { ok: true, value: 0 } : pl(t))}
         onCommit={(v) => apply("Properties", () => sel.map((e) => { const { as: _s, ...rest } = e; return v > 0 ? { ...rest, as: v } : rest; }))} /></Row>
-      <div className="mds-pnote">Leave Arrow size empty to match the text height. Format &gt; Dimension style (D) sets these for the whole drawing.</div>
+      <div className="mds-pnote">Leave Arrow size empty to match the text height. Changes here are this dimension&apos;s own (AutoCAD&apos;s overrides); Format &gt; Dimension style (D) changes a whole style.</div>
     </>
   ) : null;
 
@@ -524,112 +542,6 @@ export function TextStyleDialog({ ctl, onClose }) {
         Fonts this computer does not have (shown with a substitute; install them to see the drawing as in AutoCAD): {missing.map((m) => `${m.font} → ${m.substitute} (${m.styles.join(", ")})`).join("; ")}.
       </div>}
       <p className="mds-note">Fonts come from this computer; nothing is downloaded. In PDFs, Arial / Times New Roman / Courier New use the PDF's own fonts; other fonts are embedded when their licence allows it, otherwise printed in Helvetica at the same width (the plot report lists them).</p>
-    </Modal>
-  );
-}
-
-export function DimStyleDialog({ ctl, onClose }) {
-  const d = ctl.drawing;
-  const units = d.doc.settings.units;
-  const inUnit = defaultInputUnit(units.format);
-  const st = d.doc.settings.dimStyle || {};
-  const f0 = st.fmt || null;
-  const [h, setH] = useState(st.textHeight > 0 ? formatLength(st.textHeight, units) : "");
-  const [arrow, setArrow] = useState(st.arrow || "arrow");
-  const [as, setAs] = useState(st.arrowSize > 0 ? formatLength(st.arrowSize, units) : "");
-  // number format: "units" (follow Format > Units), dec, frac, arch
-  const [kind, setKind] = useState(f0?.kind || "units");
-  const [decUnit, setDecUnit] = useState(f0?.kind === "dec" ? f0.unit : "mm");
-  const [prec, setPrec] = useState(f0?.kind === "dec" ? f0.prec : 0);
-  const [den, setDen] = useState(f0 && f0.kind !== "dec" ? f0.den : 2);
-  const [stack, setStack] = useState(!!f0?.stack);
-  const [lt, setLt] = useState(st.linetype || "");
-  const [lw, setLw] = useState(st.lineweight > 0 ? String(st.lineweight) : "");
-  const [layer, setLayer] = useState(st.layer && d.layerByName(st.layer) ? d.layerByName(st.layer).name : "");
-  const [tstyle, setTstyle] = useState(TS.styleOf(d.doc.textStyles, st.textStyle).name);
-  const [applyAll, setApplyAll] = useState(true);
-  const [err, setErr] = useState(null);
-  const count = Object.values(d.doc.entities).filter((e) => e.type === "dim").length;
-  const len = (t) => { if (!String(t).trim()) return { ok: true, value: 0 }; const r = parseLength(t, inUnit); return r.ok && r.mm > 0 ? { ok: true, value: r.mm } : { ok: false }; };
-  const fmt = kind === "units" ? null
-    : kind === "dec" ? { kind: "dec", unit: decUnit, prec: Number(prec), trim: true, rnd: 0, mark: decUnit === "in" ? "\"" : decUnit === "ft" ? "'" : "" }
-      : kind === "frac" ? { kind: "frac", den: Number(den), rnd: 0, ...(stack ? { stack: true } : {}) }
-        : { kind: "arch", den: Number(den), rnd: 0, sep: "-", zeroFt: false, ...(stack ? { stack: true } : {}) };
-  const sample = 2070.1;   // 81.5"
-  const save = () => {
-    const th = len(h), az = len(as);
-    if (!th.ok) { setErr("Text height must be a length greater than zero (or empty for automatic)."); return; }
-    if (!az.ok) { setErr("Arrow size must be a length greater than zero (or empty)."); return; }
-    const next = { ...(th.value ? { textHeight: th.value } : {}), arrow, ...(az.value ? { arrowSize: az.value } : {}), ...(fmt ? { fmt } : {}),
-      ...(lt ? { linetype: lt } : {}), ...(lw ? { lineweight: Number(lw) } : {}), ...(layer ? { layer } : {}), ...(tstyle.toUpperCase() !== "STANDARD" ? { textStyle: tstyle } : {}) };
-    try {
-      d.transact("Dimension style", (tx) => {
-        tx.set("settings.dimStyle", next);
-        if (applyAll) for (const e of Object.values(d.doc.entities)) {
-          if (e.type !== "dim") continue;
-          const { arrow: _a, as: _s, fmt: oldFmt, style: _ts, ...rest } = e;
-          const keepFmt = e.kind === "angular" ? {} : fmt ? { fmt } : {};
-          tx.update({ ...rest, ...(th.value ? { h: th.value } : {}), ...(arrow !== "arrow" ? { arrow } : {}), ...(az.value ? { as: az.value } : {}), ...(e.kind === "angular" && oldFmt ? { fmt: oldFmt } : keepFmt),
-            linetype: lt || null, lineweight: lw ? Number(lw) : null, ...(tstyle.toUpperCase() !== "STANDARD" ? { style: tstyle } : {}) });
-        }
-      });
-      onClose();
-    } catch (e) { setErr(e.message); }
-  };
-  const office = () => {
-    try {
-      const r = applyOfficeStandard(d, { restyleDims: applyAll });
-      ctl.engine?.log?.(`Office standard: dimension style set${r.layersAdded.length ? `, layers added: ${r.layersAdded.join(", ")}` : ""}${r.stylesAdded.length ? `, text styles added: ${r.stylesAdded.join(", ")}` : ""}${r.dimsChanged ? `, ${r.dimsChanged} dimension${r.dimsChanged === 1 ? "" : "s"} restyled` : ""}.`);
-      onClose();
-    } catch (e) { setErr(e.message); }
-  };
-  const row = { display: "flex", gap: 8, padding: "4px 0", alignItems: "center" };
-  const lab = { width: 130 };
-  let preview = "";
-  try { preview = fmt ? formatDimValue(sample, fmt) : E.dimText(sample, units); } catch { preview = ""; }
-  return (
-    <Modal title="Dimension style" size="narrow" onClose={onClose}
-      foot={<>{!ctl.readOnly && <button type="button" className="mds-btn" title="Office layers (dim red, text magenta, walls grey…) and the office dimension look: dashed lines, dots, 3&quot; text, inches with stacked ½" onClick={office}>Use office standard</button>}
-        <span style={{ flex: 1 }} /><button type="button" className="mds-btn" onClick={onClose}>Cancel</button><button type="button" className="mds-btn primary" onClick={save}>Save</button></>}>
-      {err && <div className="mds-perr">{err}</div>}
-      <label style={row}><span style={lab}>Text height</span>
-        <input aria-label="Text height" value={h} placeholder="automatic" onChange={(e) => setH(e.target.value)} /></label>
-      <p className="mds-note">Empty = automatic: new dimensions get text that is readable at the zoom you draw them at. For plans plotted at 1:50, 2.5 mm on paper = 125 mm.</p>
-      <label style={row}><span style={lab}>Ends</span>
-        <select aria-label="Ends" value={arrow} onChange={(e) => setArrow(e.target.value)}>
-          <option value="arrow">Arrowheads</option><option value="tick">Architectural ticks</option><option value="dot">Dots</option>
-        </select></label>
-      <label style={row}><span style={lab}>Arrow size</span>
-        <input aria-label="Arrow size" value={as} placeholder="same as text" onChange={(e) => setAs(e.target.value)} /></label>
-      <label style={row}><span style={lab}>Text style</span>
-        <select aria-label="Dimension text style" value={tstyle} onChange={(e) => setTstyle(e.target.value)}>{(d.doc.textStyles || []).map((x) => <option key={x.name} value={x.name}>{x.name} ({x.font})</option>)}</select></label>
-      <div className="mds-psec" style={{ marginTop: 6 }}>Numbers</div>
-      <label style={row}><span style={lab}>Format</span>
-        <select aria-label="Number format" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="units">As the drawing units (Format &gt; Units)</option><option value="dec">Decimal</option>
-          <option value="frac">Inches with fractions (81 1/2&quot;)</option><option value="arch">Feet and inches (6&apos;-9 1/2&quot;)</option>
-        </select></label>
-      {kind === "dec" && <>
-        <label style={row}><span style={lab}>Unit</span>
-          <select aria-label="Dimension unit" value={decUnit} onChange={(e) => setDecUnit(e.target.value)}>{["mm", "cm", "m", "in", "ft"].map((u) => <option key={u}>{u}</option>)}</select></label>
-        <label style={row}><span style={lab}>Decimal places</span>
-          <select aria-label="Decimal places" value={String(prec)} onChange={(e) => setPrec(Number(e.target.value))}>{[0, 1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>
-      </>}
-      {(kind === "frac" || kind === "arch") && <>
-        <label style={row}><span style={lab}>Round to</span>
-          <select aria-label="Fraction" value={String(den)} onChange={(e) => setDen(Number(e.target.value))}>{[1, 2, 4, 8, 16, 32, 64].map((x) => <option key={x} value={String(x)}>{x === 1 ? "whole inches" : `1/${x}"`}</option>)}</select></label>
-        <label style={row}><input type="checkbox" aria-label="Stacked fractions" checked={stack} onChange={(e) => setStack(e.target.checked)} /> Stacked fractions (½ drawn as a small 1 over 2, as AutoCAD)</label>
-      </>}
-      {preview && <p className="mds-note">Example: 81.5&quot; (2070.1 mm) reads <strong data-testid="dim-format-preview">{preview}</strong>.</p>}
-      <div className="mds-psec" style={{ marginTop: 6 }}>Lines and layer</div>
-      <label style={row}><span style={lab}>Dimension lines</span>
-        <select aria-label="Dimension linetype" value={lt} onChange={(e) => setLt(e.target.value)}><option value="">By layer</option>{E.LINETYPES.map((t) => <option key={t}>{t}</option>)}</select>
-        <select aria-label="Dimension lineweight" value={lw} onChange={(e) => setLw(e.target.value)}><option value="">By layer</option>{E.LINEWEIGHTS.map((w) => <option key={w} value={String(w)}>{w.toFixed(2)} mm</option>)}</select></label>
-      <label style={row}><span style={lab}>New dimensions on</span>
-        <select aria-label="Dimension layer" value={layer} onChange={(e) => setLayer(e.target.value)}><option value="">The current layer</option>{d.doc.layers.map((l) => <option key={l.id} value={l.name}>{l.name}</option>)}</select></label>
-      <label style={{ display: "flex", gap: 8, padding: "6px 0" }}><input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} />
-        Also change the {count} existing dimension{count === 1 ? "" : "s"} in this drawing</label>
-      <p className="mds-note">The text and the end marks are always solid; the linetype is for the dimension and extension lines.</p>
     </Modal>
   );
 }

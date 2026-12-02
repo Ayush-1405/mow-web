@@ -42,7 +42,8 @@ test("the drawing's dimension style wins: height, ticks, arrow size", () => {
   const tick = g.segments.find(([a, b]) => G.samePoint(G.mid(a, b), { x: 0, y: -600 }) && Math.abs(G.dist(a, b) - 50) < 1e-9);
   assert.ok(tick, "tick at the start");
   close(Math.abs(G.normAngle(G.angleOf(tick[0], tick[1])) % Math.PI), Math.PI / 4);
-  assert.deepEqual(dimProps({ drawing, view: { pickTolerance: () => 1 } }), { h: 125, arrow: "tick", as: 50 });
+  // dv: the dimension follows the style rules (fit, text placement); empty = every rule at its default
+  assert.deepEqual(dimProps({ drawing, view: { pickTolerance: () => 1 } }), { h: 125, arrow: "tick", as: 50, dv: {} });
 });
 
 test("dots explode into circles; scaling a dimension scales its arrow size; unknown marks are refused", () => {

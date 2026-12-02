@@ -10,6 +10,8 @@ import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../co
 import { MAX_GROUP_NAME, anonymousName, checkGroupName, newGroupId } from "../core/groups.js";
 import { aciHex, cleanText, mtextPlain } from "./acad.js";
 import { formatDimValue, inferDimFormats } from "../core/dimformat.js";
+import * as DS from "../core/dimstyles.js";
+import { arrowBlockFactor, arrowOfBlock } from "../core/dimstyles.js";
 import { isShx, sanitizeTextStyles, styleFromAcad } from "../core/textstyle.js";
 
 export const DXF_VERSIONS = { AC1009: "R12", AC1012: "R13", AC1014: "R14", AC1015: "2000", AC1018: "2004", AC1021: "2007", AC1024: "2010", AC1027: "2013", AC1032: "2018" };
@@ -668,12 +670,21 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   // Each dimension's block holds the text AutoCAD drew. Per dimension style, the format that reproduces the most of those
   // texts is found (core/dimformat.js); dimensions it reproduces stay live, the others keep AutoCAD's text as written.
   const PREFIX = /^(?:R|\u00d8|%%[cC])\s*/;
+  // the style's prefix / suffix (DIMPOST "prefix<>suffix"): taken off the drawn text before its number format is worked out
+  const postOf = (style) => {
+    const p = dxf.dimstyles.get(String(style || "STANDARD").toUpperCase())?.dimpost;
+    if (!p || !p.includes("<>")) return null;
+    const [prefix, suffix] = p.split("<>");
+    return prefix || suffix ? { prefix, suffix } : null;
+  };
   const drawnText = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
     const t = b?.entities.find((x) => (x.type === "MTEXT" || x.type === "TEXT") && x.data);
     if (!t) return null;
-    const v = t.type === "MTEXT" ? mtextPlain(decodeU(t.data.text)) : cleanText(decodeU(t.data.text));
-    return v.replace(/\n/g, " ").replace(PREFIX, "").trim();
+    let v = (t.type === "MTEXT" ? mtextPlain(decodeU(t.data.text)) : cleanText(decodeU(t.data.text))).replace(/\n/g, " ").trim();
+    const post = postOf(d.style);
+    if (post && v.startsWith(post.prefix) && v.endsWith(post.suffix) && v.length > post.prefix.length + post.suffix.length) v = v.slice(post.prefix.length, v.length - post.suffix.length);
+    return v.replace(PREFIX, "").trim();
   };
   const overridden = (d) => !!d.text && d.text !== "<>" && d.text !== " ";
   /** AutoCAD drew this dimension's fraction stacked (an MTEXT \S1/2; in its block). */
@@ -682,7 +693,6 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     return !!b?.entities.some((x) => x.type === "MTEXT" && /\\S[^;]*[/#^][^;]*;/.test(String(x.data?.text || "")));
   };
   /** Text height and end marks exactly as drawn in a dimension's block (AutoCAD's arrow blocks or a filled SOLID). */
-  const ARROW_BLOCKS = { _DOT: "dot", _DOTSMALL: "dot", _DOTBLANK: "dot", _ARCHTICK: "tick", _OBLIQUE: "tick", _INTEGRAL: "tick" };
   const drawnDim = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
     if (!b) return null;
@@ -692,9 +702,10 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       // the dimension and extension lines: their own linetype and lineweight (the office dashes them, 0.13 mm)
       if (x.type === "LINE" && lt === null) { lt = studioLinetype(x.linetype) || ""; lw = x.lineweight >= 0 ? x.lineweight / 100 : null; }
       if (!arrow && x.type === "INSERT" && x.data) {
-        const kind = ARROW_BLOCKS[String(x.data.block).toUpperCase()];
+        // AutoCAD's arrow blocks (_DOT, _ARCHTICK, _OPEN …): the kind by name, the size from the insert's scale
+        const kind = arrowOfBlock(x.data.block);
         const s = Math.abs(x.data.sx || 1);
-        if (kind) { arrow = kind; as = kind === "dot" ? s * 1.25 : kind === "tick" ? s * Math.SQRT2 : s; }
+        if (kind) { arrow = kind; as = s * arrowBlockFactor(kind); }
       }
       if (!arrow && x.type === "SOLID") arrow = "arrow";
     }
@@ -731,6 +742,9 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     }
     const base = { type: "dim", ...p, h: st.h, ...(st.as ? { as: st.as } : {}), ...(st.arrow !== "arrow" ? { arrow: st.arrow } : {}), ...(text ? { text: text.slice(0, 200) } : {}) };
     const dsn = styleName(st.ts); if (dsn) base.style = dsn;        // the text style AutoCAD drew the number in
+    // the dimension style it belongs to (as the DIMSTYLE table spells it)
+    const dst = String(dxf.dimstyles.get(String(d.style || "").toUpperCase())?.name || d.style || "").trim();
+    if (dst && dst.toUpperCase() !== "STANDARD" && !DS.styleNameError(dst)) base.dstyle = dst;
     // the lines AutoCAD drew carry their own linetype / lineweight when the dimension itself is ByLayer
     if (st.lt && !base.linetype) base.linetype = st.lt;
     if (st.lw > 0 && (base.lineweight === null || base.lineweight === undefined) && E.LINEWEIGHTS.includes(st.lw)) base.lineweight = st.lw;
@@ -740,7 +754,8 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       const drawn = drawnText(d);
       const same = (f) => formatDimValue(d.measure * k, f.fmt).replace(/\s+/g, " ") === drawn.replace(/\s+/g, " ");
       const f = !drawn || !Number.isFinite(d.measure) ? list[0] : list.find(same);
-      if (f) base.fmt = stackStyles.has(String(d.style || "")) && f.fmt.kind !== "dec" ? { ...f.fmt, stack: true } : f.fmt;
+      const post = postOf(d.style);
+      if (f) base.fmt = { ...(stackStyles.has(String(d.style || "")) && f.fmt.kind !== "dec" ? { ...f.fmt, stack: true } : f.fmt), ...(post?.prefix ? { prefix: post.prefix } : {}), ...(post?.suffix ? { suffix: post.suffix } : {}) };
       else if (drawn && list.length) {
         base.text = (d.dimType === 4 ? "R" : d.dimType === 3 ? "\u00d8" : "") + drawn.slice(0, 190);
         fixed = "drawn";
@@ -792,20 +807,37 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
     doc.groups[id] = { id, name: unnamed ? anonymousName(doc) : name, desc: g.desc.slice(0, 1000), unnamed, ids };
     bump("imported", "groups");
   }
-  // the drawing's dimension style = the look of its most common dimension, so dimensions drawn in the Studio match the
-  // ones that came from AutoCAD (text height, ends, number format, dashed lines, layer)
+  // named dimension styles (AutoCAD's DIMSTYLE table): each style used by dimensions comes in with the look of its most
+  // common dimension (text height, ends, number format, dashed lines, layer), so dimensions drawn in the Studio match the
+  // ones that came from AutoCAD. The current style is the file's $DIMSTYLE when dimensions use it, else the most used.
   {
-    const tally = new Map();
+    const per = new Map();                         // style name → Map(look → count)
     for (const e of Object.values(doc.entities)) {
       if (e.type !== "dim" || e.kind === "angular") continue;
       const st = { textHeight: e.h, arrow: e.arrow || "arrow", ...(e.as > 0 ? { arrowSize: e.as } : {}), ...(e.fmt ? { fmt: e.fmt } : {}),
         ...(e.linetype ? { linetype: e.linetype } : {}), ...(e.lineweight > 0 ? { lineweight: e.lineweight } : {}), ...(e.style ? { textStyle: e.style } : {}),
         layer: doc.layers.find((l) => l.id === e.layer)?.name };
-      const key = JSON.stringify(st);
-      tally.set(key, (tally.get(key) || 0) + 1);
+      const name = e.dstyle || "Standard", key = JSON.stringify(st);
+      if (!per.has(name)) per.set(name, new Map());
+      per.get(name).set(key, (per.get(name).get(key) || 0) + 1);
     }
-    const best = [...tally].sort((a, b) => b[1] - a[1])[0];
-    if (best) { const st = JSON.parse(best[0]); if (!st.layer) delete st.layer; doc.settings.dimStyle = st; report.dimStyle = { ...st, used: best[1] }; }
+    const styles = [], used = new Map();
+    for (const [name, tally] of per) {
+      const best = [...tally].sort((a, b) => b[1] - a[1])[0];
+      const st = JSON.parse(best[0]); if (!st.layer) delete st.layer;
+      styles.push({ name, ...st });
+      used.set(name, [...tally.values()].reduce((a, b) => a + b, 0));
+    }
+    if (styles.length) {
+      const list = DS.sanitizeDimStyles(styles.sort((a, b) => (a.name === "Standard" ? -1 : b.name === "Standard" ? 1 : 0)), null);
+      const hdr = String(dxf.header.$DIMSTYLE || "");
+      const cur = list.find((x) => used.has(x.name) && x.name.toUpperCase() === hdr.toUpperCase())
+        || list.filter((x) => used.has(x.name)).sort((a, b) => used.get(b.name) - used.get(a.name))[0] || list[0];
+      doc.dimStyles = list;
+      doc.settings.dimStyle = { ...cur };
+      const { name: _n, ...look } = cur;
+      report.dimStyle = { ...look, name: cur.name, used: used.get(cur.name) || 0, styles: list.length };
+    }
   }
   report.layers = doc.layers.length;
   report.blocksUsed = Object.keys(doc.blocks).length;

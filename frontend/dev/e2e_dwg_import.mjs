@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { removeProfile } from "./edgeProfile.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const URL0 = "http://localhost:5199/dev/studio-harness.html#home";
@@ -83,5 +84,6 @@ try {
   console.log(`\n${results.length - failed}/${results.length} checks passed. Screenshots: ${OUT}`);
   try { ws?.close(); } catch { /* ignore */ }
   edge.kill();
+  await removeProfile(profile);                // the temp Edge profile goes too (they once filled the disk)
   process.exit(failed ? 1 : 0);
 }

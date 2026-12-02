@@ -9,6 +9,9 @@ import * as H from "../core/hatch.js";
 import { aciHex } from "./acad.js";
 import { isShx, sanitizeTextStyles } from "../core/textstyle.js";
 import { liveGroups, members } from "../core/groups.js";
+import * as DS from "../core/dimstyles.js";
+import * as DF from "../core/dimformat.js";
+import { arrowBlockFactor, arrowBlockName, arrowOfBlock } from "../core/dimstyles.js";
 
 export const EXPORT_UNITS = { mm: { mm: 1, insunits: 4, metric: 1 }, cm: { mm: 10, insunits: 5, metric: 1 }, m: { mm: 1000, insunits: 6, metric: 1 }, in: { mm: 25.4, insunits: 1, metric: 0 }, ft: { mm: 304.8, insunits: 2, metric: 0 } };
 const R2D = 180 / Math.PI;
@@ -250,25 +253,30 @@ export function documentToDxf(doc, { unit = null } = {}) {
         if (g.text) g.text = { ...g.text, value: E.dimGeometry(e0, doc.settings?.units).text.value };
         const name = `*D${++dimBlockSeq}`;
         const ents = [];
-        // end marks are written as AutoCAD does: inserts of its standard arrow blocks (_DOT, _ARCHTICK), so AutoCAD and
-        // a re-import both see which kind they are. The tick strokes are the segments a dot version does not have.
-        let ticks = new Set();
-        if (e.arrow === "tick") {
-          const plain = new Set(E.dimGeometry({ ...e, arrow: "dot" }, doc.settings?.units).segments.map(([a, b]) => `${a.x},${a.y},${b.x},${b.y}`));
-          ticks = new Set(g.segments.filter(([a, b]) => !plain.has(`${a.x},${a.y},${b.x},${b.y}`)));
+        // each part with its own colour / linetype / lineweight (Dimension Style Manager); end marks as AutoCAD writes them:
+        // inserts of its standard arrow blocks for dots and ticks (so AutoCAD and a re-import see which kind they are),
+        // the drawn shape for the others (closed filled arrows as SOLIDs, as AutoCAD's own block holds them)
+        const look = (k) => { const ps = E.dimPartStyle(e, k); return { color: ps.color, linetype: k === "mark" || k === "frame" ? null : ps.linetype, lineweight: k === "mark" || k === "frame" ? null : ps.lineweight }; };
+        const put = (k, segs, arcs) => {
+          for (const [a, b] of segs) ents.push({ type: "line", layer: e.layer, a, b, ...look(k) });
+          for (const ar of arcs) {
+            if (Math.abs(G.ccwSweep(ar.a0, ar.a1)) < 1e-12 || Math.abs(ar.a1 - ar.a0 - G.TAU) < 1e-9) ents.push({ type: "circle", layer: e.layer, c: ar.c, r: ar.r, ...look(k) });
+            else ents.push({ type: "arc", layer: e.layer, c: ar.c, r: ar.r, a0: ar.a0, a1: ar.a1, ...look(k) });
+          }
+        };
+        for (const part of g.parts) if (part.k !== "mark") put(part.k, part.segs, part.arcs);
+        for (const m of g.marks) {
+          const bn = arrowBlockName(m.type);
+          if (bn) {
+            // AutoCAD's arrow blocks point right with the tip at the origin: turned so their tail lies along dir
+            arrowBlocks.add(bn);
+            ents.push({ type: "_arrow", layer: e.layer, block: bn, p: m.tip, s: m.s / arrowBlockFactor(m.type), rot: Math.atan2(m.dir.y, m.dir.x) - Math.PI, color: look("mark").color });
+            continue;
+          }
+          // closed filled (no block in AutoCAD either): a SOLID
+          for (const f of E.endMarkGeometry(m.tip, m.dir, m.type, m.s).fills) ents.push({ type: "solid", layer: e.layer, pts: f.pts, ...look("mark") });
         }
-        // dimension / extension lines carry the dimension's linetype and lineweight, as AutoCAD draws them (DIMLTYPE)
-        const look = { linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
-        g.segments.forEach((sg, i) => {
-          const [a, b] = sg;
-          if (ticks.has(sg)) { arrowBlocks.add("_ARCHTICK"); ents.push({ type: "_arrow", layer: e.layer, block: "_ARCHTICK", p: G.mid(a, b), s: G.dist(a, b) / Math.SQRT2, rot: G.angleOf(a, b) - Math.PI / 4 }); }
-          else ents.push({ type: "line", layer: e.layer, color: null, a, b, ...(i < g.lineCount ? look : {}) });
-        });
-        for (const ar of g.arcs) {
-          if (Math.abs(ar.a1 - ar.a0) < 1e-12) { arrowBlocks.add("_DOT"); ents.push({ type: "_arrow", layer: e.layer, block: "_DOT", p: ar.c, s: ar.r / 0.25, rot: 0 }); }
-          else ents.push({ type: "arc", layer: e.layer, color: null, c: ar.c, r: ar.r, a0: ar.a0, a1: ar.a1, ...look });
-        }
-        if (g.text) ents.push({ type: "text", layer: e.layer, color: null, ...g.text });
+        if (g.text) ents.push({ type: "text", layer: e.layer, ...g.text, color: look("text").color });
         anon.push({ name, ents });
         common("DIMENSION", owner, e, "AcDbDimension");
         w(2, name);
@@ -282,7 +290,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
         wi(70, 32 + kinds[e.kind]);
         // DIMLFAC: AutoCAD would re-measure without the factor, so the scaled value is written as the dimension's text
         w(1, e.text ? dxfString(e.text) : e.fmt?.lfac > 0 && e.fmt.lfac !== 1 && g.text ? dxfString(g.text.value) : "");
-        w(3, "Standard");
+        w(3, dxfString(DS.findStyle(doc, e.dstyle || "Standard")?.name || "Standard"));
         if (Number.isFinite(g.len)) w(42, e.kind === "angular" ? g.len : g.len);
         if (e.kind === "linear" || e.kind === "aligned") {
           w(100, "AcDbAlignedDimension"); xy(13, e.p1); xy(14, e.p2);
@@ -377,18 +385,40 @@ export function documentToDxf(doc, { unit = null } = {}) {
       }
       if (be.type === "text") { writeText(be, br, be); continue; }
       if (be.type === "line") { common("LINE", br, be, "AcDbLine"); xy(10, be.a); xy(11, be.b); continue; }
-      if (be.type === "arc") { common("ARC", br, be, "AcDbCircle"); xy(10, be.c); w(40, be.r); w(100, "AcDbArc"); w(50, G.normAngle(be.a0) * R2D); w(51, G.normAngle(be.a1) * R2D); }
+      if (be.type === "arc") { common("ARC", br, be, "AcDbCircle"); xy(10, be.c); w(40, be.r); w(100, "AcDbArc"); w(50, G.normAngle(be.a0) * R2D); w(51, G.normAngle(be.a1) * R2D); continue; }
+      if (be.type === "circle") { common("CIRCLE", br, be, "AcDbCircle"); xy(10, be.c); w(40, be.r); continue; }
+      if (be.type === "solid") {
+        // SOLID corners go 1, 2, 4, 3 around the shape; a triangle repeats its last corner
+        const [p0, p1, p2, p3 = be.pts[2]] = be.pts;
+        common("SOLID", br, be, "AcDbTrace"); xy(10, p0); xy(11, p1); xy(12, p3); xy(13, p2);
+        continue;
+      }
+      if (be.type === "donut") { writeLw(br, be, [{ x: be.c.x - be.r / 2, y: be.c.y }, { x: be.c.x + be.r / 2, y: be.c.y }], true, [1, 1], be.r); continue; }
     }
     blockEnd(br);
   }
-  // AutoCAD's standard arrow blocks, at unit size: _DOT = a filled dot of diameter 0.5; _ARCHTICK = a heavy 45° stroke
+  // AutoCAD's standard arrow blocks, at unit size: _DOT = a filled dot of diameter 0.5; _ARCHTICK = a heavy 45° stroke;
+  // the others drawn as the Studio draws them
   const arrowRecs = [];
   for (const nm of arrowBlocks) {
     const br = h(); arrowRecs.push([nm, br]);
     blockHead(nm, br, 0, { x: 0, y: 0 });
     const lay = { layer: zeroLayerId, color: null };
     if (nm === "_DOT") writeLw(br, lay, [{ x: -0.125, y: 0 }, { x: 0.125, y: 0 }], true, [1, 1], 0.25);
-    else writeLw(br, lay, [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }], false, null, 0.15);
+    else if (nm === "_ARCHTICK") writeLw(br, lay, [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }], false, null, 0.15);
+    else {
+      // the others as the Studio draws them, at AutoCAD's unit size: tip at the origin, pointing right (tail along -x)
+      const k = arrowOfBlock(nm), mg = E.endMarkGeometry({ x: 0, y: 0 }, { x: -1, y: 0 }, k, arrowBlockFactor(k));
+      for (const [a, b] of mg.segs) { common("LINE", br, lay, "AcDbLine"); xy(10, a); xy(11, b); }
+      for (const ar of mg.arcs) {
+        if (Math.abs(ar.a1 - ar.a0 - G.TAU) < 1e-9) { common("CIRCLE", br, lay, "AcDbCircle"); xy(10, ar.c); w(40, ar.r); }
+        else { common("ARC", br, lay, "AcDbCircle"); xy(10, ar.c); w(40, ar.r); w(100, "AcDbArc"); w(50, G.normAngle(ar.a0) * R2D); w(51, G.normAngle(ar.a1) * R2D); }
+      }
+      for (const f of mg.fills) {
+        if (f.c) writeLw(br, lay, [{ x: f.c.x - f.r / 2, y: f.c.y }, { x: f.c.x + f.r / 2, y: f.c.y }], true, [1, 1], f.r);
+        else { const [p0, p1, p2, p3 = f.pts[2]] = f.pts; common("SOLID", br, lay, "AcDbTrace"); xy(10, p0); xy(11, p1); xy(12, p3); xy(13, p2); }
+      }
+    }
     blockEnd(br);
   }
   w(0, "ENDSEC");
@@ -475,10 +505,36 @@ export function documentToDxf(doc, { unit = null } = {}) {
   table("VIEW", H_.view, 0); w(0, "ENDTAB");
   table("UCS", H_.ucs, 0); w(0, "ENDTAB");
   table("APPID", H_.appid, 1); rec("APPID", H_.appid, "AcDbRegAppTableRecord"); w(2, "ACAD"); wi(70, 0); w(0, "ENDTAB");
-  table("DIMSTYLE", H_.dimstyle, 1, () => { w(100, "AcDbDimStyleTable"); wi(71, 0); });
-  rec("DIMSTYLE", H_.dimstyle, "AcDbDimStyleTableRecord", 105); w(2, "Standard"); wi(70, 0);
-  w(40, 1); w(41, stdDimH); w(42, stdDimH * 0.25); w(43, 0); w(44, stdDimH * 0.5); w(140, stdDimH); w(141, stdDimH); w(147, stdDimH * 0.25);
-  wi(77, 1); wi(271, 2); w(340, styleH);
+  // DIMSTYLE: every named style (Dimension Style Manager) with its variables; each dimension names its style (group 3)
+  const dimStylesOut = DS.stylesOf(doc);
+  table("DIMSTYLE", H_.dimstyle, dimStylesOut.length, () => { w(100, "AcDbDimStyleTable"); wi(71, 0); });
+  for (const st of dimStylesOut) {
+    const L = (v) => v / U.mm, f = st.fmt || null, txt = st.textHeight > 0 ? L(st.textHeight) : stdDimH;
+    const aci = (c) => (c && c !== "byblock" ? colourCodes(c).aci : 0);
+    rec("DIMSTYLE", H_.dimstyle, "AcDbDimStyleTableRecord", 105); w(2, dxfString(st.name) || "Standard"); wi(70, 0);
+    if (f?.prefix || f?.suffix) w(3, dxfString(`${f.prefix || ""}<>${f.suffix || ""}`));
+    w(40, st.scale > 0 ? st.scale : 1); w(41, st.arrowSize > 0 ? L(st.arrowSize) : txt); w(42, st.exo >= 0 ? L(st.exo) : txt * 0.25); w(43, 0);
+    w(44, st.exe >= 0 ? L(st.exe) : txt * 0.5);
+    if (f?.rnd > 0) w(45, L(f.rnd * (f.kind === "dec" || f.kind === "sci" ? DF.MM_PER_UNIT[f.unit] : 25.4)));
+    if (st.dle > 0) w(46, L(st.dle));
+    w(140, txt); w(141, L(st.cen || 0));
+    w(142, st.arrow === "tick" || st.arrow === "oblique" ? (st.arrowSize > 0 ? L(st.arrowSize) : txt) : 0);       // DIMTSZ: ticks
+    w(144, f?.lfac > 0 ? f.lfac : 1); w(146, st.tfac > 0 ? st.tfac : 1);
+    w(147, (st.frame ? -1 : 1) * (st.gap >= 0 ? L(st.gap) : txt * 0.3));
+    const ta = st.talign || "aligned";
+    wi(73, ta === "horizontal" ? 1 : 0); wi(74, ta === "aligned" ? 0 : 1); wi(75, st.se1 ? 1 : 0); wi(76, st.se2 ? 1 : 0); wi(77, st.tad ?? 1);
+    const vz = (name) => Number(DS.VARIABLES.find((x) => x[0] === name)[2](st)) || 0;
+    wi(78, vz("DIMZIN")); wi(79, vz("DIMAZIN"));
+    wi(172, st.tofl ? 1 : 0); wi(174, st.tix ? 1 : 0); wi(175, st.soxd ? 1 : 0);
+    wi(176, aci(st.clrd)); wi(177, aci(st.clre)); wi(178, aci(st.clrt)); wi(179, st.afmt?.prec ?? 0);
+    wi(271, f ? (f.kind === "frac" || f.kind === "arch" ? Math.round(Math.log2(f.den)) : f.prec) : Math.max(0, Math.min(8, (doc.settings?.units?.precision ?? 2) | 0)));
+    wi(275, Math.max(0, ["deg", "dms", "grad", "rad"].indexOf(st.afmt?.kind ?? "deg"))); wi(276, f?.stack ? 0 : f?.diag ? 1 : 2);
+    wi(277, f ? { sci: 1, dec: 2, eng: 3, arch: 4, frac: 5 }[f.kind] : doc.settings?.units?.format === "ftin" ? 4 : 2);
+    wi(278, (f?.dsep ?? ".").charCodeAt(0)); wi(279, st.tmove ?? 0); wi(280, st.just ?? 0); wi(281, st.sd1 ? 1 : 0); wi(282, st.sd2 ? 1 : 0);
+    wi(288, st.upt ? 1 : 0); wi(289, st.atfit ?? 3);
+    w(340, styleHandles.get(styleOfName(st.textStyle).toUpperCase()) || styleH);
+    wi(371, st.lineweight !== undefined ? Math.round(st.lineweight * 100) : -2); wi(372, (st.lwe ?? st.lineweight) !== undefined ? Math.round((st.lwe ?? st.lineweight) * 100) : -2);
+  }
   w(0, "ENDTAB");
   table("BLOCK_RECORD", H_.brec, 2 + blocks.length + dimRecs.length + arrowRecs.length);
   rec("BLOCK_RECORD", H_.brec, "AcDbBlockTableRecord", 5, H_.brModel); w(2, "*Model_Space"); w(340, H_.layModel);
@@ -507,6 +563,7 @@ export function documentToDxf(doc, { unit = null } = {}) {
   w(9, "$DIMSCALE"); w(40, 1);
   w(9, "$DIMTXT"); w(40, stdDimH);
   w(9, "$DIMASZ"); w(40, stdDimH);
+  w(9, "$DIMSTYLE"); w(2, dxfString(DS.currentName(doc)) || "Standard");
   w(9, "$HANDSEED"); w(5, (handle + 1).toString(16).toUpperCase());
   w(0, "ENDSEC");
   w(0, "SECTION"); w(2, "CLASSES"); w(0, "ENDSEC");

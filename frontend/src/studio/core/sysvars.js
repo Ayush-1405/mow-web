@@ -20,6 +20,7 @@
 // read the AutoCAD way, and any part the Studio cannot do is refused by name instead of being ignored.
 import { LINETYPES, LINEWEIGHTS, PDMODES } from "./entities.js";
 import { MM_PER_UNIT, validDimFormat } from "./dimformat.js";
+import * as DS from "./dimstyles.js";
 import { DEFAULT_UNIT_SETTINGS, defaultInputUnit, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 import { setCurrentTextStyle, styleOf } from "./textstyle.js";
 import { aciHex } from "../io/acad.js";
@@ -347,9 +348,9 @@ const dimLen = (key, autoText, autoDesc) => ({
   set: (env, v, tx) => setDim(env, tx, { [key]: v === "AUTO" ? undefined : v }),
 });
 V("DIMSTYLE", "Dimensions", {
-  type: "string", scope: "drawing", status: "readonly", def: "Standard", range: "Standard",
-  desc: "Current dimension style", why: "A drawing has one dimension style, named Standard. Type DIMSTYLE (D) to change it.",
-  get: () => "Standard",
+  type: "string", scope: "drawing", status: "readonly", def: "Standard", range: "a dimension style of the drawing",
+  desc: "Current dimension style", why: "Read-only, as in AutoCAD: make a style current in the Dimension Style Manager (DIMSTYLE, D) or with -DIMSTYLE Restore.",
+  get: (env) => DS.currentName(env.drawing.doc),
 });
 V("DIMSCALE", "Dimensions", {
   type: "real", scope: "drawing", def: 1, range: "a number > 0",

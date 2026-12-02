@@ -198,3 +198,31 @@
 .mds-texteditor .mds-tecol { display: flex; flex-direction: column; gap: 4px; padding: 2px 6px; }
 .mds-tefield { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-soft); white-space: nowrap; }
 .mds-tefield input, .mds-tefield select { width: 150px; background: #1d2127; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 5px; font-size: 12px; }
+
+/* Dimension Style Manager (AutoCAD's DIMSTYLE dialogs) */
+.mds-dsm { display: grid; grid-template-columns: minmax(170px, 210px) 1fr auto; gap: 14px; align-items: start; }
+.mds-dslist { height: 250px; overflow: auto; background: #1d2127; border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 0; outline: none; }
+.mds-dslist:focus { border-color: var(--c-accent); }
+.mds-dsitem { padding: 3px 8px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mds-dsitem.child { padding-left: 24px; font-style: italic; color: var(--c-soft); }
+.mds-dsitem.sel { background: var(--c-accent); color: #fff; }
+.mds-dslist input { width: calc(100% - 12px); margin: 1px 4px; }
+.mds-dsdesc { min-height: 36px; padding: 6px 8px; background: #1d2127; border: 1px solid var(--c-border); border-radius: 3px; font-size: 12px; }
+.mds-dsm-right { display: flex; flex-direction: column; gap: 8px; min-width: 120px; }
+.mds-dstabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--c-border); margin-bottom: 10px; }
+.mds-dstab { background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; padding: 5px 11px; cursor: pointer; color: var(--c-soft); }
+.mds-dstab.on { background: #1d2127; border-color: var(--c-border); color: #fff; margin-bottom: -1px; }
+.mds-dsbody { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
+.mds-dspage { min-height: 380px; }
+.mds-dsgroup { border: 1px solid var(--c-border); border-radius: 4px; padding: 6px 10px 8px; margin: 0 0 10px; }
+.mds-dsgroup legend { color: var(--c-soft); padding: 0 4px; font-weight: 600; }
+.mds-dsrow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.mds-dsrow > span:first-child { width: 170px; flex: none; color: var(--c-soft); }
+.mds-dsctl { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mds-dscheck { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; margin-right: 10px; }
+.mds-dssub { color: var(--c-soft); font-weight: 600; margin: 8px 0 2px; }
+.mds-dsgroup select, .mds-dsgroup input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), .mds-dsm select, .mds-modal .mds-dsrow input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), .mds-modal .mds-dsrow select {
+  background: #1d2127; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 3px 6px; }
+.mds-dsgroup input:disabled, .mds-dsgroup select:disabled { opacity: 0.5; }
+.mds-rselect { align-self: center; max-width: 150px; background: var(--c-panel); color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 4px; margin-left: 4px; }
+@media (max-width: 760px) { .mds-dsm, .mds-dsbody { grid-template-columns: 1fr; } .mds-dsm-right { flex-direction: row; flex-wrap: wrap; } }

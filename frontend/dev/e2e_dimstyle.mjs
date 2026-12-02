@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { removeProfile } from "./edgeProfile.mjs";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const URL0 = "http://localhost:5199/dev/studio-harness.html";
@@ -98,19 +99,26 @@ try {
   await click(fm.x, fm.y); await sleep(150);
   await evaluate("[...document.querySelectorAll('.mds-dropdown button.mds-mi')].find((b) => b.textContent.trim().startsWith('Dimension style') && !b.disabled).click()");
   await sleep(200);
-  const dlg = await evaluate("!!document.querySelector('[aria-label=\"Text height\"]')");
-  check("Format > Dimension style opens the dialog", dlg);
+  const dlg = await evaluate("!!document.querySelector('[data-testid=ds-list]')");
+  check("Format > Dimension style opens the Dimension Style Manager", dlg);
+  // Modify... the current style (Standard): Text tab › Text height 350; Symbols and Arrows › First = Architectural tick
+  await evaluate("document.querySelector('[data-testid=ds-modify]').click()"); await sleep(200);
+  await evaluate("document.querySelector('[data-testid=ds-tab-text]').click()"); await sleep(100);
   await evaluate(`(() => {
     const set = (el, v) => { const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
-    set(document.querySelector('[aria-label="Text height"]'), '350');
-    set(document.querySelector('[aria-label="Ends"]'), 'tick');
+    const h = document.querySelector('[data-testid=ds-txt]'); h.focus(); set(h, '350');
   })()`);
   await sleep(100);
-  await evaluate("[...document.querySelectorAll('.mds-modal button')].find((b) => b.textContent.trim() === 'Save').click()");
+  await evaluate("document.querySelector('[data-testid=ds-txt]').blur()"); await sleep(100);   // a length field takes its value when left
+  await evaluate("document.querySelector('[data-testid=ds-tab-symbols]').click()"); await sleep(100);
+  await evaluate(`(() => { const el = document.querySelector('[data-testid=ds-blk1]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, 'tick'); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(100);
+  await evaluate("document.querySelector('[data-testid=ds-ok]').click()"); await sleep(200);
+  await evaluate("document.querySelector('[data-testid=ds-close]').click()");
   await sleep(200); await save();
   e = await ents();
   const ds = e.filter((x) => x.type === "dim");
-  check("Dimension style (text 350, ticks) applied to both existing dimensions", ds.length === 2 && ds.every((d) => d.h === 350 && d.arrow === "tick"), ds.map((d) => `${d.h}/${d.arrow}`).join(", "));
+  check("Modify Standard (text 350, ticks): both existing dimensions of that style follow it", ds.length === 2 && ds.every((d) => d.h === 350 && d.arrow === "tick"), ds.map((d) => `${d.h}/${d.arrow}`).join(", "));
 
   // select both dimensions and set the text height in Properties
   await key("Escape");
@@ -161,5 +169,6 @@ try {
   console.log(`\n${results.length - failed} passed, ${failed} failed. Screenshots: ${OUT}`);
   try { ws?.close(); } catch { /* closed */ }
   edge.kill();
+  await removeProfile(profile);                // the temp Edge profile goes too (they once filled the disk)
   process.exit(failed ? 1 : 0);
 }

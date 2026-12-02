@@ -4,6 +4,7 @@
 import { aciHex } from "../io/acad.js";
 import { createDocument, newLayer } from "./document.js";
 import { STANDARD, sanitizeTextStyles } from "./textstyle.js";
+import * as DS from "./dimstyles.js";
 
 const IN = 25.4;
 
@@ -106,7 +107,10 @@ export function applyOfficeStandard(drawing, { restyleDims = false } = {}) {
     if (extra.length) tx.set("textStyles", sanitizeTextStyles([...(drawing.doc.textStyles || []), ...extra]));
     stylesAdded.push(...extra.map((x) => x.name));
     if (!drawing.doc.settings.leaderTextStyle) tx.set("settings.leaderTextStyle", OFFICE_CURRENT.leaderTextStyle);
-    tx.set("settings.dimStyle", JSON.parse(JSON.stringify(OFFICE_DIM_STYLE)));
+    // the office look becomes the current dimension style (saved, so it shows no overrides in the Style Manager)
+    const cur = DS.currentName(drawing.doc), office = JSON.parse(JSON.stringify(OFFICE_DIM_STYLE));
+    tx.set("dimStyles", DS.stylesOf(drawing.doc).map((x) => (x.name === cur ? { name: x.name, ...office } : x)));
+    tx.set("settings.dimStyle", { name: cur, ...office });
     if (restyleDims) {
       for (const e of Object.values(drawing.doc.entities)) {
         if (e.type !== "dim") continue;

@@ -396,3 +396,29 @@ The full browser run was made before the last change (the Width factor field hid
 e2e_textedit (23/23) and all node tests were run again.
 
 Not verified: character formatting is not built; the editor was tried in Edge only.
+
+## 27. Dimension Style Manager, part 1 (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dimstyles.test.mjs`: Primary Units formats (engineering 6'-9.50", 0 inches dropped, leading zero, comma separator, scientific 2.07E+03 and 5.0E-02, suffix, a prefix replacing R); angular units (degrees-minutes-seconds at 4 precisions, gradians, radians, trailing zeros, on an angular dimension); the 20 arrowheads (closed filled 1/3 as wide as long and filled, dot radius 0.2 × size, blanks, boxes, integral, none, tick 45°, first and second different); older dimensions unchanged and dv {} the AutoCAD defaults; fit (best fit, arrows first, text first, both, DIMTIX, DIMTOFL, DIMSOXD, ticks never outside, DIMTMOVE with and without leader); text (centred breaks the line, below, outside on either side, at / over extension lines, horizontal on a vertical dimension, right-to-left, gap, frame, fill, text colour); lines (suppress, DIMDLE only with ticks, fixed-length extension lines, per-part colour / linetype / lineweight); centre marks (mark, line, none inside the circle); text placed by hand and the text grip; scaling the dimension's variables; bad variables refused; older drawings get Standard from their settings; style names; New, Set Current, Modify (dimensions follow, their own changes stay, Standard untouched, one undo), Override (new dimensions take it, the saved style does not, kept on top of a Modify), Save to current style; Rename (the current style too), Delete rules, Styles in use, Compare, Properties' Dim style; -DIMSTYLE Save / ? / STatus / Variables / Apply / Restore by name and by picking; the DIMSTYLE variable; DIMUPT; EXPLODE keeps colours and fills; DXF: every style in the DIMSTYLE table (DIMPOST, DIMTAD, DIMJUST, DIMSD1, DIMCLRD), $DIMSTYLE, out and back with styles, current style, 9 arrowhead kinds and a suffix | 14 / 14 pass |
+| All node tests | 495: 490 pass, 5 TODO, 0 fail |
+| `dev/e2e_dimstylemgr.mjs` (headless Edge, real clicks and keys): D opens the manager (Standard current, a preview with ink); New… (Copy of Standard), name ARCH, Continue; Lines colour red, Symbols first arrowhead = tick sets the second, Text height 150 / centred / frame, Fit over the line with leader, Primary Units decimal 0.0 mm suffix; the preview turns red; Alternate Units says not built yet; OK saves every setting; Set Current; DIMLINEAR then takes ARCH (name, ticks, 150, red, centred, frame) and is drawn red on screen; the Annotate drop-down shows ARCH, the ribbon fits, choosing Standard makes it current; Modify… then Esc closes only that dialog; Modify text 200: the ARCH dimension follows, the Standard one does not; Override… suppress extension line 1: <style overrides> under ARCH with its description, the saved style unchanged; Compare ARCH with Standard (11 differences, DIMBLK1 / DIMTXT / DIMCLRD); right-click <style overrides> › Save to current style; Delete Standard refused; Rename ARCH → ARCH-50 (style, current setting and dimension follow); Properties of two dimensions shows *VARIES*, choosing ARCH-50 restyles both; one Ctrl+Z; -DIMSTYLE Restore and ?; DIMSTYLE typed opens the manager | 31 / 31 pass |
+| `dev/e2e_dimstyle.mjs` and `dev/e2e_office.mjs`, moved from the old one-page dialog to the manager (Modify › Text / Symbols; Use office standard in the manager; Primary Units › Architectural with the preview redrawn in feet-inches) | 7 / 7 and 21 / 21 pass |
+| Command sweep with 1 new scenario (-DIMSTYLE Save) | 116 / 116 pass (node and browser) |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, phase3d 5, phase4a 6, dxf 11, layout 24, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28, textedit 23: all pass |
+| Lint, production build | No errors (9 warnings, none in the Studio) / builds |
+| Looked at by eye | The manager, the New Dimension Style tabs (Lines, Fit, Primary Units) with the live preview. Two things fixed after looking: ticks were moved outside like arrowheads (AutoCAD never does), and the List row overlapped the Description label |
+
+Changed on purpose (tests updated): the default arrowhead is now AutoCAD's closed filled triangle (three strokes and a
+fill; it was an open V of two strokes); new dimensions carry `dv` (the style rules); the old one-page Dimension style dialog
+is replaced by the Dimension Style Manager (e2e_dimstyle and e2e_office drive it now).
+
+The disk filled during the first full browser run: every browser test left its temporary Edge profile in the temp folder
+(360 of them, 17.7 GB). text style and selection crashed and the suites after them did not run. With the Owner's OK the
+profiles were deleted, every browser test now removes its own (`dev/edgeProfile.mjs`), and those suites were run again
+(results above).
+
+Not verified: Alternate Units and Tolerances are not built (part 2); AutoCAD's own dot and tick sizes are to be checked
+(DIMENSION_STYLES.md); a DXF with the new DIMSTYLE table has not been opened in AutoCAD yet; the dialogs were tried in Edge
+only.
