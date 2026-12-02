@@ -6,6 +6,7 @@
 import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
 import * as H from "../core/hatch.js";
+import { localAttdef, PROP_KEYS } from "../core/attribs.js";
 import { aciHex } from "./acad.js";
 import { isShx, sanitizeTextStyles } from "../core/textstyle.js";
 import { liveGroups, members } from "../core/groups.js";
@@ -321,12 +322,15 @@ export function documentToDxf(doc, { unit = null } = {}) {
         w(41, s); w(42, e.flip ? -s : s); w(43, s);
         if (e.rot) w(50, G.normAngle(e.rot) * R2D);
         if (attrs.length) {
-          // attribute values sit where their definitions are, placed like the block
+          // attribute values sit where their definitions are, placed like the block (or where this copy moved them: ao)
           const M = G.mMultiply(S, E.insertMatrix(e0, def));
-          for (const a of attrs) {
+          for (const a0 of attrs) {
+            const a = localAttdef(e, a0), o = e.ao?.[a0.tag] || {};
             const t = E.transform({ ...a, type: "text", value: e.attrs?.[a.tag] ?? a.value ?? "" }, M);
-            common("ATTRIB", hd, e0, "AcDbText");
-            xy(10, t.p); w(40, t.h); w(1, dxfString(t.value)); if (t.rot) w(50, t.rot * R2D); w(7, dxfString(styleOfName(a.style)));
+            const own = { ...e0 };
+            for (const k of PROP_KEYS) if (o[k] !== undefined) own[k] = o[k];
+            common("ATTRIB", hd, own, "AcDbText");
+            xy(10, t.p); w(40, t.h); w(1, dxfString(t.value)); if (t.rot) w(50, t.rot * R2D); if (a.wf && a.wf !== 1) w(41, a.wf); w(7, dxfString(styleOfName(a.style)));
             const hj = { left: 0, center: 1, right: 2 }[t.hAlign || "left"] ?? 0, vj = { baseline: 0, bottom: 1, middle: 2, top: 3 }[t.vAlign || "baseline"] ?? 0;
             if (hj) wi(72, hj); if (hj || vj) xy(11, t.p);
             w(100, "AcDbAttribute"); w(2, dxfString(a.tag)); wi(70, 0); if (vj) wi(74, vj);

@@ -286,6 +286,18 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** layer states, property and group filters, viewport (VP) columns, transparency, loading a .lin file, LAYISO / LAYOFF / LAYFRZ, merging layers; Big Font, annotative, upside down / backwards / vertical text. **To check with the Owner:** AutoCAD colour 30 (255,127,0) against the Studio's table (255,128,0). | TEXT_STYLE_AND_LAYERS.md |
 | Totals | Node: 514 tests, 509 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §29. Commands verified: 114 / 280 = 40.6 % (no new commands; LAYER and STYLE were already verified). |
 
+## Batch "Double-click editors" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| **Double-click, as AutoCAD 2023 (DBLCLKEDIT):** a block with attributes opens the Enhanced Attribute Editor; an attribute definition opens Edit Attribute Definition; a hatch is selected and the Hatch Editor ribbon tab shows; a polyline starts PEDIT with it; text, dimensions, leaders and tables are edited in place (batch A); other objects open Properties. | `dev/e2e_dblclk.mjs` |
+| **Enhanced Attribute Editor** (EATTEDIT): Block and Tag, Select block (asks to apply changes first), the tabs Attribute (Tag / Prompt / Value, Enter goes to the next one), Text Options (Text Style, Justification kept in place, Height, Rotation, Width Factor) and Properties (Layer, Linetype, Color with Select Color, Lineweight); Apply / OK / Cancel; one undo step. **New:** a copy's own attribute settings (`insert.ao`, in the block's coordinates, so they move, turn and scale with the copy; only what differs from the definition is kept). DXF writes them on the ATTRIB and reads them back; an ATTRIB that AutoCAD moved, turned or resized in one copy now stays where AutoCAD put it. | `tests/studio_dblclk.test.mjs` (9 tests) |
+| **Edit Attribute Definition** (Tag, Prompt, Default); TEXTEDIT on an attribute definition opens it. | `dev/e2e_dblclk.mjs` |
+| **Hatch Editor tab:** shown while only hatches are selected (another tab can be picked; it comes back with a click): Recreate boundary, the pattern gallery (drawn by the hatch code), Type (Solid / Pattern), Color, Angle, Scale, Layer, Set Origin and Bottom Left … Center / Use Current Origin, Match Properties, Draw order, Close Hatch Editor; every change applies to all selected hatches as one undo step. **Commands:** HATCHEDIT (HE), -HATCHEDIT (Properties, recreate Boundary, Origin, DRaw order), HATCHSETORIGIN, HATCHTOBACK. | `tests/studio_dblclk.test.mjs`, `dev/e2e_dblclk.mjs`, command sweep |
+| **Fixed (since blocks were added):** picking an attribute definition (a click, or any command that picks one object) recursed without end and stopped with "Maximum call stack size exceeded". | `tests/studio_dblclk.test.mjs` |
+| **Not done:** BEDIT (a block without attributes opens Properties); attribute oblique / backwards / upside down, plot style, dragging one attribute by its grip; associative hatches, gradients, user-defined hatches, background colour, transparency, separate hatches, the classic Hatch Edit dialog (AutoCAD shows it only with the ribbon off); SPLINEDIT on a double-click. | DOUBLE_CLICK_EDITORS.md |
+| Totals | Node: 528 tests, 523 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §30. Commands verified: 119 / 284 = 41.9 % (HATCHEDIT and EATTEDIT from AutoCAD's list; -HATCHEDIT, HATCHSETORIGIN, HATCHTOBACK added to it). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -304,7 +316,8 @@ See OFFICE_STYLE_REFERENCE.md.
 6a. **Work like AutoCAD (the Owner's request, 2026-12-02), before Phase 7:** ~~(A) editing text in place by double-click~~
    **done 2026-12-02** (TEXT_EDITING.md); ~~(B) AutoCAD's Dimension Style Manager with its Modify tabs~~ **done
    2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); ~~(C) the Text Style and
-   Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); (D) the other double-click editors (attributes, hatch, polyline).
+   Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); ~~(D) the other double-click editors (attributes, hatch, polyline)~~ **done 2026-12-02**
+   (DOUBLE_CLICK_EDITORS.md). Task 6a is complete.
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -316,6 +329,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

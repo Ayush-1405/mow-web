@@ -261,3 +261,22 @@
 .mds-acirow .mds-aci { width: 18px; height: 18px; }
 .mds-pick tr { cursor: default; }
 .mds-pick tr.sel td { background: var(--c-accent); color: #fff; }
+
+/* Enhanced Attribute Editor (EATTEDIT) and Edit Attribute Definition */
+.mds-atthead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.mds-attpage { min-height: 230px; }
+.mds-attlist { height: 160px; overflow: auto; background: #1d2127; border: 1px solid var(--c-border); border-radius: 3px; margin-bottom: 8px; }
+.mds-attlist table { width: 100%; border-collapse: collapse; }
+.mds-attlist td { cursor: default; }
+.mds-attgrid .mds-dsrow > span:first-child { width: 120px; }
+
+/* Hatch Editor ribbon tab */
+.mds-hgallery { display: grid; grid-auto-flow: column; grid-template-rows: auto; gap: 1px; max-width: 250px; height: 62px; overflow-x: auto; overflow-y: hidden; padding: 0 2px; scrollbar-width: thin; align-content: start; }
+.mds-hrow { display: flex; gap: 4px; height: 62px; }
+.mds-hatchtab .mds-tefield input, .mds-hatchtab .mds-tefield select { width: 92px; }
+.mds-hatchtab .mds-tecol { gap: 6px; }
+.mds-hswatch { display: flex; flex-direction: column; align-items: center; gap: 1px; background: none; border: 1px solid transparent; border-radius: 3px; padding: 2px; color: var(--c-soft); font-size: 9px; cursor: pointer; }
+.mds-hswatch:hover { border-color: var(--c-border); }
+.mds-hswatch.on { border-color: var(--c-accent); color: #fff; background: #34507a; }
+.mds-hswatch:disabled { cursor: default; }
+.mds-hcustom { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: #1d2127; font-size: 8px; overflow: hidden; }

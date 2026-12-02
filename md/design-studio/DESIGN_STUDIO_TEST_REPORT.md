@@ -455,3 +455,19 @@ e2e_textstyle use the new dialogs.
 
 Not verified: an exported DXF with frozen layers and descriptions opened in AutoCAD; AutoCAD colour 30 (see
 TEXT_STYLE_AND_LAYERS.md); Edge only.
+
+## 30. The double-click editors (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dblclk.test.mjs`: a copy's attributes in drawing coordinates (insert at 5000,0, scale 2, 90°: ROOM at 4000,200, height 200, 90°); saved unchanged = nothing of its own; height 300 / 0° / width 0.8 / red stored as 150 / 270° in the block, drawn as 300 / 0°, the other copy untouched, scaling the copy scales the attribute, one undo; justification kept in place (AB, height 10: Middle center at 6.2,5, Top right at 12.4,10, turned 90°), the definition stays Left, the box drawn where it was; settings checked (bad height, alignment, colour, lineweight, key, tag); the matrix inverse; EATTEDIT by pick and by double-click, refused for a block without attributes; TEXTEDIT on an attribute definition opens its dialog, and a click picks one (it used to recurse without end); the Hatch Editor's rules (NET at 20 and 45°, scale 0 and unknown pattern refused, origins BL 100,200 / TR 1100,1200 / C 600,700 / a point / back to 0,0, an AutoCAD pattern kept until replaced, colour and layer, *VARIES*, Match Properties keeps the origin, Recreate one polyline per loop); -HATCHEDIT Properties (one undo), Origin TR, Boundary; HATCHSETORIGIN; HATCHTOBACK; Match Properties from the tab; HE picks and selects; DXF: the changed copy's ATTRIB has colour 1, height 300, width factor 0.8 and no rotation, and comes back with its own settings in the same place | 9 / 9 pass |
+| All node tests | 528: 523 pass, 5 TODO, 0 fail (the command sweep has 5 new scenarios: EATTEDIT, HATCHEDIT, -HATCHEDIT, HATCHSETORIGIN, HATCHTOBACK) |
+| `dev/e2e_dblclk.mjs` (headless Edge, real clicks and keys): double-click on a block with attributes opens the Enhanced Attribute Editor (Block ROOMTAG, Tag ROOM, two rows); KITCHEN typed, Enter goes to AREA; Text Options (Standard, Left, 100, 0°; greyed boxes); height 150, Middle center; Properties; red; Apply (the copy's own settings stored, the other copy and the block unchanged); Select block picks the other copy; a change not applied asks first; Cancel; one Ctrl+Z; double-click on an attribute definition opens Edit Attribute Definition, OK keeps C2; double-click on a hatch shows the Hatch Editor tab with the pattern lit and drawn swatches; every box can be clicked and the tab fits the ribbon; NET, scale 2, 45°, red, origin bottom-left; Home and back; Match Properties (BRICK, origin kept); Recreate; Send to Back; Close Hatch Editor; one Ctrl+Z; double-click on a polyline starts PEDIT, C closes it; a line opens Properties | 34 / 34 pass |
+| Earlier browser suites on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, command sweep 121 (the 5 new commands included), dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28, textedit 23, dimstylemgr 31, dimtol 24, dlgs 46, dwg_import samples 1–4 11/11 each: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | The Enhanced Attribute Editor and the Hatch Editor tab at 1600 × 1000. Fixed after looking: the Hatch Editor's groups had three and four rows of boxes and covered each other (the Angle box could not be clicked, so the typed angle went to the command line); now two rows per column, as the Text Editor tab, and the tab fits the window |
+
+Changed on purpose: picking an attribute definition no longer crashes; an imported ATTRIB that AutoCAD moved stays
+where AutoCAD put it (it went back to the definition's place).
+
+Not verified: an exported DXF with a copy's own attribute settings opened in AutoCAD; Edge only.

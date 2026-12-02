@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-02",
     "referenceCommands": 296,
-    "applicable": 281,
+    "applicable": 284,
     "excluded": 16,
-    "verified": 114,
+    "verified": 119,
     "implementedUnverified": 2,
-    "notStarted": 165,
-    "verifiedCoveragePercent": 40.6,
+    "notStarted": 163,
+    "verifiedCoveragePercent": 41.9,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -38,6 +38,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_dimtol.mjs",
           "dev/e2e_dlgs.mjs",
@@ -79,6 +80,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -115,6 +117,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_dimstyle.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
@@ -475,6 +478,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_phase3b.mjs",
           "dev/e2e_table_region.mjs",
@@ -1354,18 +1358,25 @@
       "autocadAliases": [
         "HE"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "HATCHEDIT",
+      "studioAliases": [
+        "HE"
+      ],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Change hatches: pattern, scale, angle, colour, origin, draw order. Double-click a hatch (or select one): the Hatch Editor ribbon tab shows while hatches are selected.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_dblclk.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -3412,6 +3423,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dblclk.test.mjs",
           "tests/studio_textedit.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -3800,9 +3812,11 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dblclk.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -3826,10 +3840,12 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_dblclk.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_phase3c.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -3926,11 +3942,13 @@
       "evidence": {
         "unit": [
           "tests/studio_blocks.test.mjs",
+          "tests/studio_dblclk.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_dblclk.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -3964,18 +3982,23 @@
     {
       "command": "EATTEDIT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "EATTEDIT",
       "studioAliases": [],
       "category": "Blocks",
       "specSection": 21,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Edit the attributes of a block copy in the Enhanced Attribute Editor: values, text options and properties. Double-click a block with attributes.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_dblclk.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -6252,6 +6275,72 @@
       "evidence": {
         "unit": [],
         "browser": []
+      }
+    },
+    {
+      "command": "-HATCHEDIT",
+      "autocadAliases": [],
+      "studioCommand": "-HATCHEDIT",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Change hatches at the command line: Properties (pattern, scale, angle), recreate Boundary, Origin, DRaw order.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_dblclk.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "HATCHSETORIGIN",
+      "autocadAliases": [],
+      "studioCommand": "HATCHSETORIGIN",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Move where the pattern of hatches starts: a point, or a corner / the centre of each hatch.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_dblclk.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "HATCHTOBACK",
+      "autocadAliases": [],
+      "studioCommand": "HATCHTOBACK",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Send every hatch in the drawing behind the other objects.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_dblclk.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

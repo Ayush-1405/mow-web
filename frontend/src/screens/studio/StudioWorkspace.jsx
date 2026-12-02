@@ -13,6 +13,8 @@ import { Icon } from "./icons.jsx";
 import { DimStyleManager, DimStyleSelect } from "./dimstyle.jsx";
 import { DxfExportDialog, HelpDialog, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import { TextStyleManager } from "./textstyle.jsx";
+import { AttdefEditor, AttributeEditor } from "./attedit.jsx";
+import { HatchEditorTab } from "./hatchedit.jsx";
 import { LayerPalette } from "./layers.jsx";
 import DwgImport from "./DwgImport.jsx";
 import { Modal } from "./panels.jsx";
@@ -82,7 +84,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
@@ -394,6 +396,9 @@ export default function StudioWorkspace() {
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dimstyle" && ctl && <DimStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "textstyle" && ctl && <TextStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "attedit" && ctl && <AttributeEditor key={dialog.id} ctl={ctl} id={dialog.id} onClose={() => { setDialog(null); bump(); }}
+        onSelectBlock={() => { setDialog(null); ctl.engine.start("EATTEDIT"); ctl.redraw(); bump(); }} />}
+      {dialog?.type === "attdef" && ctl && <AttdefEditor key={dialog.id} ctl={ctl} id={dialog.id} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "dxfout" && ctl && <DxfExportDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "plot" && ctl && <PlotDialog ctl={ctl} onClose={() => setDialog(null)} />}
       {dialog?.type === "publish" && ctl && <PublishDialog ctl={ctl} onClose={() => setDialog(null)} />}
@@ -487,6 +492,12 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
   // multiline text or a note being edited in place: AutoCAD's contextual Text Editor tab is shown (and picked) until it ends
   const treq = ctl?.engine.request;
   const textTab = treq?.want === "textedit" && (treq.target.kind === "mtext" || treq.target.kind === "leader");
+  const sel = ctl?.selection || [];
+  const hatchSel = !textTab && !ctl?.readOnly && !ctl?.layout && sel.length > 0 && sel.every((id) => ctl.drawing.get(id)?.type === "hatch");
+  const selKey = hatchSel ? sel.join(",") : "";
+  const [away, setAway] = useState("");        // the hatch selection for which another tab was picked
+  const hatchTab = hatchSel && away !== selKey;
+  const ctxTab = textTab || hatchTab;
   const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
   const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
   const d = ctl?.drawing;
@@ -507,12 +518,14 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
   return (
     <div className="mds-ribbon">
       <div className="mds-rtabs">
-        {RIBBON.map((r) => <button key={r.tab} type="button" className={`mds-rtab ${r.tab === tab && !textTab ? "active" : ""}`} onClick={() => { setTab(r.tab); if (prefs.ribbonCollapsed) setPref("ribbonCollapsed", false); }}>{r.tab}</button>)}
+        {RIBBON.map((r) => <button key={r.tab} type="button" className={`mds-rtab ${r.tab === tab && !ctxTab ? "active" : ""}`} onClick={() => { setTab(r.tab); if (hatchSel) setAway(selKey); if (prefs.ribbonCollapsed) setPref("ribbonCollapsed", false); }}>{r.tab}</button>)}
         {textTab && <button type="button" className="mds-rtab contextual active" data-testid="text-editor-tabbtn">Text Editor</button>}
+        {hatchSel && <button type="button" className={`mds-rtab contextual ${hatchTab ? "active" : ""}`} data-testid="hatch-editor-tabbtn" onClick={() => setAway("")}>Hatch Editor</button>}
         <button type="button" className="mds-rtab mds-rcollapse" title={prefs.ribbonCollapsed ? "Show the ribbon" : "Collapse the ribbon (more drawing space)"} onClick={() => setPref("ribbonCollapsed", !prefs.ribbonCollapsed)}>{prefs.ribbonCollapsed ? "▾" : "▴"}</button>
       </div>
       {!prefs.ribbonCollapsed && textTab && <TextEditorTab ctl={ctl} bump={bump} />}
-      {!prefs.ribbonCollapsed && !textTab && (
+      {!prefs.ribbonCollapsed && hatchTab && <HatchEditorTab ctl={ctl} bump={bump} ids={sel} />}
+      {!prefs.ribbonCollapsed && !ctxTab && (
         <div className={`mds-rbody fit${level}`} ref={bodyRef} data-fit={level}>
           {def.groups.map((g) => (
             <div key={g.name} className={`mds-rgroup ${g.compact ? "compactable" : ""}`}>
