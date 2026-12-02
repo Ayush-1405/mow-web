@@ -134,8 +134,19 @@ function archShape() {
   };
 }
 const validGeomLoops = (loops) => loops === undefined || (Array.isArray(loops) && loops.length <= 5000 && loops.every((pts) => Array.isArray(pts) && pts.length >= 3 && pts.length <= 20000 && pts.every(finPt)));
-const validEdges = (edges) => edges === undefined || (Array.isArray(edges) && edges.length <= 50000 && edges.every((x) => Array.isArray(x) && x.length === 2 && finPt(x[0]) && finPt(x[1])));
+const validEdges = (edges) => edges === undefined || (Array.isArray(edges) && edges.length <= 50000 && edges.every((x) => Array.isArray(x) && (x.length === 2 || x.length === 3) && x.every(finPt)));
+const validComps = (cs) => cs === undefined || (Array.isArray(cs) && cs.length <= 20 && cs.every((c) => c && fin(c.o0) && fin(c.o1) && typeof c.pattern === "string" && c.pattern.length <= 64 && fin(c.scale ?? 1) && (c.scale ?? 1) > 0));
+const validArcGeom = (a) => a === undefined || (a && finPt(a.c) && fin(a.r) && a.r > 0 && fin(a.rd) && a.rd > 0 && (a.sg === 1 || a.sg === -1));
+/** A curved wall's drawn line as an arc ({ c, r, a0, a1 } counter-clockwise), for its extents without worked-out geometry. */
+const wallArcBBox = (e) => { const k = G.bulgeArc(e.a, e.b, e.bulge); return G.arcBBox(k.c, k.r, k.a0, k.a1); };
 const cp = (p) => ({ x: p.x, y: p.y });
+/** How far a door moves along its wall when its centre o is taken to p (round a curved wall: the angle × the drawn radius). */
+function openingSlide(g, o, p) {
+  if (!g.arc) return G.dot(G.sub(p, o), g.u);
+  const d = G.angleOf(g.arc.c, p) - G.angleOf(g.arc.c, o);
+  const da = Math.atan2(Math.sin(d), Math.cos(d));
+  return g.arc.sg * da * g.arc.rd;
+}
 
 // primitive pieces used for intersections / snapping (text and dimensions have none: they never cut or bound geometry)
 export const hasBulge = (e) => e.type === "polyline" && Array.isArray(e.b) && e.b.some((x) => Math.abs(x) > 1e-12);
@@ -1023,23 +1034,39 @@ const T = {
   wall: {
     label: "Wall",
     ...archShape(),
-    bbox: (e) => (e.geom?.body?.length ? G.bboxOf(e.geom.body.flat()) : G.bboxOf([e.a, e.b])),
-    snaps: (e) => [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }, { type: "midpoint", point: G.mid(e.a, e.b) },
+    bbox: (e) => (e.geom?.body?.length ? G.bboxOf(e.geom.body.flat()) : e.bulge ? wallArcBBox(e) : G.bboxOf([e.a, e.b])),
+    snaps: (e) => [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }, { type: "midpoint", point: AR.wallMid(e) },
       ...(e.geom?.edges || []).flatMap(([a, b]) => [{ type: "endpoint", point: a }, { type: "endpoint", point: b }])],
-    grips: (e) => [e.a, e.b, G.mid(e.a, e.b)],
-    moveGrip: (e, i, p) => (i === 0 ? { ...e, a: cp(p) } : i === 1 ? { ...e, b: cp(p) } : (() => { const d = G.sub(p, G.mid(e.a, e.b)); return { ...e, a: G.add(e.a, d), b: G.add(e.b, d) }; })()),
+    // its ends, and its middle: a straight wall's middle grip moves it, a curved wall's bends it through the point (as ACA)
+    grips: (e) => [e.a, e.b, AR.wallMid(e)],
+    moveGrip: (e, i, p) => {
+      if (i === 0) return { ...e, a: cp(p) };
+      if (i === 1) return { ...e, b: cp(p) };
+      if (e.bulge) { const k = AR.bulgeThrough(e.a, p, e.b); if (k === null) return e; const { bulge: _b, ...rest } = e; return k ? { ...e, bulge: k } : rest; }
+      const d = G.sub(p, G.mid(e.a, e.b));
+      return { ...e, a: G.add(e.a, d), b: G.add(e.b, d) };
+    },
     transform: (e, m) => {
-      const out = { ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), t: e.t * G.mUniformScale(m) };
-      // a mirror turns the drawn line round: a left-justified wall stays on the same side of its line
-      if (G.mDet(m) < 0 && e.just !== "center" && e.just) out.just = e.just === "left" ? "right" : "left";
-      if (e.geom) out.geom = { body: e.geom.body.map((pts) => pts.map((q) => G.mApply(m, q))), edges: e.geom.edges.map(([a, b]) => [G.mApply(m, a), G.mApply(m, b)]) };
+      const k = G.mUniformScale(m), flipped = G.mDet(m) < 0;
+      const out = { ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), t: e.t * k };
+      // a mirror turns the drawn line round: a left-justified wall stays on the same side of its line, a curve bends the
+      // other way, and a style's components stay on the same faces
+      if (flipped && e.just !== "center" && e.just) out.just = e.just === "left" ? "right" : "left";
+      if (flipped && e.bulge) out.bulge = -e.bulge;
+      if (flipped && e.style) { if (e.flip) delete out.flip; else out.flip = true; }
+      if (e.geom) {
+        out.geom = { body: e.geom.body.map((pts) => pts.map((q) => G.mApply(m, q))), edges: e.geom.edges.map((x) => x.map((q) => G.mApply(m, q))) };
+        if (e.geom.comps) out.geom.comps = (flipped ? [...e.geom.comps].reverse().map((c) => ({ ...c, o0: -c.o1 * k, o1: -c.o0 * k })) : e.geom.comps.map((c) => ({ ...c, o0: c.o0 * k, o1: c.o1 * k })));
+      }
       return out;
     },
-    length: (e) => G.dist(e.a, e.b),
+    length: (e) => AR.wallLength(e),
     area: (e) => (e.geom?.body || []).reduce((sum, pts) => sum + G.polygonArea(pts), 0),
     valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.t) && e.t > 0 && e.t <= 10000 && fin(e.h) && e.h > 0 && fin(e.base ?? 0)
-      && AR.JUSTIFY.includes(e.just ?? "center") && (e.material === undefined || (typeof e.material === "string" && e.material.length <= 100))
-      && (e.fill === undefined || (typeof e.fill === "string" && e.fill.length <= 64)) && validGeomLoops(e.geom?.body) && validEdges(e.geom?.edges),
+      && AR.JUSTIFY.includes(e.just ?? "center") && (e.material === undefined || (typeof e.material === "string" && e.material.length <= 255))
+      && (e.bulge === undefined || (fin(e.bulge) && Math.abs(e.bulge) <= AR.MAX_BULGE)) && (e.style === undefined || (typeof e.style === "string" && e.style.length > 0 && e.style.length <= 255))
+      && (e.flip === undefined || typeof e.flip === "boolean")
+      && (e.fill === undefined || (typeof e.fill === "string" && e.fill.length <= 64)) && validGeomLoops(e.geom?.body) && validEdges(e.geom?.edges) && validComps(e.geom?.comps),
   },
   opening: {
     label: "Opening",
@@ -1047,20 +1074,21 @@ const T = {
     bbox: (e) => { const k = archParts(e); return k.length ? k.reduce((b, c) => G.bboxUnion(b, T[c.type].bbox(c)), null) : (e.geom ? G.bboxOf([e.geom.o]) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }); },
     snaps: (e) => (e.geom ? [{ type: "midpoint", point: e.geom.o }, ...archParts(e).flatMap((c) => T[c.type].snaps(c))] : []),
     grips: (e) => (e.geom ? [e.geom.o] : []),
-    // the grip slides the door along its wall
-    moveGrip: (e, i, p) => (e.geom ? { ...e, at: e.at + G.dot(G.sub(p, e.geom.o), e.geom.u) } : e),
+    // the grip slides the door along its wall (round a curved one)
+    moveGrip: (e, i, p) => (e.geom ? { ...e, at: e.at + openingSlide(e.geom, e.geom.o, p) } : e),
     // MOVE / COPY slide it along its wall (when the wall moves too, core/archupdate.js keeps it where it was on the wall)
     transform: (e, m) => {
       if (!e.geom) return { ...e };
       const o = G.mApply(m, e.geom.o), u = G.sub(G.mApply(m, G.add(e.geom.o, e.geom.u)), o), n = G.sub(G.mApply(m, G.add(e.geom.o, e.geom.n)), o);
       const k = G.mUniformScale(m) || 1;
-      return { ...e, at: e.at + G.dot(G.sub(o, e.geom.o), e.geom.u), geom: { ...e.geom, o, u: G.mul(u, 1 / k), n: G.mul(n, 1 / k), ht: e.geom.ht * k } };
+      const arc = e.geom.arc && { c: G.mApply(m, e.geom.arc.c), r: e.geom.arc.r * k, rd: e.geom.arc.rd * k, sg: G.mDet(m) < 0 ? -e.geom.arc.sg : e.geom.arc.sg };
+      return { ...e, at: e.at + openingSlide(e.geom, e.geom.o, o), geom: { ...e.geom, o, u: G.mul(u, 1 / k), n: G.mul(n, 1 / k), ht: e.geom.ht * k, ...(arc ? { arc } : {}) } };
     },
     length: () => 0,
     valid: (e) => ["door", "window", "opening"].includes(e.kind) && typeof e.wall === "string" && fin(e.at) && fin(e.w) && e.w > 0 && fin(e.h) && e.h > 0
       && fin(e.sill ?? 0) && (e.sill ?? 0) >= 0 && typeof (e.style ?? "") === "string" && ["start", "end", undefined].includes(e.hinge) && [1, -1, undefined].includes(e.side)
       && fin(e.frame ?? 0) && (e.frame ?? 0) >= 0
-      && (e.geom === undefined || (finPt(e.geom.o) && finPt(e.geom.u) && finPt(e.geom.n) && fin(e.geom.ht))),
+      && (e.geom === undefined || (finPt(e.geom.o) && finPt(e.geom.u) && finPt(e.geom.n) && fin(e.geom.ht) && validArcGeom(e.geom.arc))),
   },
   room: {
     label: "Room",
@@ -1481,7 +1509,7 @@ export function hitDistance(e, p, tol = 0) {
     if (e.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts))) return tol * 0.9;
     let d = Infinity;
     for (const k of archParts(e)) d = Math.min(d, hitDistance(k, p, tol));
-    if (d === Infinity && e.type === "wall") d = G.pointSegmentDistance(p, e.a, e.b);
+    if (d === Infinity && e.type === "wall") d = G.dist(p, AR.wallStation(e, p).point || e.a);
     return d;
   }
   if (e.type === "text") {

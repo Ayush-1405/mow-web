@@ -4,12 +4,12 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-arch` (worktree `wt-arch`, Phase 7 batch 7a) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-arch2` (worktree `wt-arch2`, Phase 7 batch 7b) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
 import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard
 shortcuts, system variables, draw and editing commands (second sets), tables and regions, selection, the "work like AutoCAD"
-batches A–D (text editing, Dimension Style Manager, Text Style and Layer dialogs, double-click editors) and Phase 7a (walls,
-doors, windows, rooms, columns, beams).
+batches A–D (text editing, Dimension Style Manager, Text Style and Layer dialogs, double-click editors), Phase 7a (walls,
+doors, windows, rooms, columns, beams) and Phase 7b (curved walls, wall styles, materials).
 
 ## Honest position
 
@@ -32,7 +32,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
-| 7 | Architecture | **PARTIAL** (7a verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams (ARCHITECTURE_OBJECTS.md). Next: arc walls, wall styles, floors, ceilings, levels, materials, furniture, lighting, electrical symbols. |
+| 7 | Architecture | **PARTIAL** (7a, 7b verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials (ARCHITECTURE_OBJECTS.md). Next: floors, ceilings, levels (7c); furniture, lighting, electrical symbols (7d). |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
@@ -313,6 +313,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done (next 7 batches):** arc walls, wall styles with components, floors, ceilings, levels, materials library, furniture placement, lighting and electrical symbols, room schedules, AutoCAD Architecture objects from DWG / DXF. **To check with the Owner:** the default sizes (wall 230 × 3000, door 900 × 2100, window 1200 × 1200 sill 900, column 230 × 450) and m² / sq ft for room areas. | ARCHITECTURE_OBJECTS.md |
 | Totals | Node: 542 tests, 537 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §31. Commands verified: 126 / 291 = 43.3 % (WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM added). |
 
+## Batch "Phase 7b: curved walls, wall styles, materials" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| **Curved walls** (WALL › Arc: a point on the curve, then its end): joined to straight and curved walls where the faces really cross (circle / line, circle / circle), faces stored and drawn as true arcs (DXF ARC), worked with as pieces ≤ 0.05 mm off the curve; middle grip bends it, Properties Shape and Radius; doors and windows round the curve (cut on the curve, window lines as arcs, grip slides round); rooms follow. By hand: half circle r 3000 closed by a straight wall, corners √(3100² − 100²), room 2900² acos(100/2900) − 100 √(2900² − 100²) = 12.63 m²; grip to 0,1500 → bulge 0.5; door at 45° = 2356, jambs ±0.15 rad. | `tests/studio_arch2.test.mjs` (7 tests), `dev/e2e_arch2.mjs` (43 checks) |
+| **Wall styles** (WALLSTYLE; Wall Styles dialog): name, use (external / internal), components (material + thickness, left face → right face); a wall with a style takes its width, draws the lines between components (clipped to the wall: they stop at joins and doors, meet at the mitre) and each material's hatch; changing a style redraws its walls in one undo step; rename follows; delete refused while used; Flip components; a mirror keeps each finish on its face; WALL › Style; Properties › Style. Six starting styles (brick 230 / 115, AAC 200 / 100, gypsum partition, RCC 150; 12 mm plaster). | same |
+| **Materials** (MATERIALS, MAT; Materials dialog): name, category, plan hatch and scale, colour (for 3D); a change redraws the walls of the styles using it; rename follows in styles and walls; delete refused while used; sixteen starting materials. Styles and materials are saved in the drawing and checked when read. | same |
+| **Fixed while testing in the browser:** a curved wall bent across a room's point made the room find the wall's inside as its area; a room whose point a wall now covers looks again from the middle of its last boundary (unit test). | `tests/studio_arch2.test.mjs` |
+| **Not done:** floors, ceilings, levels (7c); furniture, lighting, electrical symbols (7d); cleanup between different styles' components at a join; the product library (spec §8, later). **To check with the Owner:** 12 mm plaster, the starting styles and materials. | ARCHITECTURE_OBJECTS.md |
+| Totals | Node: 551 tests, 546 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §32. Commands verified: 128 / 292 = 43.8 %. |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -333,9 +344,10 @@ See OFFICE_STYLE_REFERENCE.md.
    2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); ~~(C) the Text Style and
    Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); ~~(D) the other double-click editors (attributes, hatch, polyline)~~ **done 2026-12-02**
    (DOUBLE_CLICK_EDITORS.md). Task 6a is complete.
-7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ **done 2026-12-02**
-   (ARCHITECTURE_OBJECTS.md). Next: 7b arc walls, wall styles, floors and ceilings, levels, materials; 7c furniture placement,
-   lighting and electrical symbols.
+7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ and ~~7b curved walls, wall styles,
+   materials~~ **done 2026-12-02** (ARCHITECTURE_OBJECTS.md). Next: 7c floors and ceilings (from rooms: finish, level, ceiling
+   height and type), levels (storeys: walls join only on their own level); 7d furniture placement, lighting and electrical
+   symbols.
 8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -347,6 +359,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

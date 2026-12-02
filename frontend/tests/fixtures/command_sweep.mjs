@@ -163,6 +163,8 @@ export const SWEEP = [
   { cmd: "OSNAP", host: true, run: ["OSNAP"], page: "!!document.querySelector('.mds-modal') && /snap/i.test(document.querySelector('.mds-modal').innerText)" },
   { cmd: "STYLE", host: true, run: ["STYLE"], page: "!!document.querySelector('.mds-modal') && /text style/i.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[aria-label=\"Font Name\"]')" },
   { cmd: "DIMSTYLE", host: true, run: ["DIMSTYLE"], page: "!!document.querySelector('.mds-modal') && /dimension/i.test(document.querySelector('.mds-modal').innerText)" },
+  { cmd: "WALLSTYLE", host: true, run: ["WALLSTYLE"], page: "!!document.querySelector('.mds-modal') && /Wall Styles/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=ws-comps]')" },
+  { cmd: "MATERIALS", host: true, run: ["MATERIALS"], page: "!!document.querySelector('.mds-modal') && /Materials/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=mt-pattern]')" },
   { cmd: "DXFIN", host: true, run: ["DXFIN"], page: "!!document.querySelector('.mds-modal') && document.querySelector('.mds-modal').innerText.includes('Import DWG / DXF') && !!document.querySelector('.mds-modal input[type=file]')" },
   { cmd: "LAYOUT", seed: [["LINE", "0,0", "5000,0", ""]], run: ["LAYOUT", "N", "Plan"],
     check: ({ doc }) => { const l = doc.layouts?.[0], v = l?.viewports[0]; return ok(doc.layouts?.length === 1 && l.name === "Plan" && v.scale === 20 && near(v.cx, 2500) && near(v.cy, 0), "layout Plan: one viewport showing the 5 m line at 1:20, centred"); },

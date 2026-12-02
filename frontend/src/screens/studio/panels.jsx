@@ -6,6 +6,7 @@ import * as E from "../../studio/core/entities.js";
 import * as C from "../../studio/core/curves.js";
 import * as H from "../../studio/core/hatch.js";
 import * as AR from "../../studio/core/arch.js";
+import * as AS from "../../studio/core/archstyles.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
 import { MM_PER_UNIT } from "../../studio/core/dimformat.js";
@@ -68,7 +69,7 @@ export function EditField({ text, parse, onCommit, readOnly, testid }) {
   );
 }
 export const Row = ({ label, children }) => <div className="mds-prow"><label title={label}>{label}</label>{children}</div>;
-export const RO = ({ label, text }) => <Row label={label}><span className="v ro" title={text}>{text}</span></Row>;
+export const RO = ({ label, text, testid }) => <Row label={label}><span className="v ro" title={text} data-testid={testid}>{text}</span></Row>;
 
 export function PropertiesPanel({ ctl, collapsed, onToggle }) {
   const [err, setErr] = useState(null);
@@ -90,7 +91,8 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
     try { d.transact(label, (tx) => { for (const e of build()) tx.update(e); }); setErr(null); return null; }
     catch (e) { setErr(e.message); return e.message; }
   };
-  const upd = (patch) => apply("Properties", () => [{ ...one, ...patch }]);
+  /** Change the one selected object: patch merged in, or (whole) the object as given (to drop a setting). */
+  const upd = (patch, whole = false) => apply("Properties", () => [whole ? { ...patch } : { ...one, ...patch }]);
 
   if (collapsed) return <aside className="mds-props collapsed"><button type="button" className="mds-ico" title="Show properties" onClick={onToggle} style={{ margin: 3 }}>◀</button></aside>;
 
@@ -377,20 +379,46 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
             onCommit={(v) => upd({ attrs: { ...(e.attrs || {}), [a.tag]: v } })} /></Row>))}
       </>);
     } else if (e.type === "wall") {
-      const L = G.dist(e.a, e.b), u = G.mul(G.sub(e.b, e.a), 1 / L);
+      const chord = G.dist(e.a, e.b), u = G.mul(G.sub(e.b, e.a), 1 / chord);
+      const L = AR.wallLength(e);
       const info = AR.wallInfo(e, Object.values(d.doc.entities).filter((x) => x?.type === "opening"));
       const posLen = (v) => (v > 0 ? { ok: true, value: v } : { ok: false });
+      const styles = AS.wallStylesOf(d.doc), wst = AS.wallStyleOf(d.doc, e.style);
+      const mats = AS.materialsOf(d.doc);
+      const curved = !!e.bulge;
+      const radius = curved ? chord / (2 * Math.sin((4 * Math.atan(Math.abs(e.bulge))) / 2)) : 0;
+      const setStyle = (name) => { const n = AS.styledWall(d.doc, e, name); return n ? upd(n, true) : "x"; };
       geom = (<>
-        <Row label="Width"><EditField readOnly={ro} testid="pr-wall-width" text={fl(e.t)} parse={pl} onCommit={(v) => (v > 0 ? upd({ t: v }) : (setErr("The width must be greater than zero."), "x"))} /></Row>
+        <Row label="Style"><span className="v"><select disabled={ro} data-testid="pr-wall-style" value={wst ? wst.name : ""} onChange={(ev) => setStyle(ev.target.value)}>
+          <option value="">Standard (no style)</option>{e.style && !wst && <option value={e.style}>{e.style} (missing)</option>}
+          {styles.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select></span></Row>
+        {wst
+          ? <>
+            <RO label="Width" testid="pr-wall-width" text={`${fl(e.t)} (from its style)`} />
+            <RO label="Use" text={wst.use === "external" ? "External wall" : "Internal wall"} />
+            <RO label="Components" testid="pr-wall-comps" text={(e.flip ? [...wst.comps].reverse() : wst.comps).map((c) => `${c.material} ${fl(c.t)}`).join(" | ")} />
+            <Row label="Flip components"><span className="v"><input type="checkbox" disabled={ro} data-testid="pr-wall-flip" checked={!!e.flip}
+              onChange={(ev) => { const { flip: _f, ...rest } = e; upd(ev.target.checked ? { ...rest, flip: true } : rest, true); }} /></span></Row>
+          </>
+          : <Row label="Width"><EditField readOnly={ro} testid="pr-wall-width" text={fl(e.t)} parse={pl} onCommit={(v) => (v > 0 ? upd({ t: v }) : (setErr("The width must be greater than zero."), "x"))} /></Row>}
         <Row label="Height"><EditField readOnly={ro} testid="pr-wall-height" text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
         <Row label="Base elevation"><EditField readOnly={ro} text={fl(e.base || 0)} parse={pl} onCommit={(v) => upd({ base: v })} /></Row>
         <Row label="Justify"><span className="v"><select disabled={ro} data-testid="pr-wall-just" value={e.just || "center"} onChange={(ev) => upd({ just: ev.target.value })}>
           {AR.JUSTIFY.map((j) => <option key={j} value={j}>{j[0].toUpperCase() + j.slice(1)}</option>)}</select></span></Row>
-        <Row label="Length"><EditField readOnly={ro} testid="pr-wall-length" text={fl(L)} parse={(t) => { const r = pl(t); return r.ok ? posLen(r.value) : r; }} onCommit={(v) => upd({ b: G.add(e.a, G.mul(u, v)) })} /></Row>
-        <RO label="Angle" text={fa(G.angleOf(e.a, e.b))} />
-        <Row label="Material"><EditField readOnly={ro} text={e.material || ""} parse={(t) => ({ ok: String(t).length <= 100, value: String(t).trim() })} onCommit={(v) => upd({ material: v || undefined })} /></Row>
-        <Row label="Fill"><span className="v"><select disabled={ro} value={e.fill || "none"} onChange={(ev) => upd({ fill: ev.target.value === "none" ? undefined : ev.target.value })}>
-          <option value="none">None</option>{H.PATTERN_NAMES.map((n) => <option key={n} value={n}>{H.PATTERNS[n].label}</option>)}</select></span></Row>
+        <Row label="Shape"><span className="v"><select disabled={ro} data-testid="pr-wall-shape" value={curved ? "curved" : "straight"}
+          onChange={(ev) => { if (ev.target.value === "straight") { const { bulge: _b, ...rest } = e; upd(rest, true); } else upd({ bulge: AR.bulgeForRadius(e.a, e.b, chord, 1) }); }}>
+          <option value="straight">Straight</option><option value="curved">Curved</option></select></span></Row>
+        {curved && <Row label="Radius"><EditField readOnly={ro} testid="pr-wall-radius" text={fl(radius)} parse={pl}
+          onCommit={(v) => { const k = AR.bulgeForRadius(e.a, e.b, v, Math.sign(e.bulge)); return k === null ? (setErr(`The radius must be at least half the distance between the ends (${fl(chord / 2)}).`), "x") : upd({ bulge: k }); }} /></Row>}
+        {curved
+          ? <RO label="Length" testid="pr-wall-length" text={fl(L)} />
+          : <Row label="Length"><EditField readOnly={ro} testid="pr-wall-length" text={fl(L)} parse={(t) => { const r = pl(t); return r.ok ? posLen(r.value) : r; }} onCommit={(v) => upd({ b: G.add(e.a, G.mul(u, v)) })} /></Row>}
+        {!curved && <RO label="Angle" text={fa(G.angleOf(e.a, e.b))} />}
+        {!wst && <Row label="Material"><span className="v"><select disabled={ro} data-testid="pr-wall-material" value={e.material || ""} onChange={(ev) => { const { material: _m, ...rest } = e; upd(ev.target.value ? { ...rest, material: ev.target.value } : rest, true); }}>
+          <option value="">(none)</option>{e.material && !mats.some((m) => m.name.toLowerCase() === e.material.toLowerCase()) && <option value={e.material}>{e.material}</option>}
+          {mats.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></span></Row>}
+        {!wst && <Row label="Fill"><span className="v"><select disabled={ro} value={e.fill || "none"} onChange={(ev) => upd({ fill: ev.target.value === "none" ? undefined : ev.target.value })}>
+          <option value="none">None</option>{H.PATTERN_NAMES.map((n) => <option key={n} value={n}>{H.PATTERNS[n].label}</option>)}</select></span></Row>}
         <RO label="Plan area" text={formatArea(info.plan, units)} />
         <RO label="Face area (net)" text={formatArea(info.face, units)} />
         <RO label="Openings" text={String(Object.values(d.doc.entities).filter((x) => x?.type === "opening" && x.wall === e.id).length)} />
@@ -413,7 +441,7 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         {e.kind === "door" && e.style !== "sliding" && <Row label="Opens to"><span className="v"><select disabled={ro} data-testid="pr-op-side" value={String(e.side === -1 ? -1 : 1)} onChange={(ev) => upd({ side: Number(ev.target.value) })}>
           <option value="1">Left face</option><option value="-1">Right face</option></select></span></Row>}
         {e.kind === "door" && <Row label="Frame width"><EditField readOnly={ro} text={fl(e.frame || 0)} parse={pl} onCommit={(v) => (v >= 0 ? upd({ frame: v }) : "x")} /></Row>}
-        <RO label="Wall" text={wall ? `${fl(G.dist(wall.a, wall.b))} long, ${fl(wall.t)} wide` : "(gone)"} />
+        <RO label="Wall" text={wall ? `${fl(AR.wallLength(wall))} long, ${fl(wall.t)} wide${wall.bulge ? ", curved" : ""}` : "(gone)"} />
       </>);
     } else if (e.type === "room") {
       geom = (<>

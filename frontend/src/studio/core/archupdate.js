@@ -6,6 +6,7 @@ import * as G from "./geom.js";
 import * as E from "./entities.js";
 import * as H from "./hatch.js";
 import * as A from "./arch.js";
+import { wallComps } from "./archstyles.js";
 
 const BOUNDS = ["line", "polyline", "circle", "arc", "ellipse", "spline"];
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -40,14 +41,26 @@ export function roomBoundary(doc, seed, wallFaces, startSize = 3000) {
 }
 
 /** The room's geom: loops (outline first, then islands), area, perimeter and the area as its label shows it. */
-export function roomGeom(doc, room, wallFaces) {
+export function roomGeom(doc, room, wallFaces) { return roomFind(doc, room, wallFaces)?.geom || null; }
+const inWall = (doc, p) => doc.order.some((id) => { const e = doc.entities[id]; return e?.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts)); });
+/**
+ * The room's boundary from its point inside; when a wall has moved over that point (a wall made thicker or bent across it),
+ * from the middle of its last boundary instead, which becomes its point. { geom, seed } or null (no closed boundary).
+ */
+export function roomFind(doc, room, wallFaces) {
   const old = room.geom?.loops?.[0];
   const ob = old && G.bboxOf(old);
-  const r = roomBoundary(doc, room.seed, wallFaces, ob ? Math.max(1000, ob.maxX - ob.minX, ob.maxY - ob.minY) : 3000);
-  if (!r.loops) return null;
-  const loops = r.loops.map((L) => L.map(rp));
-  const m = A.roomMeasure(loops);
-  return { loops, area: r6(m.area), perimeter: r6(m.perimeter), areaText: roomAreaText(m.area, doc.settings?.units) };
+  const seeds = [room.seed];
+  if (old && old.length >= 3) { const c = G.polygonCentroid(old); if (c && G.pointInPolygon(c, old)) seeds.push(c); }
+  for (const seed of seeds) {
+    if (inWall(doc, seed)) continue;
+    const r = roomBoundary(doc, seed, wallFaces, ob ? Math.max(1000, ob.maxX - ob.minX, ob.maxY - ob.minY) : 3000);
+    if (!r.loops) continue;
+    const loops = r.loops.map((L) => L.map(rp));
+    const m = A.roomMeasure(loops);
+    return { geom: { loops, area: r6(m.area), perimeter: r6(m.perimeter), areaText: roomAreaText(m.area, doc.settings?.units) }, seed: rp(seed) };
+  }
+  return null;
 }
 /** "12.34 m²" (metric drawings) or "132.8 sq ft" (feet and inches). */
 export function roomAreaText(area, units) {
@@ -59,7 +72,7 @@ export function roomAreaText(area, units) {
 export function wallFaces(doc) {
   const walls = doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "wall" && shown(doc, e));
   const r = A.computeWalls(walls, []);
-  return [...r.walls.values()].flatMap((g) => g.edges);
+  return [...r.walls.values()].flatMap((g) => g.edges.flatMap(A.edgeSegments));
 }
 const shown = (doc, e) => { const l = doc.layers.find((x) => x.id === e.layer); return !l || (l.visible !== false && !l.frozen); };
 
@@ -86,13 +99,15 @@ export function afterArchEdit(drawing, tx, changed, removed) {
     const r = A.computeWalls(walls, openings);
     for (const w of walls) {
       const g = r.walls.get(w.id) || { body: [], edges: [] };
-      const geom = { body: g.body.map((pts) => pts.map(rp)), edges: g.edges.map(([a, b]) => [rp(a), rp(b)]) };
+      const comps = wallComps(doc, w);
+      const geom = { body: g.body.map((pts) => pts.map(rp)), edges: g.edges.map((x) => x.map(rp)), ...(comps ? { comps } : {}) };
       if (JSON.stringify(geom) !== JSON.stringify(w.geom)) { tx.update({ ...doc.entities[w.id], geom }); changed.add(w.id); }
     }
     for (const o of openings) {
       const g = r.openings.get(o.id);
       if (!g) continue;
-      const geom = { o: rp(g.o), u: { x: r6(g.u.x), y: r6(g.u.y) }, n: { x: r6(g.n.x), y: r6(g.n.y) }, ht: r6(g.ht), ok: g.ok };
+      const geom = { o: rp(g.o), u: { x: r6(g.u.x), y: r6(g.u.y) }, n: { x: r6(g.n.x), y: r6(g.n.y) }, ht: r6(g.ht), ok: g.ok,
+        ...(g.arc ? { arc: { c: rp(g.arc.c), r: r6(g.arc.r), rd: r6(g.arc.rd), sg: g.arc.sg } } : {}) };
       if (JSON.stringify(geom) !== JSON.stringify(o.geom)) { tx.update({ ...doc.entities[o.id], geom }); changed.add(o.id); }
     }
   }
@@ -107,9 +122,10 @@ export function afterArchEdit(drawing, tx, changed, removed) {
   if (!rooms.length) return;
   const faces = wallFaces(doc);
   for (const rm of rooms) {
-    const geom = roomGeom(doc, rm, faces);
-    if (!geom) continue;                       // no longer closed: the room keeps its last boundary
-    if (JSON.stringify(geom) !== JSON.stringify(rm.geom)) { tx.update({ ...doc.entities[rm.id], geom }); changed.add(rm.id); }
+    const found = roomFind(doc, rm, faces);
+    if (!found) continue;                      // no longer closed: the room keeps its last boundary
+    const { geom } = found, moved = found.seed.x !== r6(rm.seed.x) || found.seed.y !== r6(rm.seed.y);
+    if (JSON.stringify(geom) !== JSON.stringify(rm.geom) || moved) { tx.update({ ...doc.entities[rm.id], geom, ...(moved ? { seed: found.seed } : {}) }); changed.add(rm.id); }
   }
 }
 
