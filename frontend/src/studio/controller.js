@@ -6,6 +6,7 @@ import * as G from "./core/geom.js";
 import * as E from "./core/entities.js";
 import { findSnap, gridSnap, orthoPoint, pickAt, rectSelect, trackPoint } from "./core/snap.js";
 import { expandGroups } from "./core/groups.js";
+import { TEXTEDIT_TYPES } from "./core/textedit.js";
 import { formatAngle, formatLength } from "./core/units.js";
 import { View, drawBase, drawOverlay } from "./render/renderer.js";
 import { drawPaperView, viewportAt } from "./render/plot.js";
@@ -264,7 +265,7 @@ export class TabController {
         return;
       }
       if (this._needBase && this.baseCanvas) {
-        drawBase(this.baseCanvas, { drawing: this.drawing, view: this.view, selection: this.selection, themeName: p.theme, grid: p.grid, lwt: p.lwt, gridBase: this.drawing.doc.settings.grid || 100, grips: p.grips !== false, gripSize: p.gripSize || VAR_PREF_DEFAULTS.gripSize });
+        drawBase(this.baseCanvas, { drawing: this.drawing, view: this.view, selection: this.selection, themeName: p.theme, grid: p.grid, lwt: p.lwt, gridBase: this.drawing.doc.settings.grid || 100, grips: p.grips !== false, gripSize: p.gripSize || VAR_PREF_DEFAULTS.gripSize, hidden: this.editingText() });
         this._needBase = false;
       }
       if (this._needOverlay && this.overlayCanvas) { drawOverlay(this.overlayCanvas, this.view, this.overlayState(), p.theme); this._needOverlay = false; }
@@ -497,6 +498,31 @@ export class TabController {
     this.activeView.zoomAt(s, Math.min(4, Math.max(0.25, k)));
     this.redraw();
     if (this.cursor) this.pointerMove(this.cursor);
+  }
+  /** The text object being edited in place (left out of the drawing: the editor shows it), as a set, or null. */
+  editingText() {
+    const r = this.engine.request;
+    return r?.want === "textedit" && (r.target.kind === "text" || r.target.kind === "mtext") ? new Set([r.id]) : null;
+  }
+  /**
+   * Double-click on an object (AutoCAD's DBLCLKEDIT): text, multiline text, dimensions, leaders and table cells are edited in
+   * place (TEXTEDIT); other objects open the Properties panel with the object selected.
+   */
+  doubleClick(s) {
+    if (this.layout || this.engine.active) return false;
+    const p = this.view.toWorld(s);
+    const id = pickAt(this.drawing, p, this.pickPx / this.view.scale);
+    if (!id) return false;
+    const e = this.drawing.get(id);
+    if (TEXTEDIT_TYPES.includes(e.type) && !this.readOnly) {
+      this.press = null;
+      this.engine.start("TEXTEDIT", { id, point: p });
+      this.redraw(); this.emit();
+      return true;
+    }
+    this.setSelection([id]);
+    this.env.ui.showProps?.(true);
+    return true;
   }
   cancelPress() { if (this.press) { this.press = null; this.redraw(); } }
   /** Esc: cancel the command, then the grip drag, then the selection. */

@@ -222,5 +222,8 @@ export const SWEEP = [
   { cmd: "SELECTSIMILAR", seed: [["CIRCLE", "0,0", "100"], ["LINE", "0,0", "1000,0", ""], ["CIRCLE", "3000,0", "200"]], run: ["SELECTSIMILAR", "L", "", "ERASE"],
     check: ({ ents }) => ok(of(ents, "circle").length === 0 && of(ents, "line").length === 1, "both circles (same kind, same layer) selected and erased; the line stays") },
   { cmd: "QSELECT", host: true, run: ["QSELECT"], page: "!!document.querySelector('[data-testid=qselect]')" },
+  // TEXTEDIT typed: pick the text (inside its box), type the new text; Enter at the next prompt ends it
+  { cmd: "TEXTEDIT", seed: [["TEXT", "0,0", "100", "0", "HALL", ""]], run: ["TEXTEDIT", "50,50", "KITCHEN", ""],
+    check: ({ ents }) => ok(of(ents, "text")[0]?.value === "KITCHEN", "the text now reads KITCHEN") },
   { cmd: "SAVE", host: true, seed: [["LINE", "0,0", "1000,0", ""]], run: ["SAVE"], page: "/Saved/.test(document.body.innerText)" },
 ];

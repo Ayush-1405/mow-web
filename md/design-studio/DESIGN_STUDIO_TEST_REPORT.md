@@ -380,3 +380,19 @@ counts 61 (SELECTSIMILARMODE).
 
 Not verified: lasso and selection cycling are not built; Quick select was tried in Edge only.
 
+## 26. Editing text in place (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_textedit.test.mjs`: what is edited on each object (text, MText, a dimension's measurement or its stored override, a leader note, a table cell; a circle refused); new text (single-line text keeps one line), emptied text deleted, the Text Editor settings (height, justification MC, box width, width factor 1 = none stored, style Standard), 3 errors, 10000-character limit; dimension text `<> MAX` drawn as 1200 MAX, R300 TYP on a radius, empty / `<>` / the measurement remove the override; table cells (the cell under the point, Tab order skipping a merged title, Shift+Tab, past the last cell, outside every cell); TEXTEDIT from a double-click (one object, one undo step "Edit text", Esc / Enter with nothing typed leave it, emptied text deleted with a message); TEXTEDIT typed (two objects one after another, `\P` makes a new line, U takes back the last edit, nothing to pick there, Enter ends); a table with Tab to the next cell inside the same command; a locked layer refused; ED and DDEDIT resolve to TEXTEDIT | 7 / 7 pass |
+| All node tests | 480: 475 pass, 5 TODO, 0 fail |
+| `dev/e2e_textedit.mjs` (headless Edge, real double-clicks and keys): single-line text opens in place with the whole text selected, at its size on screen; typing over it and Enter keeps it; one Ctrl+Z gives it back; Esc leaves it; a click outside keeps it; MText opens the Text Editor tab (with Width factor and Justification), height 150, justification MC, a ° from Insert at the cursor, Enter a new line, Ctrl+Enter keeps it, the tab goes; a dimension shows its measurement selected, `<> MAX` stored; a table cell, Tab to the next, a click outside keeps both (Oak / Teak); a double-click on a line selects it and Properties shows Line; a leader shows its note and the tab with Height only (no Width factor or Justification), Ctrl+Enter keeps the new note; ED typed keeps asking for objects until Enter | 23 / 23 pass |
+| Command sweep with 1 new scenario (TEXTEDIT typed) | 115 / 115 pass (node and browser) |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28: all pass |
+| Lint, production build | No errors (9 warnings, none in the Studio) / builds |
+| Looked at by eye | Single-line text edited in place over the drawing; MText with the Text Editor tab |
+
+The full browser run was made before the last change (the Width factor field hidden for leader notes); after it,
+e2e_textedit (23/23) and all node tests were run again.
+
+Not verified: character formatting is not built; the editor was tried in Edge only.

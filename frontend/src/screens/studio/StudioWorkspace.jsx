@@ -19,6 +19,7 @@ import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, Revis
 import { ShortcutsDialog } from "./shortcuts.jsx";
 import { SysvarsDialog } from "./sysvars.jsx";
 import { QuickSelectDialog } from "./qselect.jsx";
+import { InPlaceTextEditor, TextEditorTab } from "./textedit.jsx";
 import { VAR_PREF_DEFAULTS } from "../../studio/core/sysvars.js";
 import { ACTION_BY_ID, chordFromEvent, decide, exclusivePatch, isAltGrChar, keyLabelFor, keymap, sanitizeShortcutPrefs } from "../../studio/core/shortcuts.js";
 
@@ -351,7 +352,7 @@ export default function StudioWorkspace() {
     <div className="mds-root" onContextMenu={(e) => e.preventDefault()}>
       <Header ctl={ctl} status={status} online={online} ui={ui} />
       <MenuBar prefs={prefs} act={act} keyFor={keyFor} />
-      {prefs.clean ? <div className="mds-ribbon" data-testid="clean-screen" /> : <Ribbon ctl={ctl} prefs={prefs} act={act} setPref={setPref} keyFor={keyFor} />}
+      {prefs.clean ? <div className="mds-ribbon" data-testid="clean-screen" /> : <Ribbon ctl={ctl} prefs={prefs} act={act} setPref={setPref} keyFor={keyFor} bump={bump} />}
       <div className="mds-dtabs">
         {tabs.map((t) => (
           <div key={t.meta.key} role="tab" aria-selected={t === ctl} className={`mds-dtab ${t === ctl ? "active" : ""}`} onClick={() => setActiveKey(t.meta.key)} title={`${t.meta.projectLabel ? `${t.meta.projectLabel} · ` : ""}${t.meta.name}`}>
@@ -476,8 +477,11 @@ function MenuBar({ prefs, act, keyFor }) {
   );
 }
 
-function Ribbon({ ctl, prefs, act, setPref, keyFor }) {
+function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
   const [tab, setTab] = useState("Home");
+  // multiline text or a note being edited in place: AutoCAD's contextual Text Editor tab is shown (and picked) until it ends
+  const treq = ctl?.engine.request;
+  const textTab = treq?.want === "textedit" && (treq.target.kind === "mtext" || treq.target.kind === "leader");
   const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
   const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
   const d = ctl?.drawing;
@@ -498,10 +502,12 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor }) {
   return (
     <div className="mds-ribbon">
       <div className="mds-rtabs">
-        {RIBBON.map((r) => <button key={r.tab} type="button" className={`mds-rtab ${r.tab === tab ? "active" : ""}`} onClick={() => { setTab(r.tab); if (prefs.ribbonCollapsed) setPref("ribbonCollapsed", false); }}>{r.tab}</button>)}
+        {RIBBON.map((r) => <button key={r.tab} type="button" className={`mds-rtab ${r.tab === tab && !textTab ? "active" : ""}`} onClick={() => { setTab(r.tab); if (prefs.ribbonCollapsed) setPref("ribbonCollapsed", false); }}>{r.tab}</button>)}
+        {textTab && <button type="button" className="mds-rtab contextual active" data-testid="text-editor-tabbtn">Text Editor</button>}
         <button type="button" className="mds-rtab mds-rcollapse" title={prefs.ribbonCollapsed ? "Show the ribbon" : "Collapse the ribbon (more drawing space)"} onClick={() => setPref("ribbonCollapsed", !prefs.ribbonCollapsed)}>{prefs.ribbonCollapsed ? "▾" : "▴"}</button>
       </div>
-      {!prefs.ribbonCollapsed && (
+      {!prefs.ribbonCollapsed && textTab && <TextEditorTab ctl={ctl} bump={bump} />}
+      {!prefs.ribbonCollapsed && !textTab && (
         <div className={`mds-rbody fit${level}`} ref={bodyRef} data-fit={level}>
           {def.groups.map((g) => (
             <div key={g.name} className={`mds-rgroup ${g.compact ? "compactable" : ""}`}>
@@ -563,6 +569,8 @@ function CadCanvas({ ctl, prefs, act, bump }) {
       onPointerDown={(e) => {
         if (e.button === 2) return;
         setCtx(null);
+        // a click outside the in-place text editor ends the edit and keeps it (as AutoCAD)
+        if (req?.want === "textedit") { ctl.tedit?.commit?.(); return; }
         if (document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== "BUTTON") document.activeElement.blur();
         if (e.button === 1) {
           e.preventDefault();
@@ -586,9 +594,11 @@ function CadCanvas({ ctl, prefs, act, bump }) {
       }}
       onPointerMove={(e) => { if (!ctl.press) ctl.pointerMove(pt(e)); }}
       onPointerLeave={() => { if (!ctl.press) ctl.pointerLeave(); }}
+      onDoubleClick={(e) => { if (e.button === 0 && ctl.doubleClick(pt(e))) bump(); }}
       onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}>
       <canvas ref={baseRef} />
       <canvas ref={overRef} />
+      {req?.want === "textedit" && <InPlaceTextEditor key={`${req.id}|${req.target.kind}|${req.target.cell ? `${req.target.cell.r},${req.target.cell.c}` : ""}`} ctl={ctl} req={req} bump={bump} />}
       <div className="mds-viewcube" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" title="Zoom extents" onClick={() => ctl.zoomExtents()}><Icon name="zext" size={15} /></button>
         <button type="button" title="Zoom in" onClick={() => { const v = ctl.activeView; v.zoomAt({ x: v.w / 2, y: v.h / 2 }, 1.5); ctl.redraw(); }}><Icon name="zin" size={15} /></button>

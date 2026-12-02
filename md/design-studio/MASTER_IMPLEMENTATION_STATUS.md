@@ -186,7 +186,19 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done: lasso, click-release-click windows, selection cycling, named selections, FILTER, BOX / AUto / Multiple, multifunction grips. | SELECTION.md |
 | Totals | Node: 472 tests, 467 pass, 5 TODO, 0 fail. Browser: e2e_select 28/28, command sweep 114/114; earlier suites: see TEST_REPORT §25. Commands verified: 112 / 280 = 40 %. |
 
+## Batch "Editing text in place" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| Double-click on text, MText, a dimension, a leader or a table cell edits it in place: same place, size, angle and font, whole text selected. Enter / Ctrl+Enter / a click outside keeps it, Esc leaves it, one undo step. MText and notes get the Text Editor ribbon tab (style, height, symbols, Close; for MText also width factor, justification, box width). Dimension text: `<>` = the measurement. Table cells: Tab / Shift+Tab. Other objects: selected, Properties opens. TEXTEDIT / ED / DDEDIT typed: several objects, Undo, `\P`. | `tests/studio_textedit.test.mjs` (7 tests) + `dev/e2e_textedit.mjs` (23 checks) |
+| Not done: character formatting (bold / italic / font for part of a text), attribute editing in place (batch D), Table Cell tab. | TEXT_EDITING.md |
+| Totals | Node: 480 tests, 475 pass, 5 TODO, 0 fail. Browser: e2e_textedit 23/23, command sweep 115/115, every earlier suite and DWG samples 1–4 pass (TEST_REPORT §26). Commands verified: 113 / 280 = 40.4 % (TEXTEDIT added). |
+
 ## Decisions taken in this session
+
+- **Before Phase 7, the Studio copies AutoCAD's editing screens** (the Owner, 2026-12-02): text editing in place, then the
+  Dimension Style Manager, the Text Style and Layer dialogs, then the other double-click editors. The reference video
+  shows the AutoCAD 2023 screen and ends as DIMSTYLE is typed; no dialog opens in it, so the dialogs follow AutoCAD itself.
 
 - **ALL and L at "Select objects" now add and keep asking (Enter ends), as AutoCAD** (2026-12-02, selection batch). Before, they
   ended the selection at once. All test scripts got an Enter after them. The selection set is now built by the command
@@ -259,6 +271,9 @@ See OFFICE_STYLE_REFERENCE.md.
    ~~TABLE, REGION (with UNION / SUBTRACT / INTERSECT)~~ **done 2026-12-02** (TABLE_REGION.md). Task 5 is complete.
 6. ~~**Selection:** fence, polygon, previous, select similar, quick select~~ **done 2026-12-02** (SELECTION.md). Open: lasso,
    selection cycling, named selection sets, FILTER, multifunction grips.
+6a. **Work like AutoCAD (the Owner's request, 2026-12-02), before Phase 7:** ~~(A) editing text in place by double-click~~
+   **done 2026-12-02** (TEXT_EDITING.md); (B) AutoCAD's Dimension Style Manager with its Modify tabs; (C) the Text Style and
+   Layer Properties Manager laid out like AutoCAD's; (D) the other double-click editors (attributes, hatch, polyline).
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -270,6 +285,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```
