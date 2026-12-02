@@ -21,6 +21,8 @@ import { getVar, isSysvar, listVars, setVar, sysvarDef, textSizeOf } from "./sys
 import * as GR from "./groups.js";
 import * as RG from "./region.js";
 import * as TB from "./table.js";
+import * as SL from "./select.js";
+import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
   L: "LINE", PL: "PLINE", REC: "RECTANG", C: "CIRCLE", A: "ARC", M: "MOVE", CO: "COPY", CP: "COPY", RO: "ROTATE",
@@ -54,7 +56,7 @@ const ghost = (e) => ({ ...e, id: `~${e.id || "preview"}`, layer: e.layer || "" 
 
 function* selectObjects(ctx, prompt = "Select objects") {
   const pre = ctx.selection().filter((id) => { const e = ctx.drawing.get(id); return e && ctx.drawing.isEditable(e); });
-  if (pre.length) return pre;
+  if (pre.length) { ctx.setPrevious?.(pre); return pre; }   // objects selected before the command become the Previous set too
   const r = yield { want: "selection", prompt };
   if (!r.ids?.length) { ctx.message("Nothing selected."); return null; }
   return r.ids;
@@ -224,6 +226,7 @@ def("MOVE", "Move objects by a base point and a second point.", function* (ctx) 
   if (!r.point) return;
   const m = G.mTranslate(r.point.x - s.base.x, r.point.y - s.base.y);
   ctx.drawing.transact("Move", (tx) => transformAll(ctx.drawing, s.ids, m).forEach((e) => tx.update(e)));
+  ctx.setSelection([]);                                 // as AutoCAD: the objects are no longer selected (P gives them back)
   ctx.message(`Moved ${s.ids.length} object(s).`);
 });
 
@@ -241,6 +244,7 @@ def("COPY", "Copy objects (repeat second points; Enter to finish).", function* (
     });
     n += 1;
   }
+  ctx.setSelection([]);
   if (n) ctx.message(`Made ${n} cop${n === 1 ? "y" : "ies"} of ${s.ids.length} object(s).`);
 });
 
@@ -251,6 +255,7 @@ def("ROTATE", "Rotate objects about a base point (angle in degrees, counter-cloc
   if (r.none) return;
   const ang = r.point ? G.angleOf(s.base, r.point) : r.value;
   ctx.drawing.transact("Rotate", (tx) => transformAll(ctx.drawing, s.ids, G.mRotate(ang, s.base)).forEach((e) => tx.update(e)));
+  ctx.setSelection([]);
   ctx.message(`Rotated ${s.ids.length} object(s) by ${formatAngle(ang, ctx.units())}.`);
 });
 
@@ -274,6 +279,7 @@ def("SCALE", "Scale objects about a base point by a factor (or Reference length)
     break;
   }
   ctx.drawing.transact("Scale", (tx) => transformAll(ctx.drawing, s.ids, G.mScale(factor, s.base)).forEach((e) => tx.update(e)));
+  ctx.setSelection([]);
   ctx.message(`Scaled ${s.ids.length} object(s) by ${factor}.`);
 });
 
@@ -292,6 +298,7 @@ def("MIRROR", "Mirror objects about a line (keep or erase the source).", functio
       if (k.option?.key === "Y") tx.update(e); else tx.add({ ...e, id: undefined, assoc: undefined });
     }
   });
+  ctx.setSelection([]);
 });
 
 def("ERASE", "Delete objects.", function* (ctx) {
@@ -1735,6 +1742,7 @@ for (const [name, help] of [
   ["TEXTSCR", "Expanded command history on / off (F2)."],
   ["CUI", "Keyboard shortcuts: change keys, keep profiles, see conflicts, reset to defaults."],
   ["SYSVDLG", "System variables: every variable with its value, scope and what it does; search and change them."],
+  ["QSELECT", "Quick select: pick objects by type and property (layer, colour, length, radius, text, block name …) with =, <>, >, < or a wildcard."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
 // ------------------------------------------------------------------------------------------------ editing commands, second set
@@ -2393,6 +2401,86 @@ def("INTERSECT", "Keep only the area that all the selected regions share.", func
   applyBoolean(ctx, "Intersect", regs[0], regs, acc);
 });
 
+// ------------------------------------------------------------------------------------------------ selection (SELECT, SELECTSIMILAR)
+def("SELECT", "Pick objects with any selection method (window, crossing, fence, polygons, previous …) and leave them selected.", function* (ctx) {
+  const r = yield { want: "selection", prompt: "Select objects" };
+  if (!r.ids?.length) { ctx.message("Nothing selected."); return; }
+  ctx.setSelection(r.ids);
+  ctx.message(`${r.ids.length} object(s) selected. Type P at the next "Select objects" to use them again.`);
+});
+def("SELECTSIMILAR", "Select every object like the ones you pick: same kind, and (as set by SEttings / SELECTSIMILARMODE) the same layer, block name and so on.", function* (ctx) {
+  const env = ctx.sysvars();
+  const mode = () => getVar(env, "SELECTSIMILARMODE").value;
+  let ids = editableIds(ctx);
+  if (ids.length) ctx.setPrevious(ids);
+  while (!ids.length) {
+    const r = yield { want: "selection", prompt: "Select objects", options: [opt("SE", "SEttings")] };
+    if (r.option?.key === "SE") {
+      for (;;) {
+        const m = mode();
+        const k = yield { want: "value", kind: "option", prompt: `Switch a property on or off (compared now: ${SL.similarModeText(m)})`,
+          options: SL.SIMILAR_PROPS.map((p) => opt(p.key, `${p.label} ${m & p.bit ? "on" : "off"}`)), allowNone: true, defaultText: "done" };
+        if (!k.option) break;
+        const bit = SL.SIMILAR_PROPS.find((p) => p.key === k.option.key).bit;
+        const s = setVar(env, "SELECTSIMILARMODE", String(m ^ bit));
+        if (!s.ok) ctx.message(s.error);
+      }
+      continue;
+    }
+    if (!r.ids?.length) { ctx.message("Nothing selected."); return; }
+    ids = r.ids;
+  }
+  const found = SL.selectSimilar(ctx.drawing, ids, mode());
+  ctx.setSelection(found);
+  ctx.message(`${found.length} object(s) selected: the same kind as the picked one(s)${mode() ? `, compared on ${SL.similarModeText(mode())}` : ""}.`);
+});
+
+// sub-prompts of "Select objects" (the engine runs them in the middle of a command's selection; they return { ids, groups })
+const rubberRect = (a, b, crossing) => ({ type: "polyline", pts: [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], closed: true, ...(crossing ? { linetype: "dashed" } : {}) });
+function* selWindow(ctx, crossing) {
+  const a = yield { want: "point", prompt: "Specify first corner" };
+  if (!a.point) return null;
+  const b = yield { want: "point", prompt: "Specify opposite corner", noOrtho: true, preview: (p) => (G.dist(a.point, p) > 1e-9 ? [rubberRect(a.point, p, crossing)] : []) };
+  if (!b.point) return null;
+  return { ids: rectSelect(ctx.drawing, G.rectFromCorners(a.point, b.point), crossing ? "crossing" : "window"), groups: true };
+}
+/** Fence (polygon = null) or WPolygon / CPolygon (polygon = "window" | "crossing"). */
+function* selPoints(ctx, polygon) {
+  const what = polygon ? "polygon" : "fence";
+  const first = yield { want: "point", prompt: `First ${what} point` };
+  if (!first.point) return null;
+  const pts = [first.point];
+  const look = (list) => (list.length < 2 ? [] : [{ type: "polyline", pts: list, closed: !!polygon && list.length > 2, ...(polygon !== "window" ? { linetype: "dashed" } : {}) }]);
+  for (;;) {
+    const r = yield { want: "point", prompt: "Specify endpoint of line", options: pts.length > 1 ? [opt("U", "Undo")] : [], allowNone: true, noOrtho: true, base: pts[pts.length - 1],
+      preview: (p) => look([...pts, p]) };
+    if (r.option?.key === "U") { pts.pop(); continue; }
+    if (!r.point) break;
+    if (G.samePoint(r.point, pts[pts.length - 1])) { ctx.message("That point is the same as the previous one."); continue; }
+    if (polygon && SL.polygonWouldCross(pts, r.point)) { ctx.message("Invalid point: the sides of the polygon cannot cross each other."); continue; }
+    pts.push(r.point);
+  }
+  if (polygon && pts.length < 3) { ctx.message("A polygon needs at least three points."); return null; }
+  if (!polygon && pts.length < 2) { ctx.message("A fence needs at least two points."); return null; }
+  return { ids: polygon ? SL.polygonSelect(ctx.drawing, pts, polygon) : SL.fenceSelect(ctx.drawing, pts), groups: true };
+}
+function* selGroup(ctx) {
+  const v = yield { want: "value", kind: "text", prompt: "Enter group name", allowNone: true };
+  const name = String(v.value ?? "").trim();
+  if (!name) return null;
+  const g = GR.groupByName(ctx.drawing.doc, name);
+  if (!g) { ctx.message(`There is no group named "${name}".`); return null; }
+  return { ids: GR.members(ctx.drawing.doc, g).filter((id) => ctx.drawing.isEditable(ctx.drawing.get(id))), groups: false };
+}
+// the keywords "Select objects" understands (as AutoCAD: they are not listed in the prompt; ? lists them)
+const SEL_KEYWORDS = {
+  W: "W", WINDOW: "W", C: "C", CROSSING: "C", F: "F", FENCE: "F", WP: "WP", WPOLYGON: "WP", CP: "CP", CPOLYGON: "CP",
+  P: "P", PREVIOUS: "P", L: "L", LAST: "L", ALL: "ALL", G: "G", GROUP: "G", A: "A", ADD: "A", R: "R", REMOVE: "R",
+  U: "U", UNDO: "U", SI: "SI", SINGLE: "SI", "?": "?",
+};
+const SEL_HELP = "Click objects or drag a window (left to right) / crossing (right to left), or type: Window (W), Crossing (C), Fence (F), "
+  + "WPolygon (WP), CPolygon (CP), Previous (P), Last (L), ALL, Group (G), Add (A), Remove (R), Undo (U), SIngle (SI). Press Enter when done.";
+
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));
 export const hasCommand = (name) => !!COMMANDS[name];
 
@@ -2409,13 +2497,19 @@ export class CommandEngine {
     this.name = null;
     this.lastCommand = null;
     this.lastPoint = null;
+    this.sel = null;       // the selection being built at "Select objects": { ids, undo: [earlier ids], remove, single }
+    this.sub = null;       // a selection method asking for points (Fence, WPolygon …): { gen, parent request }
+    this.previous = [];    // the last selection set a command used (P at "Select objects")
     this._prefs = {};    // user preferences when the host has none (tests): SETVAR still works on them
     this.history = [];   // lines shown in the command history
     this.aliases = { ...DEFAULT_ALIASES, ...(host.aliases || {}) };
   }
   log(line) { this.history.push(line); if (this.history.length > 500) this.history.shift(); this.host.onLog?.(line); }
   get active() { return !!this.gen; }
-  get prompt() { return this.req ? promptText(this.req) : "Command:"; }
+  get prompt() {
+    if (this.req?.want === "selection" && this.sel?.remove) return "Remove objects:";
+    return this.req ? promptText(this.req) : "Command:";
+  }
   resolve(text) {
     const t = String(text || "").trim().toUpperCase();
     if (!t) return null;
@@ -2443,22 +2537,28 @@ export class CommandEngine {
     const ctx = {
       drawing: h.drawing, selection: h.selection, setSelection: h.setSelection, units: h.units, view: h.view, clipboard: h.clipboard,
       message: (m) => this.log(m), host: (n) => h.host(n), space: h.space, sysvars: () => this.sysvars(), arg,
+      setPrevious: (ids) => { if (ids?.length) this.previous = [...ids]; },
     };
     this.gen = COMMANDS[name].run(ctx);
     this._step(undefined);
     return true;
   }
   _step(answer) {
+    if (this.sub) { this._subStep(answer); return; }
+    // the set a command is handed at "Select objects" becomes the Previous selection
+    if (this.req?.want === "selection" && answer?.ids?.length) this.previous = [...answer.ids];
     let r;
     try { r = this.gen.next(answer); }
     catch (err) { this.log(err.message || String(err)); this._end(); return; }
     if (r.done) { this._end(); return; }
     this.req = r.value;
+    if (this.req.want === "selection") this.sel = { ids: [], undo: [], remove: false, single: false };   // each "Select objects" starts empty
     this.host.onPrompt?.(this.prompt);
   }
-  _end() { this.gen = null; this.req = null; this.name = null; this.host.onPrompt?.(this.prompt); this.host.onEnd?.(); }
+  _end() { this.gen = null; this.req = null; this.name = null; this.sel = null; this.sub = null; this.host.onPrompt?.(this.prompt); this.host.onEnd?.(); }
   cancel(silent = false) {
     if (!this.gen) return;
+    this.sub = null;
     try { this.gen.return(); } catch { /* ignore */ }
     if (!silent) this.log("*Cancel*");
     this._end();
@@ -2476,11 +2576,87 @@ export class CommandEngine {
     return false;
   }
   submitSelection(ids) { if (this.req?.want === "selection") { this._step({ ids }); return true; } return false; }
+
+  // ---- building the selection at "Select objects" (as AutoCAD: each click, window or keyword adds to it; Enter hands it over)
+  /** The objects picked so far at the current "Select objects" prompt. */
+  get picked() { return this.req?.want === "selection" && this.sel ? this.sel.ids : []; }
+  /**
+   * Add objects to the selection being built (or take them out: `remove`, Shift+click, or Remove mode). `groups`: with group
+   * selection on (PICKSTYLE 1) one member brings its whole group. Logs "n found, m total" as AutoCAD does.
+   */
+  pickObjects(ids, { remove = false, groups = false } = {}) {
+    const s = this.sel, q = this.req;
+    if (!s || q?.want !== "selection") return false;
+    const d = this.host.drawing;
+    let found = [...new Set(ids)].filter((id) => d.get(id));
+    if (groups && found.length && !q.noGroups && (this.sysvars().prefs().pickstyle ?? 1)) found = GR.expandGroups(d.doc, found, (e) => d.isEditable(e));
+    const before = s.ids, take = !!remove !== !!s.remove;
+    const next = take ? before.filter((id) => !found.includes(id)) : [...new Set([...before, ...found])];
+    s.undo.push(before);
+    s.ids = next;
+    if (take) this.log(`${found.length} found, ${before.length - next.length} removed, ${next.length} total`);
+    else { const dup = before.length + found.length - next.length; this.log(`${found.length} found${dup ? ` (${dup} duplicate)` : ""}, ${next.length} total`); }
+    this.host.onPicked?.(next);
+    if (s.single && found.length) this.submitSelection(next);
+    return true;
+  }
+  /** Run a selection method that asks for its own points or name (W, C, F, WP, CP, G), then add what it found. */
+  _startSub(gen) { this.sub = { gen, parent: this.req }; this._subStep(undefined); }
+  _subStep(answer) {
+    const sub = this.sub;
+    let r;
+    try { r = sub.gen.next(answer); }
+    catch (err) { this.log(err.message || String(err)); r = { done: true, value: null }; }
+    if (!r.done) { this.req = r.value; this.host.onPrompt?.(this.prompt); return; }
+    this.sub = null;
+    this.req = sub.parent;
+    if (r.value) this.pickObjects(r.value.ids, { groups: r.value.groups });
+    if (this.req === sub.parent) this.host.onPrompt?.(this.prompt);
+  }
+  /** A selection keyword typed at "Select objects". Returns true when it was one. */
+  _selectionKeyword(t) {
+    const k = SEL_KEYWORDS[t.toUpperCase()];
+    if (!k) return false;
+    const d = this.host.drawing, s = this.sel;
+    const editable = (id) => { const e = d.get(id); return !!e && d.isEditable(e); };
+    const ctx = { drawing: d, message: (m) => this.log(m) };
+    switch (k) {
+      case "ALL": this.pickObjects([...d.visible()].filter((e) => d.isEditable(e)).map((e) => e.id)); break;
+      case "L": {
+        // the newest object that can be edited (AutoCAD's Last); with group selection on it brings its group
+        const id = [...d.doc.order].reverse().find(editable);
+        if (!id) this.log("There is no object to select."); else this.pickObjects([id], { groups: true });
+        break;
+      }
+      case "P": {
+        const ids = this.previous.filter(editable);
+        if (!ids.length) this.log("There is no previous selection set."); else this.pickObjects(ids);
+        break;
+      }
+      case "A": s.remove = false; this.host.onPrompt?.(this.prompt); break;
+      case "R": s.remove = true; this.host.onPrompt?.(this.prompt); break;
+      case "U": {
+        if (!s.undo.length) { this.log("Nothing to undo in this selection."); break; }
+        s.ids = s.undo.pop();
+        this.log(`${s.ids.length} total`);
+        this.host.onPicked?.(s.ids);
+        break;
+      }
+      case "SI": s.single = true; break;
+      case "?": this.log(SEL_HELP); break;
+      case "W": case "C": this._startSub(selWindow(ctx, k === "C")); break;
+      case "F": this._startSub(selPoints(ctx, null)); break;
+      case "WP": case "CP": this._startSub(selPoints(ctx, k === "WP" ? "window" : "crossing")); break;
+      case "G": this._startSub(selGroup(ctx)); break;
+      default: return false;
+    }
+    return true;
+  }
   /** Enter / Space with an empty input. */
   submitEnter() {
     const q = this.req;
     if (!q) { if (this.lastCommand) return this.start(this.lastCommand); return false; }
-    if (q.want === "selection") { if (this.host.onSelectionEnter) this.host.onSelectionEnter(); else this._step({ ids: [] }); return true; }
+    if (q.want === "selection") { this._step({ ids: [...(this.sel?.ids || [])] }); return true; }
     if (q.allowNone || q.want === "value") { this._step({ none: true }); return true; }
     return false;
   }
@@ -2499,17 +2675,8 @@ export class CommandEngine {
     const o = matchOption(q, t);
     if (o) { this._step({ option: o }); return true; }
     if (q.want === "selection") {
-      if (t.toUpperCase() === "ALL") { this.host.onSelectAllForCommand?.(); return true; }
-      if (/^(L|LAST)$/i.test(t)) {
-        // the newest object that can be edited (AutoCAD's Last)
-        const d = this.host.drawing, id = [...d.doc.order].reverse().find((k) => d.isEditable(d.get(k)));
-        if (!id) { this.log("There is no object to select."); return false; }
-        // with group selection on (PICKSTYLE 1) the last object brings its group
-        const ids = !q.noGroups && (this.sysvars().prefs().pickstyle ?? 1) ? GR.expandGroups(d.doc, [id], (e) => d.isEditable(e)) : [id];
-        if (this.host.onSelectIdsForCommand) this.host.onSelectIdsForCommand(ids); else this.submitSelection(ids);
-        return true;
-      }
-      this.log("Click objects, drag a window, or type ALL or L (the last object). Press Enter when done.");
+      if (this._selectionKeyword(t)) return true;
+      this.log(`"${t}" is not a selection method. ${SEL_HELP}`);
       return false;
     }
     if (q.want === "point") {

@@ -976,6 +976,34 @@ export function partsOf(e) {
   return null;
 }
 
+/**
+ * What polygon and fence selection (WPolygon, CPolygon, Fence: core/select.js) see of an object:
+ *   pieces  segments, arcs and circles (as pieces() gives them); a point is a zero-length segment, text is its box
+ *   area(p) true when p is inside an object that counts as touched anywhere inside it (hatch, table, wipeout), as the
+ *           rectangle crossing test does
+ *   endless construction lines and rays: never inside a window.
+ */
+export function selectShape(e) {
+  const dot = (p) => ({ k: "seg", a: p, b: p });
+  switch (e.type) {
+    case "text": return { pieces: textPieces(e) };
+    case "attdef": return { pieces: textPieces(asTag(e)) };
+    case "dim": { const g = dimGeometry(e); return { pieces: [...dimPieces(e), ...(g.text ? textPieces(g.text) : [])] }; }
+    case "leader": { const g = leaderGeometry(e); return { pieces: [...leaderPieces(e), ...(g.text ? textPieces(g.text) : [])] }; }
+    case "point": return { pieces: [dot(e.p)] };
+    case "hatch": return { pieces: loopSegs(e.loops).map(([a, b]) => ({ k: "seg", a, b })), area: (p) => H.insideHatch(e, p) };
+    case "wipeout": return { pieces: wipeSegs(e), area: (p) => G.pointInPolygon(p, e.pts) };
+    case "table": { const c = tableCorners(e); return { pieces: tableChildren(e).flatMap((k) => selectShape(k).pieces), area: (p) => G.pointInPolygon(p, c) }; }
+    case "insert": {
+      // the insertion point counts, as in the rectangle tests (a block whose parts are all elsewhere is still found by it)
+      const kids = insertChildren(e).map(selectShape), areas = kids.filter((s) => s.area);
+      return { pieces: [dot(e.p), ...kids.flatMap((s) => s.pieces)], ...(areas.length ? { area: (p) => areas.some((s) => s.area(p)) } : {}) };
+    }
+    case "xline": case "ray": return { pieces: pieces(e), endless: true };
+    default: return { pieces: pieces(e) };
+  }
+}
+
 /** An attribute definition is shown (outside a block) as its tag, like AutoCAD. */
 export const asTag = (e) => ({ ...e, value: e.tag });
 /** The stored corners of a PEDIT Fit / Spline polyline. */

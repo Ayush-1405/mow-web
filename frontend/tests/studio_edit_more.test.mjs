@@ -27,7 +27,6 @@ function setup() {
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => [], base: () => null, set() {} }, host: () => {}, onLog: (l) => log.push(l),
   });
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id))));
   const type = (...inputs) => { for (const t of inputs) eng.submitText(t); };
   const ents = () => drawing.doc.order.map((id) => drawing.get(id));
   const of = (t) => ents().filter((e) => e.type === t);
@@ -42,7 +41,7 @@ const sample = (e, n = 64) => { const w = M.curveWalker(e); return Array.from({ 
 test("GROUP: named and unnamed groups, names checked, one undo step", () => {
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "CIRCLE", "0,0", "100");
-  t.type("GROUP", "N", "DESK", "D", "Office desk", "ALL");
+  t.type("GROUP", "N", "DESK", "D", "Office desk", "ALL", "");
   let g = t.groups();
   assert.equal(g.length, 1);
   assert.equal(g[0].name, "DESK"); assert.equal(g[0].desc, "Office desk"); assert.equal(g[0].unnamed, false);
@@ -52,7 +51,7 @@ test("GROUP: named and unnamed groups, names checked, one undo step", () => {
   t.type("A<B");
   assert.match(t.log.at(-1), /cannot start with \* or contain/);
   t.eng.cancel();
-  t.type("GROUP", "L");                                           // unnamed
+  t.type("GROUP", "L", "");                                           // unnamed
   g = t.groups();
   assert.equal(g.length, 2); assert.equal(g[1].name, "*A1"); assert.equal(g[1].unnamed, true);
   t.drawing.undo();
@@ -65,24 +64,24 @@ test("group selection (PICKSTYLE): L brings the whole group; PICKSTYLE 0 picks o
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "LINE", "0,500", "1000,500", "", "CIRCLE", "0,0", "100");
   const [l1, l2, c] = t.drawing.doc.order;
-  t.type("GROUP", "N", "PAIR", "ALL");
-  t.type("GROUPEDIT", "N", "PAIR", "R", "L");                        // GROUPEDIT Remove picks one by one: the circle leaves
+  t.type("GROUP", "N", "PAIR", "ALL", "");
+  t.type("GROUPEDIT", "N", "PAIR", "R", "L", "");                        // GROUPEDIT Remove picks one by one: the circle leaves
   assert.deepEqual(t.groups()[0].ids, [l1, l2]);
   assert.deepEqual(GR.expandGroups(t.drawing.doc, [l2]), [l2, l1]);
   assert.deepEqual(GR.expandGroups(t.drawing.doc, [c]), [c]);
   let got = null;
-  t.eng.host.onSelectIdsForCommand = (ids) => { got = ids; t.eng.submitSelection(ids); };
-  t.type("ERASE", "L");                                              // last = the circle (not grouped)
+  t.eng.host.onPicked = (ids) => { got = ids; };
+  t.type("ERASE", "L", "");                                          // last = the circle (not grouped)
   assert.deepEqual(got, [c]);
   t.drawing.undo();
   // make a group member the last object, then L takes its group
   t.drawing.transact("order", (tx) => tx.set("order", [c, l1, l2]));
-  t.type("ERASE", "L");
+  t.type("ERASE", "L", "");
   assert.deepEqual(got, [l2, l1], "L with PICKSTYLE 1 selects the group of the last object");
   t.drawing.undo();
   t.type("PICKSTYLE", "0");
   assert.equal(getVar(t.eng.sysvars(), "PICKSTYLE").value, 0);
-  t.type("ERASE", "L");
+  t.type("ERASE", "L", "");
   assert.deepEqual(got, [l2], "PICKSTYLE 0: one object");
   t.drawing.undo();
   t.type("PICKSTYLE", "2");
@@ -93,7 +92,7 @@ test("groups follow their objects: erased members drop out, a saved drawing is r
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "LINE", "0,500", "1000,500", "");
   const [l1, l2] = t.drawing.doc.order;
-  t.type("GROUP", "N", "PAIR", "ALL");
+  t.type("GROUP", "N", "PAIR", "ALL", "");
   t.select([l1]); t.type("ERASE");
   assert.deepEqual(GR.members(t.drawing.doc, t.groups()[0]), [l2]);
   t.drawing.undo();
@@ -129,16 +128,16 @@ test("UNGROUP (picked by name or by a pre-selection) and GROUPEDIT Add / Remove 
   t.type("GROUPEDIT", "0,0", "REN", "TABLE");                    // picked by clicking a member (the circle's centre is not on it: line end)
   assert.equal(t.groups()[0].name, "TABLE"); assert.equal(t.groups()[0].unnamed, false);
   t.select([]);
-  t.type("GROUPEDIT", "N", "TABLE", "A", "L");
+  t.type("GROUPEDIT", "N", "TABLE", "A", "L", "");
   assert.deepEqual(t.groups()[0].ids, [l, c1, c2]);
-  t.type("GROUPEDIT", "N", "TABLE", "A", "L");
+  t.type("GROUPEDIT", "N", "TABLE", "A", "L", "");
   assert.match(t.log.at(-1), /already in the group/);
   t.select([c2]); t.type("UNGROUP");
   assert.equal(t.groups().length, 0, "a pre-selected member's group is dissolved");
   assert.equal(t.ents().length, 3, "the objects stay");
   t.drawing.undo();
   t.select([]);
-  t.type("GROUPEDIT", "N", "TABLE", "R", "ALL");
+  t.type("GROUPEDIT", "N", "TABLE", "R", "ALL", "");
   assert.equal(t.groups().length, 0);
   assert.match(t.log.at(-1), /was deleted/);
   t.drawing.undo();
@@ -153,7 +152,7 @@ test("DXF: groups go out as GROUP objects named in ACAD_GROUP (members carry rea
   t.type("LINE", "0,0", "1000,0", "", "CIRCLE", "0,0", "100", "TEXT", "0,500", "100", "0", "NOTE", "");
   const [l, c] = t.drawing.doc.order;
   t.select([l, c]); t.type("GROUP");
-  t.select([]); t.type("GROUP", "N", "LABEL", "D", "the note", "L");
+  t.select([]); t.type("GROUP", "N", "LABEL", "D", "the note", "L", "");
   const { text, report } = documentToDxf(t.drawing.doc, { unit: "mm" });
   assert.equal(report.written.GROUP, 2);
   const lines = text.split(/\r?\n/);
@@ -199,7 +198,7 @@ test("MATCHPROP: source, destinations (several picks), Settings switch one off, 
   const [src, l2, c] = t.drawing.doc.order.map((id) => t.drawing.get(id));
   t.type("MATCHPROP", "500,0");                                        // pick the source on the line
   assert.match(t.log.join("\n"), /Current active settings: Color, Layer, Ltype, Lweight, Text, Dim, Hatch, Polyline, Leader/);
-  t.type("L");                                                         // the circle
+  t.type("L", "");                                                     // the circle
   assert.equal(t.drawing.get(c.id).color, src.color);
   t.type("S", "C", "");                                                // colour off
   assert.match(t.log.join("\n"), /Current active settings: Layer, Ltype/);
@@ -223,18 +222,18 @@ test("alignMatrix and ALIGN: one pair moves, two pairs move and turn, Yes also s
   assert.equal(M.alignMatrix({ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 0 }, { x: 5, y: 5 }), null);
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "CIRCLE", "500,0", "100");
-  t.type("ALIGN", "ALL", "0,0", "100,100", "1000,0", "100,600", "1,1");
+  t.type("ALIGN", "ALL", "", "0,0", "100,100", "1000,0", "100,600", "1,1");
   assert.match(t.log.at(-1), /only matters in 3D/);
   t.type("N");
   const [l, c] = t.ents();
   assert.deepEqual([l.a, l.b, c.c], [{ x: 100, y: 100 }, { x: 100, y: 1100 }, { x: 100, y: 600 }], "a quarter turn is exact"); close(c.r, 100);
   t.drawing.undo();
-  t.type("ALIGN", "ALL", "0,0", "100,100", "1000,0", "100,600", "", "Y");
+  t.type("ALIGN", "ALL", "", "0,0", "100,100", "1000,0", "100,600", "", "Y");
   const [l2, c2] = t.ents();
   at(l2.b, 100, 600); at(c2.c, 100, 350); close(c2.r, 50);
   assert.match(t.log.at(-1), /scaled by 0\.5/);
   t.drawing.undo();
-  t.type("ALIGN", "ALL", "0,0", "-500,0", "");
+  t.type("ALIGN", "ALL", "", "0,0", "-500,0", "");
   at(t.ents()[0].a, -500, 0); at(t.ents()[0].b, 500, 0);
 });
 
@@ -256,7 +255,7 @@ test("REVERSE: lines, polylines with arcs and splines run the other way along th
   assert.ok(Math.min(...Q.map((q) => G.dist(q, mid))) < 2, "same shape");
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "CIRCLE", "0,0", "50");
-  t.type("REVERSE", "ALL");
+  t.type("REVERSE", "ALL", "");
   at(t.ents()[0].a, 1000, 0);
   assert.match(t.log.at(-1), /Reversed 1 object\(s\)\. 1 other object/);
 });
@@ -321,7 +320,7 @@ test("PEDIT Fit: a square becomes its circumscribed circle exactly (two arcs per
   const id = t.drawing.doc.order[0];
   t.type("PEDIT", "500,500", "F", "");
   assert.equal(t.drawing.get(id).pts.length, 8);
-  t.type("MOVE", "ALL", "0,0", "5000,0");
+  t.type("MOVE", "ALL", "", "0,0", "5000,0");
   t.type("PEDIT", "5000,1000", "D", "");
   assert.deepEqual(t.drawing.get(id).pts, [{ x: 6000, y: 0 }, { x: 5000, y: 1000 }, { x: 4000, y: 0 }, { x: 5000, y: -1000 }]);
   assert.match(t.log.join("\n"), /1 curve\(s\) returned to their corners/);
@@ -362,7 +361,7 @@ test("PEDIT Spline: a cubic B-spline on the vertices, 8 pieces per segment; Clos
 test("PEDIT Join: lines and arcs that touch join the polyline; Multiple with a fuzz distance bridges small gaps", () => {
   const t = setup();
   t.type("PLINE", "0,0", "1000,0", "", "LINE", "1000,0", "1000,1000", "", "ARC", "1000,1000", "500,1500", "0,1000");
-  t.type("PEDIT", "500,0", "J", "ALL", "");
+  t.type("PEDIT", "500,0", "J", "ALL", "", "");
   const p = t.of("polyline");
   assert.equal(p.length, 1); assert.equal(t.ents().length, 1);
   assert.equal(p[0].pts.length, 4);
@@ -370,13 +369,13 @@ test("PEDIT Join: lines and arcs that touch join the polyline; Multiple with a f
   close(p[0].b[2], 1, 1e-9, "the half-circle arc kept as a bulge");
   const t2 = setup();
   t2.type("LINE", "0,0", "1000,0", "", "LINE", "1005,0", "2000,0", "");
-  t2.type("PEDIT", "M", "ALL", "Y", "J", "10", "");
+  t2.type("PEDIT", "M", "ALL", "", "Y", "J", "10", "");
   const q = t2.of("polyline");
   assert.equal(q.length, 1);
   assert.deepEqual(q[0].pts, [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1005, y: 0 }, { x: 2000, y: 0 }], "a 5 mm bridge segment (AutoCAD's Add)");
   const t3 = setup();
   t3.type("LINE", "0,0", "1000,0", "", "LINE", "1005,0", "2000,0", "");
-  t3.type("PEDIT", "M", "ALL", "Y", "J", "1", "");
+  t3.type("PEDIT", "M", "ALL", "", "Y", "J", "1", "");
   assert.match(t3.log.join("\n"), /None of the selected objects meet end to end/);
 });
 
@@ -468,12 +467,12 @@ test("OVERKILL: polyline segments optimized (repeated vertices, straight runs); 
   const t = setup();
   t.type("LINE", "0,0", "1000,0", "", "LINE", "0,0", "1000,0", "", "LINE", "500,0", "1500,0", "", "CIRCLE", "0,0", "100", "CIRCLE", "0,0", "100");
   t.type("PLINE", "0,500", "500,500", "1000,500", "");
-  t.type("OVERKILL", "ALL", "O", "0.001", "");
+  t.type("OVERKILL", "ALL", "", "O", "0.001", "");
   assert.match(t.log.at(-1), /2 duplicate\(s\) deleted, 1 overlapping object\(s\) merged, 1 polyline vertex\/vertices removed/);
   assert.equal(t.of("line").length, 1); assert.equal(t.of("circle").length, 1); assert.equal(t.of("polyline")[0].pts.length, 2);
   t.drawing.undo();
   assert.equal(t.ents().length, 6, "one undo brings everything back");
-  t.type("LINE", "5000,0", "6000,0", "", "OVERKILL", "L", "");
+  t.type("LINE", "5000,0", "6000,0", "", "OVERKILL", "L", "", "");
   assert.match(t.log.at(-1), /No duplicates or overlaps found/);
 });
 

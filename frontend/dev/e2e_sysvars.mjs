@@ -165,7 +165,7 @@ try {
   check("a new dimension's text is DIMTXT 2.5 × DIMSCALE 50 = 125", e.find((x) => x.type === "dim")?.h === 125, String(e.find((x) => x.type === "dim")?.h));
 
   // view geometry after zoom extents of the rectangle (as dev/e2e_studio.mjs): extents grow with the dimension below
-  await cmd("ERASE", "ALL");          // ALL ends the selection (an Enter here would repeat ERASE)
+  await cmd("ERASE", "ALL", "");      // ALL adds everything; Enter ends the selection, as in AutoCAD
   await save();
   check("ERASE ALL leaves an empty drawing", (await ents()).length === 0);
   await cmd("LINE", "0,0", "4200,0", "4200,3600", "0,3600", "C");
@@ -218,7 +218,7 @@ try {
 
   // 9 Tools › System variables: search, edit a value, refused values explained, fixed rows read only
   await openMenu("Tools", "System variables");
-  check("Tools › System variables lists all 60 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 60);
+  check("Tools › System variables lists all 61 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT, SELECTSIMILARMODE)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 61);
   await editInput(".mds-modal [aria-label='Search variables']", "grid");
   const found = await evaluate("[...document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]')].map((r) => r.dataset.var)");
   check("searching \"grid\" finds GRIDMODE, GRIDUNIT and SNAPUNIT", ["GRIDMODE", "GRIDUNIT", "SNAPUNIT"].every((n) => found.includes(n)), found.join(", "));

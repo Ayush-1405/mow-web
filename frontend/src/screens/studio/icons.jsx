@@ -17,6 +17,8 @@ const P = {
   paste: <><rect x="6" y="5" width="12" height="15" rx="1" /><path d="M9 11h6M9 15h6" /></>,
   dist: <><path d="M4 16L20 8" /><path d="M4 12v8M20 4v8" /></>,
   area: <><path d="M4 18L7 6l10 2 3 10z" /><path d="M9 12h6M8 15h8" strokeDasharray="1.5 1.5" /></>,
+  qselect: <><path d="M3.5 4.5h17l-6.5 8v6l-4 2v-8z" /></>,
+  selsim: <><rect x="3" y="4" width="7" height="7" /><rect x="14" y="4" width="7" height="7" strokeDasharray="2.5 1.5" /><rect x="8.5" y="14" width="7" height="7" strokeDasharray="2.5 1.5" /></>,
   selall: <><rect x="3.5" y="3.5" width="17" height="17" strokeDasharray="3 2" /><path d="M8 12l3 3 5-6" /></>,
   zext: <><rect x="4" y="4" width="16" height="16" /><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>,
   zwin: <><circle cx="10" cy="10" r="6" /><path d="M14.5 14.5L20 20" /><rect x="7.5" y="7.5" width="5" height="5" /></>,

@@ -193,7 +193,6 @@ function makeDrawing() {
     drawing, units: () => ({ format: "mm", precision: 2 }), view: { pickTolerance: () => 2, zoomExtents() {}, zoomBy() {}, zoomWindow() {}, panBy() {} },
     selection: () => selection, setSelection: (ids) => { selection = ids; }, clipboard: { get: () => [], set: () => {} }, host: () => {}, onLog: () => {},
   });
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.slice());
   const type = (...t) => t.forEach((x) => eng.submitText(x));
   type("LINE", "0,0", "4200,0", "");
   type("CIRCLE", "1000,1000", "250");

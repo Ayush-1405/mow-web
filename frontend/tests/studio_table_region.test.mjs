@@ -27,7 +27,6 @@ function setup() {
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => [], base: () => null, set() {} }, host: () => {}, onLog: (l) => log.push(l),
   });
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id))));
   const type = (...inputs) => { for (const t of inputs) eng.submitText(t); };
   const ents = () => drawing.doc.order.map((id) => drawing.get(id));
   const of = (t) => ents().filter((e) => e.type === t);
@@ -348,7 +347,7 @@ test("region object: valid, area and perimeter, picked on its edge, mirrored sta
 test("REGION from closed objects and from lines that close a loop; crossing loops refused; one undo step", () => {
   const t = setup();
   t.type("RECTANG", "0,0", "2000,1000", "CIRCLE", "5000,0", "500", "LINE", "0,3000", "1000,3000", "500,4000", "C", "PLINE", "0,6000", "30,6010", "30,6000", "0,6020", "C");
-  t.type("REGION", "ALL");
+  t.type("REGION", "ALL", "");
   const regs = t.of("region");
   assert.equal(regs.length, 3);
   assert.match(t.log.at(-1), /3 loop\(s\) extracted\. 3 region\(s\) created\. 1 loop\(s\) cross themselves/);
@@ -356,21 +355,21 @@ test("REGION from closed objects and from lines that close a loop; crossing loop
   assert.equal(t.of("line").length, 0); assert.equal(t.of("polyline").length, 1, "the bow tie stays");
   t.drawing.undo();
   assert.equal(t.of("region").length, 0); assert.equal(t.of("line").length, 3);
-  t.type("REGION", "L");
+  t.type("REGION", "L", "");
   assert.match(t.log.at(-1), /cross themselves, so no region was made/);
 });
 
 test("UNION, SUBTRACT, INTERSECT commands: one region on the first one's place; non-regions left out; nothing left = deleted", () => {
   const t = setup();
   t.type("RECTANG", "0,0", "1000,1000", "RECTANG", "500,0", "1500,1000", "CIRCLE", "500,500", "200", "LINE", "0,-100", "100,-100", "");
-  t.type("REGION", "ALL");
+  t.type("REGION", "ALL", "");
   assert.equal(t.of("region").length, 3);
   const [a, b, c] = t.of("region");
   t.select([a.id, b.id, t.of("line")[0].id]); t.type("UNION");
   assert.match(t.log.join("\n"), /1 object\(s\) that are not regions were left out/);
   assert.equal(t.of("region").length, 2);
   close(E.entityArea(t.drawing.get(a.id)), 1500000, 1e-6);
-  t.select([]); t.eng.host.onSelectIdsForCommand = (ids) => t.eng.submitSelection(ids);
+  t.select([]);
   t.type("SUBTRACT"); t.eng.submitSelection([a.id]); t.eng.submitSelection([c.id]);
   const holed = t.drawing.get(a.id);
   assert.equal(holed.loops.length, 2); close(E.entityArea(holed), 1500000 - Math.PI * 40000, 1e-3);
@@ -380,7 +379,7 @@ test("UNION, SUBTRACT, INTERSECT commands: one region on the first one's place; 
   t.type("INTERSECT"); t.eng.submitSelection([a.id, c.id]);
   close(E.entityArea(t.drawing.get(a.id)), Math.PI * 40000, 1e-3);
   assert.equal(t.of("region").length, 1);
-  t.type("RECTANG", "5000,5000", "5100,5100", "REGION", "L");
+  t.type("RECTANG", "5000,5000", "5100,5100", "REGION", "L", "");
   const far = t.of("region").at(-1);
   t.type("INTERSECT"); t.eng.submitSelection([a.id, far.id]);
   assert.equal(t.of("region").length, 0, "no shared area: both deleted");
@@ -395,7 +394,7 @@ test("regions elsewhere: BOUNDARY Object type Region, HATCH Select of a region w
   const r = t.of("region")[0];
   assert.ok(r); close(E.entityArea(r), 1e6, 1e-6);
   assert.match(t.log.at(-1), /BOUNDARY made 1 region/);
-  t.type("CIRCLE", "500,500", "100", "REGION", "L");
+  t.type("CIRCLE", "500,500", "100", "REGION", "L", "");
   const c = t.of("region").at(-1);
   t.type("SUBTRACT"); t.eng.submitSelection([r.id]); t.eng.submitSelection([c.id]);
   t.type("HATCH", "S"); t.eng.submitSelection([r.id]); t.type("");

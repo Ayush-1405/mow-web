@@ -167,7 +167,7 @@ try {
   await shot("03-union");
 
   // 5 SUBTRACT a small circle by clicks; HATCH by clicking inside the region (the hole stays empty)
-  await cmd("CIRCLE", "1000,1000", "150"); await cmd("REGION", "L");
+  await cmd("CIRCLE", "1000,1000", "150"); await cmd("REGION", "L", "");
   await cmd("SUBTRACT"); await clickAt(600, 1000); await key("Enter"); await sleep(60); await clickAt(1150, 1000); await key("Enter"); await sleep(120); await save();
   regs = (await ents()).filter((e) => e.type === "region");
   check("SUBTRACT by clicks: one region with a hole (2 loops)", regs.length === 1 && regs[0].loops.length === 2);
