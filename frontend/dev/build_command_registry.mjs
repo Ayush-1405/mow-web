@@ -365,7 +365,7 @@ const MANUAL = {
   LAYER: { unit: ["tests/studio_commands.test.mjs (layer transactions)"], browser: ["dev/e2e_studio.mjs (layer manager)"] },
   OSNAP: { unit: ["tests/studio_draft2.test.mjs (snaps)"], browser: ["dev/e2e_phase3b.mjs (Drafting settings dialog)"] },
 };
-const UI_EQUIV = { PROPERTIES: "Properties panel (Ctrl+1)", DSETTINGS: "OSNAP — Drafting settings dialog", UCSMAN: null, TEXTEDIT: "Properties panel edits text", COLOR: "Properties panel colour", LINETYPE: "Layer manager / Properties linetype", LWEIGHT: "Layer manager / Properties lineweight", QSAVE: "SAVE", COMMANDLINE: "always-visible command line" };
+const UI_EQUIV = { PROPERTIES: "Properties panel (Ctrl+1)", DSETTINGS: "OSNAP — Drafting settings dialog", UCSMAN: null, COLOR: "Properties panel colour", LINETYPE: "Layer manager / Properties linetype", LWEIGHT: "Layer manager / Properties lineweight", QSAVE: "SAVE", COMMANDLINE: "always-visible command line" };
 
 const rows = REF.map((r) => {
   const eng = engineCmds.has(r.engine) ? r.engine : null;

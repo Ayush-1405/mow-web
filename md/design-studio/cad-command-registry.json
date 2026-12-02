@@ -4,10 +4,10 @@
     "referenceCommands": 295,
     "applicable": 280,
     "excluded": 16,
-    "verified": 112,
+    "verified": 113,
     "implementedUnverified": 2,
-    "notStarted": 166,
-    "verifiedCoveragePercent": 40,
+    "notStarted": 165,
+    "verifiedCoveragePercent": 40.4,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -45,6 +45,7 @@
           "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_table_region.mjs",
+          "dev/e2e_textedit.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -565,6 +566,7 @@
           "tests/studio_modify.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
+          "tests/studio_textedit.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -575,6 +577,7 @@
           "dev/e2e_phase3.mjs",
           "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
+          "dev/e2e_textedit.mjs",
           "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -608,6 +611,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_textedit.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -631,9 +635,11 @@
       "evidence": {
         "unit": [
           "tests/studio_table_region.test.mjs",
+          "tests/studio_textedit.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_textedit.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -2832,6 +2838,7 @@
           "dev/e2e_phase3.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_sysvars.mjs",
+          "dev/e2e_textedit.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -3270,6 +3277,7 @@
         ],
         "browser": [
           "dev/e2e_phase3b.mjs",
+          "dev/e2e_textedit.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -3353,18 +3361,27 @@
       "autocadAliases": [
         "ED"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "TEXTEDIT",
+      "studioAliases": [
+        "ED",
+        "DDEDIT"
+      ],
       "category": "Annotation",
       "specSection": 19,
-      "status": "NOT_STARTED",
-      "equivalent": "Properties panel edits text",
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Edit text in place: single-line and multiline text, dimension text, leader notes and table cells (double-click one).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_textedit.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_textedit.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

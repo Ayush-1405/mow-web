@@ -273,6 +273,8 @@ export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
   return s + ({ mm: "", cm: " cm", m: " m", in: "\"", ft: "'" })[f];
 }
 /** A dimension's own format (fmt, see core/dimformat.js) when it has one, otherwise the drawing's units. */
+/** The text a dimension shows: its override, where <> stands for the measured value (as AutoCAD), or the measured value. */
+export const dimTextOf = (e, measure) => (e.text ? e.text.replace(/<>/g, measure) : measure);
 const dimValue = (e, mm, units) => (e.fmt ? formatDimValue(mm, e.fmt) : dimText(mm, units));
 /** Angle shown on angular dimensions: degrees, trailing zeros removed (90°, 22.5°). */
 export function angleText(rad, units = DEFAULT_UNIT_SETTINGS) {
@@ -327,7 +329,7 @@ export function dimGeometry(e, units) {
     const u = G.normalize(G.sub(toward, c));
     const q = G.add(c, G.mul(u, r));
     const measure = (e.kind === "radius" ? "R" : "\u00d8") + dimValue(e, e.kind === "radius" ? r : 2 * r, units);
-    const value = e.text || measure;
+    const value = dimTextOf(e, measure);
     const outside = G.dist(c, e.at) > r + 1e-9;
     let text;
     if (e.kind === "diameter") {
@@ -365,7 +367,7 @@ export function dimGeometry(e, units) {
       endMark(marks, arcs, A1, { x: Math.sin(s1), y: -Math.cos(s1) }, e);
     }
     const m = s0 + sweep / 2;
-    const measure = angleText(sweep, units), value = e.text || measure;
+    const measure = angleText(sweep, units), value = dimTextOf(e, measure);
     const t = readable(G.arcPoint(e.c, R, m), m - Math.PI / 2, h, value, 0);
     // keep the text outside the arc whichever way it reads
     const out = { x: Math.cos(m), y: Math.sin(m) };
@@ -390,7 +392,7 @@ export function dimGeometry(e, units) {
     endMark(marks, arcs, d2, G.mul(u, -1), e);
   }
   const measure = dimValue(e, len, units);
-  return done({ rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, e.text || measure) });
+  return done({ rot, d1, d2, len, segments: segs, arcs, measure, text: readable(G.mid(d1, d2), rot, h, dimTextOf(e, measure)) });
 }
 /** Arcs as short segments (for picking and window selection). */
 export function arcSegs(a, n = 48) {

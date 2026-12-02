@@ -188,3 +188,13 @@
 .mds-cmd.hidden { height: 0; border: 0; background: none; position: relative; z-index: 15; overflow: visible; }
 .mds-cmd.hidden .mds-cmd-row { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: min(760px, 92%); background: rgba(29, 33, 39, 0.94); border: 1px solid var(--c-border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
 .mds-cmd.hidden.idle .mds-cmd-row { opacity: 0; pointer-events: none; }
+
+/* in-place text editing (TEXTEDIT, double-click) and AutoCAD's contextual Text Editor tab */
+.mds-tedit { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.mds-tedit textarea, .mds-tedit-cover { pointer-events: auto; }
+.mds-tedit textarea { display: block; margin: 0; }
+.mds-tedit textarea::selection { background: rgba(26, 115, 232, 0.35); }
+.mds-rtab.contextual { color: #7ee0a8; border-bottom: 2px solid #3bb273; }
+.mds-texteditor .mds-tecol { display: flex; flex-direction: column; gap: 4px; padding: 2px 6px; }
+.mds-tefield { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-soft); white-space: nowrap; }
+.mds-tefield input, .mds-tefield select { width: 150px; background: #1d2127; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 2px 5px; font-size: 12px; }

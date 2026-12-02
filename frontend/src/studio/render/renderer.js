@@ -195,7 +195,7 @@ function niceGrid(base, scale) {
   return s;
 }
 
-export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100, grips = true, gripSize = 4 }) {
+export function drawBase(canvas, { drawing, view, selection, themeName = "light", grid = true, lwt = false, gridBase = 100, grips = true, gripSize = 4, hidden = null }) {
   const theme = THEMES[themeName] || THEMES.light;
   const ctx = setupCanvas(canvas, view.w, view.h);
   ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, view.w, view.h);
@@ -285,6 +285,7 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     if (e.w > 0) ctx.lineCap = "round";
   };
   for (const e of drawing.visible()) {
+    if (hidden && hidden.has(e.id)) continue;            // text being edited in place: the editor shows it
     const b = drawing.bbox(e.id);
     if (b.maxX < wr.minX - pad || b.minX > wr.maxX + pad || b.maxY < wr.minY - pad || b.minY > wr.maxY + pad) continue;
     drawn++;

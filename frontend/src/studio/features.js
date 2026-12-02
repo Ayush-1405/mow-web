@@ -63,6 +63,7 @@ export const FEATURES = [
   ["Advanced CAD", "Text objects (from DWG import): display, select, move/rotate/scale/mirror, edit contents and height in Properties — unit-tested; Properties editing not yet browser-tested", 3, "Implemented"],
   ["Advanced CAD", "HATCH: click inside a closed area (walls that overshoot are ignored, columns / islands left out) or select closed objects; 11 patterns incl. tiles and planks; area in Properties — numeric tests + browser test by mouse", 3, "Verified"],
   ["Advanced CAD", "ELLIPSE (axes, centre, elliptical arc), SPLINE through fit points, MTEXT (wraps to its box), LEADER with a note, angular / radius / diameter dimensions — numeric tests + browser test", 3, "Verified"],
+  ["Advanced CAD", "Editing text in place by double-click / TEXTEDIT (ED, DDEDIT): text, MText with the Text Editor ribbon tab, dimension text with <>, leader notes, table cells with Tab; one undo step", 3, "Verified"],
   ["Advanced CAD", "Blocks: BLOCK, INSERT (scale, rotation), redefine = every copy changes, nested blocks with a cycle check, attributes (ATTDEF / values on INSERT / ATTEDIT / Properties), explode, copy between drawings, hatch islands — numeric tests + browser test", 3, "Verified"],
   ["Advanced CAD", "Block editor window (BEDIT); polylines with arc segments", 3, "Not Started"],
   ["Advanced CAD", "Geometric constraints on lines: horizontal, vertical, parallel, perpendicular, equal, coincident, fix; kept while editing, marks on the drawing, DELCON — numeric tests + browser test", 3, "Verified"],

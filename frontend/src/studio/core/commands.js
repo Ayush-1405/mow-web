@@ -22,6 +22,7 @@ import * as GR from "./groups.js";
 import * as RG from "./region.js";
 import * as TB from "./table.js";
 import * as SL from "./select.js";
+import * as TE from "./textedit.js";
 import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
@@ -38,6 +39,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
   G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -2401,6 +2403,45 @@ def("INTERSECT", "Keep only the area that all the selected regions share.", func
   applyBoolean(ctx, "Intersect", regs[0], regs, acc);
 });
 
+// ------------------------------------------------------------------------------------------------ TEXTEDIT (double-click editing)
+// Started by a double-click (ctx.opts = { id, point }): that one object, then the command ends. Typed: it keeps asking for
+// objects (AutoCAD's TEXTEDITMODE Multiple) until Enter. The screen shows an in-place editor for the request
+// { want: "textedit" }; it answers { value, props } (or { none } = leave it). Typed at the command line, \P starts a new line.
+def("TEXTEDIT", "Edit text in place: single-line and multiline text, dimension text, leader notes and table cells (double-click one).", function* (ctx) {
+  const single = !!ctx.opts?.id;
+  let first = ctx.opts, edits = 0;
+  for (;;) {
+    let e, point = null, cell = null;
+    if (first) { e = ctx.drawing.get(first.id); point = first.point || null; cell = first.cell || null; first = null; }
+    else {
+      const r = yield* pickObject(ctx, "Select an annotation object", { types: TE.TEXTEDIT_TYPES, what: "text, a dimension, a leader or a table", options: edits ? [opt("U", "Undo")] : [] });
+      if (r.option?.key === "U") { ctx.drawing.undo(); edits--; ctx.message("The last text edit was undone."); continue; }
+      if (!r.e) return;
+      e = r.e; point = r.point;
+    }
+    if (!e || !ctx.drawing.isEditable(e)) { ctx.message("That object is on a locked or hidden layer."); if (single) return; continue; }
+    const target = cell ? { kind: "cell", cell, value: e.cells[cell.r][cell.c], multiline: true } : TE.editTarget(e, { point, units: ctx.units() });
+    if (target.error) { ctx.message(target.error); if (single) return; continue; }
+    ctx.setSelection([]);
+    const a = yield { want: "textedit", prompt: target.multiline ? "Edit text (\\P = new line)" : "Edit text", id: e.id, target, allowNone: true };
+    if (a.value !== undefined) {
+      const now = ctx.drawing.get(e.id) || e;
+      const res = TE.applyEdit(now, target, a.value, a.props || {});
+      if (res.error) ctx.message(res.error);
+      else if (res.remove) { ctx.drawing.transact("Edit text", (tx) => tx.remove(e.id)); edits++; ctx.message("The text was emptied, so it was deleted."); }
+      else if (TE.changed(now, res.entity)) {
+        try { ctx.drawing.transact("Edit text", (tx) => tx.update(res.entity)); edits++; } catch (err) { ctx.message(err.message); }
+      }
+      // Tab / Shift+Tab in a table cell: on to the next / previous cell of the same table
+      if (a.move && target.kind === "cell") {
+        const next = TE.nextCell(ctx.drawing.get(e.id), target.cell, a.move);
+        if (next) { first = { id: e.id, cell: next }; continue; }
+      }
+    }
+    if (single) return;
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ selection (SELECT, SELECTSIMILAR)
 def("SELECT", "Pick objects with any selection method (window, crossing, fence, polygons, previous …) and leave them selected.", function* (ctx) {
   const r = yield { want: "selection", prompt: "Select objects" };
@@ -2523,7 +2564,8 @@ export class CommandEngine {
     if (h.sysvars) return h.sysvars();
     return { prefs: () => this._prefs, setPref: (k, v) => { this._prefs = { ...this._prefs, [k]: v }; }, drawing: h.drawing, readOnly: false };
   }
-  start(nameOrAlias) {
+  /** Start a command. `opts` is handed to it as ctx.opts (a double-click passes the object to TEXTEDIT this way). */
+  start(nameOrAlias, opts = null) {
     let name = this.resolve(nameOrAlias), arg;
     // a system variable's name typed as a command (OSMODE, GRIDUNIT …) runs SETVAR for it; commands win (DIMSTYLE)
     if (!name && isSysvar(nameOrAlias)) { name = "SETVAR"; arg = sysvarDef(nameOrAlias).name; }
@@ -2538,6 +2580,7 @@ export class CommandEngine {
       drawing: h.drawing, selection: h.selection, setSelection: h.setSelection, units: h.units, view: h.view, clipboard: h.clipboard,
       message: (m) => this.log(m), host: (n) => h.host(n), space: h.space, sysvars: () => this.sysvars(), arg,
       setPrevious: (ids) => { if (ids?.length) this.previous = [...ids]; },
+      opts,
     };
     this.gen = COMMANDS[name].run(ctx);
     this._step(undefined);
@@ -2576,6 +2619,12 @@ export class CommandEngine {
     return false;
   }
   submitSelection(ids) { if (this.req?.want === "selection") { this._step({ ids }); return true; } return false; }
+  /** The in-place editor's answer: the new text and the Text Editor tab's settings (null = leave the text as it was). */
+  submitTextEdit(value, props = {}, move = null) {
+    if (this.req?.want !== "textedit") return false;
+    this._step(value === null ? { none: true } : { value, props, move });
+    return true;
+  }
 
   // ---- building the selection at "Select objects" (as AutoCAD: each click, window or keyword adds to it; Enter hands it over)
   /** The objects picked so far at the current "Select objects" prompt. */
@@ -2670,6 +2719,8 @@ export class CommandEngine {
     if (!t) return this.submitEnter();
     const q = this.req;
     this.log(`${this.prompt} ${t}`);
+    // an in-place text edit answered from the command line: the text as typed (\P = a new line)
+    if (q.want === "textedit") { this._step({ value: String(text ?? "").replace(/\\P/g, "\n") }); return true; }
     // free text (TEXT contents): taken as typed, never read as an option
     if (q.want === "value" && q.kind === "text") { this._step({ value: String(text ?? "").replace(/^\s+|\s+$/g, "") }); return true; }
     const o = matchOption(q, t);
