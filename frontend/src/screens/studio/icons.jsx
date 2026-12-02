@@ -3,6 +3,13 @@ import React from "react";
 
 const P = {
   line: <path d="M4 19 L20 5" />,
+  wall: <path d="M3 6 H21 M3 10 H17 V20 M21 6 V20" />,
+  door: <path d="M4 20 H20 M7 20 V6 M7 6 A14 14 0 0 1 21 20" />,
+  window: <path d="M3 8 H21 M3 16 H21 M3 11 H21 M3 13 H21 M3 8 V16 M21 8 V16" />,
+  opening: <path d="M2 10 H8 V14 H2 M22 10 H16 V14 H22" />,
+  room: <path d="M4 4 H20 V20 H4 Z M8 12 H16 M10 15 H14" />,
+  column: <path d="M8 4 H16 V20 H8 Z M8 8 L16 4 M8 12 L16 8 M8 16 L16 12 M8 20 L16 16" />,
+  beam: <path d="M3 9 H21 M3 15 H21" strokeDasharray="3 2" />,
   pline: <path d="M3 18 L9 8 L14 15 L21 5" />,
   circle: <circle cx="12" cy="12" r="7.5" />,
   arc: <path d="M4 17 A9 9 0 0 1 20 17" />,

@@ -24,6 +24,8 @@ import * as TB from "./table.js";
 import * as SL from "./select.js";
 import * as TE from "./textedit.js";
 import * as HE from "./hatchedit.js";
+import * as AR from "./arch.js";
+import { archLayer, roomGeom, wallFaces } from "./archupdate.js";
 import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
@@ -39,7 +41,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -242,7 +244,8 @@ def("COPY", "Copy objects (repeat second points; Enter to finish).", function* (
     const m = G.mTranslate(r.point.x - s.base.x, r.point.y - s.base.y);
     ctx.drawing.transact("Copy", (tx) => {
       const made = new Map();
-      transformAll(ctx.drawing, s.ids, m).forEach((e) => { made.set(e.id, tx.add({ ...e, id: undefined, assoc: undefined }).id); });
+      const pairs = transformAll(ctx.drawing, s.ids, m).map((e) => { const add = tx.add({ ...e, id: undefined, assoc: undefined }); made.set(e.id, add.id); return [ctx.drawing.get(e.id), add]; });
+      rehost(tx, pairs);
       copyGroups(ctx.drawing, tx, made);
     });
     n += 1;
@@ -297,9 +300,11 @@ def("MIRROR", "Mirror objects about a line (keep or erase the source).", functio
   const k = yield { want: "value", kind: "option", prompt: "Erase source objects?", options: [opt("Y", "Yes"), opt("N", "No")], allowNone: true, defaultText: "N" };
   const m = G.mMirror(p1.point, p2.point);
   ctx.drawing.transact("Mirror", (tx) => {
+    const pairs = [];
     for (const e of transformAll(ctx.drawing, ids, m)) {
-      if (k.option?.key === "Y") tx.update(e); else tx.add({ ...e, id: undefined, assoc: undefined });
+      if (k.option?.key === "Y") tx.update(e); else pairs.push([ctx.drawing.get(e.id), tx.add({ ...e, id: undefined, assoc: undefined })]);
     }
+    rehost(tx, pairs);
   });
   ctx.setSelection([]);
 });
@@ -605,7 +610,12 @@ def("ARRAY", "Copy objects in rows and columns, or around a centre (Polar).", fu
     out = M.rectArray(ents, rows, cols, dy, dx);
   }
   if (ctx.drawing.count + out.length > 200000) { ctx.message("That array would pass the 200,000-object limit."); return; }
-  try { ctx.drawing.transact("Array", (tx) => out.forEach((e) => tx.add(e))); }
+  try {
+    ctx.drawing.transact("Array", (tx) => {
+      const added = out.map((e) => tx.add(e));
+      for (let k = 0; k < added.length; k += ents.length) rehost(tx, ents.map((src, i) => [src, added[k + i]]));
+    });
+  }
   catch (err) { ctx.message(err.message); return; }
   ctx.message(`Made ${out.length} copies (they are separate objects, not a linked array).`);
 });
@@ -1313,7 +1323,9 @@ def("PASTECLIP", "Paste the clipboard at an insertion point (Ctrl+V).", function
   const layerOk = (e) => (ctx.drawing.layer(e.layer) ? e.layer : ctx.drawing.doc.currentLayer);
   const added = ctx.drawing.transact("Paste", (tx) => {
     pasteBlockDefs(ctx, tx, layerOk);
-    return moved(r.point).map((e) => tx.add({ ...e, id: undefined, assoc: undefined, layer: layerOk(e) }));
+    const pairs = moved(r.point).map((e, i) => [items[i], tx.add({ ...e, id: undefined, assoc: undefined, layer: layerOk(e) })]);
+    rehost(tx, pairs);
+    return pairs.map(([, add]) => add);
   });
   ctx.setSelection(added.map((e) => e.id));
 });
@@ -1751,6 +1763,160 @@ def("TEXTTOFRONT", "Bring text, dimensions and / or leaders in front of everythi
   ctx.message(`${ids.length} object${ids.length === 1 ? "" : "s"} brought to the front.`);
 });
 
+// ------------------------------------------------------------------ architecture (Phase 7): walls, doors, windows, rooms
+const ARCH = { wall: { ...AR.WALL_DEFAULTS }, door: { ...AR.OPENING_DEFAULTS.door }, window: { ...AR.OPENING_DEFAULTS.window },
+  opening: { ...AR.OPENING_DEFAULTS.opening }, column: { w: 230, d: 450, r: 0 }, beam: { w: 230, depth: 450 }, room: { h: 150 } };
+/** A wall's outline for the preview (no joins yet). */
+function wallPreview(w) {
+  const g = AR.computeWalls([{ id: "preview", ...w }]).walls.get("preview");
+  return (g?.body || []).map((pts) => ({ type: "polyline", pts, closed: true }));
+}
+function* askLength(ctx, prompt, value, { min = 0 } = {}) {
+  const r = yield { want: "value", kind: "length", prompt, defaultText: formatLength(value, ctx.units()), allowNone: true };
+  if (r.none) return value;
+  if (!(r.value > min)) { ctx.message(`It must be greater than ${min}.`); return value; }
+  return r.value;
+}
+
+def("WALL", "Draw walls (AutoCAD Architecture's WALLADD): a start point, then each next point; the walls join at their ends and where they meet others. Width, Height, Justify (Center / Left / Right); Close, Undo.", function* (ctx) {
+  const st = ARCH.wall;
+  let first = null;
+  for (;;) {
+    ctx.message(`Width = ${formatLength(st.t, ctx.units())}, Height = ${formatLength(st.h, ctx.units())}, Justify = ${st.just}`);
+    const r = yield { want: "point", prompt: "Specify start point", options: [opt("W", "Width"), opt("H", "Height"), opt("J", "Justify")], allowNone: true };
+    if (r.none) return;
+    if (r.option?.key === "W") { st.t = yield* askLength(ctx, "Wall width", st.t); continue; }
+    if (r.option?.key === "H") { st.h = yield* askLength(ctx, "Wall height", st.h); continue; }
+    if (r.option?.key === "J") {
+      const j = yield { want: "value", kind: "option", prompt: "Justify", options: [opt("C", "Center"), opt("L", "Left"), opt("R", "Right")], defaultText: st.just[0].toUpperCase(), allowNone: true };
+      if (!j.none) st.just = { C: "center", L: "left", R: "right" }[j.option.key];
+      continue;
+    }
+    first = r.point;
+    break;
+  }
+  const layer = archLayer(ctx.drawing.doc, "wall");
+  const made = [];
+  let last = first;
+  for (;;) {
+    const options = [...(made.length ? [opt("U", "Undo")] : []), ...(made.length >= 2 ? [opt("C", "Close")] : [])];
+    const shape = (p) => ({ type: "wall", layer, a: last, b: p, t: st.t, h: st.h, base: 0, just: st.just });
+    const r = yield { want: "point", prompt: "Specify end point", options, base: last, allowNone: true, preview: (p) => (G.dist(last, p) > 1e-6 ? wallPreview(shape(p)) : []) };
+    if (r.none) return;
+    if (r.option?.key === "U") { ctx.drawing.undo(); made.pop(); last = made.length ? ctx.drawing.get(made[made.length - 1])?.b || first : first; continue; }
+    const p = r.option?.key === "C" ? first : r.point;
+    if (G.dist(last, p) < 1e-6) { ctx.message("The end point is the start point."); continue; }
+    const w = addEntity(ctx, "Wall", shape(p));
+    if (w) made.push(w.id);
+    if (r.option?.key === "C") return;
+    last = p;
+  }
+});
+
+/** DOOR, WINDOW, OPENING: click on a wall where it goes; for a door, then the side it opens to and its hinge. */
+function* placeOpening(ctx, kind) {
+  const st = ARCH[kind];
+  const name = { door: "door", window: "window", opening: "opening" }[kind];
+  const styles = kind === "door" ? AR.DOOR_STYLES : kind === "window" ? AR.WINDOW_STYLES : null;
+  const layer = archLayer(ctx.drawing.doc, kind);
+  for (;;) {
+    ctx.message(`Width = ${formatLength(st.w, ctx.units())}, Height = ${formatLength(st.h, ctx.units())}${kind === "window" ? `, Sill = ${formatLength(st.sill, ctx.units())}` : ""}${styles ? `, Style = ${st.style}` : ""}`);
+    const options = [opt("W", "Width"), opt("H", "Height"), ...(kind === "window" ? [opt("SI", "Sill")] : []), ...(styles ? [opt("S", "Style")] : [])];
+    const r = yield { want: "point", pick: true, prompt: `Select a wall where the ${name} goes`, options, allowNone: true };
+    if (r.none) return;
+    const k = r.option?.key;
+    if (k === "W") { st.w = yield* askLength(ctx, `${name[0].toUpperCase()}${name.slice(1)} width`, st.w); continue; }
+    if (k === "H") { st.h = yield* askLength(ctx, `${name[0].toUpperCase()}${name.slice(1)} height`, st.h); continue; }
+    if (k === "SI") { st.sill = yield* askLength(ctx, "Sill height", st.sill, { min: -1 }); continue; }
+    if (k === "S") {
+      const v = yield { want: "value", kind: "option", prompt: "Style", options: styles.map((s) => opt(s.slice(0, 2).toUpperCase(), s[0].toUpperCase() + s.slice(1))), defaultText: st.style.slice(0, 2).toUpperCase(), allowNone: true };
+      if (!v.none) st.style = styles.find((s) => s.slice(0, 2).toUpperCase() === v.option.key) || st.style;
+      continue;
+    }
+    const wall = nearestEditable(ctx, r.point, ["wall"]);
+    if (!wall) { ctx.message("Click on a wall."); continue; }
+    const L = G.dist(wall.a, wall.b), u = G.mul(G.sub(wall.b, wall.a), 1 / L);
+    // where along the wall: the point clicked, moved in just enough to fit
+    let at = G.dot(G.sub(r.point, wall.a), u);
+    at = Math.min(Math.max(at, st.w / 2), L - st.w / 2);
+    const openings = Object.values(ctx.drawing.doc.entities).filter((e) => e?.type === "opening");
+    const bad = AR.openingFits(wall, openings, at, st.w);
+    if (bad) { ctx.message(bad); continue; }
+    const side = G.cross(u, G.sub(r.point, wall.a)) >= 0 ? 1 : -1;
+    const ent = { type: "opening", layer, kind, wall: wall.id, at, w: st.w, h: st.h, sill: kind === "window" ? st.sill : 0, style: st.style, hinge: "start", side, frame: st.frame };
+    const made = addEntity(ctx, name[0].toUpperCase() + name.slice(1), ent);
+    if (!made) continue;
+    if (kind === "door" && st.style !== "sliding") {
+      // the side it opens to, and (single doors) the hinge: the jamb nearer the point
+      const q = yield { want: "point", prompt: "Specify the side the door opens to <keep>", allowNone: true, base: ctx.drawing.get(made.id)?.geom?.o };
+      if (q.point) {
+        const sd = G.cross(u, G.sub(q.point, wall.a)) >= 0 ? 1 : -1;
+        const hinge = G.dot(G.sub(q.point, wall.a), u) < at ? "start" : "end";
+        const now = ctx.drawing.get(made.id);
+        if (now && (now.side !== sd || now.hinge !== hinge)) {
+          try { ctx.drawing.transact("Door swing", (tx) => tx.update({ ...now, side: sd, hinge })); } catch (err) { ctx.message(err.message); }
+        }
+      }
+    }
+  }
+}
+def("DOOR", "Put a door in a wall (AutoCAD Architecture's DOORADD): click on the wall where it goes, then the side it opens to (the hinge is on the jamb nearer that point). Width, Height, Style (Single / Double / Sliding).", function* (ctx) { yield* placeOpening(ctx, "door"); });
+def("WINDOW", "Put a window in a wall (WINDOWADD): click on the wall where it goes. Width, Height, Sill, Style (Casement / Sliding / Fixed).", function* (ctx) { yield* placeOpening(ctx, "window"); });
+def("OPENING", "Put a plain opening in a wall (OPENINGADD): click on the wall where it goes. Width, Height.", function* (ctx) { yield* placeOpening(ctx, "opening"); });
+
+def("ROOM", "Mark a room (AutoCAD Architecture's SPACEADD): its name, then a point inside it; the room finds its boundary (walls, doors and windows closed, columns left out) and shows its area. It follows its walls.", function* (ctx) {
+  const n = yield { want: "value", kind: "text", prompt: "Room name", defaultText: "ROOM", allowNone: true };
+  const name = n.none || !String(n.value || "").trim() ? "ROOM" : String(n.value).trim().slice(0, 200);
+  const layer = archLayer(ctx.drawing.doc, "room");
+  for (;;) {
+    const r = yield { want: "point", prompt: `Pick a point inside ${name}`, options: [opt("H", "label Height")], allowNone: true };
+    if (r.none) return;
+    if (r.option?.key === "H") { ARCH.room.h = yield* askLength(ctx, "Label height", ARCH.room.h); continue; }
+    const doc = ctx.drawing.doc;
+    const ent = { type: "room", layer, seed: r.point, p: r.point, name, h: ARCH.room.h };
+    const geom = roomGeom(doc, ent, wallFaces(doc));
+    if (!geom) { ctx.message("No closed room was found around that point (walls, doors and windows, lines and polylines bound a room)."); continue; }
+    const made = addEntity(ctx, "Room", { ...ent, geom });
+    if (made) ctx.message(`${name}: ${geom.areaText}, perimeter ${formatLength(geom.perimeter, ctx.units())}.`);
+    return;
+  }
+});
+
+def("COLUMN", "Place columns (COLUMNADD): their centre; Width, Depth, Round (a diameter), Rotation. Filled solid.", function* (ctx) {
+  const st = ARCH.column;
+  const layer = archLayer(ctx.drawing.doc, "column");
+  let rot = 0;
+  for (;;) {
+    ctx.message(st.r > 0 ? `Round, diameter ${formatLength(2 * st.r, ctx.units())}` : `${formatLength(st.w, ctx.units())} × ${formatLength(st.d, ctx.units())}`);
+    const shape = (p) => (st.r > 0 ? { type: "column", layer, p, r: st.r, rot: 0, h: 3000 } : { type: "column", layer, p, w: st.w, d: st.d, rot, h: 3000 });
+    const r = yield { want: "point", prompt: "Specify column centre", options: [opt("W", "Width"), opt("D", "Depth"), opt("R", "Round"), opt("RO", "Rotation")], allowNone: true,
+      preview: (p) => AR.columnParts({ ...shape(p), fill: "none" }) };
+    if (r.none) return;
+    const k = r.option?.key;
+    if (k === "W") { st.w = yield* askLength(ctx, "Column width", st.w); st.r = 0; continue; }
+    if (k === "D") { st.d = yield* askLength(ctx, "Column depth", st.d); st.r = 0; continue; }
+    if (k === "R") { const dia = yield* askLength(ctx, "Column diameter", st.r > 0 ? 2 * st.r : 450); st.r = dia / 2; continue; }
+    if (k === "RO") { const a = yield { want: "value", kind: "angle", prompt: "Rotation", defaultText: formatAngle(rot, ctx.units()), allowNone: true }; if (!a.none) rot = a.value; continue; }
+    addEntity(ctx, "Column", shape(r.point));
+  }
+});
+
+def("BEAM", "Draw a beam in plan (BEAMADD): its start and end; Width, Depth. Drawn dashed (it is above the cut).", function* (ctx) {
+  const st = ARCH.beam;
+  const layer = archLayer(ctx.drawing.doc, "beam");
+  for (;;) {
+    ctx.message(`Width = ${formatLength(st.w, ctx.units())}, Depth = ${formatLength(st.depth, ctx.units())}`);
+    const r = yield { want: "point", prompt: "Specify start point", options: [opt("W", "Width"), opt("D", "Depth")], allowNone: true };
+    if (r.none) return;
+    if (r.option?.key === "W") { st.w = yield* askLength(ctx, "Beam width", st.w); continue; }
+    if (r.option?.key === "D") { st.depth = yield* askLength(ctx, "Beam depth", st.depth); continue; }
+    const a = r.point;
+    const b = yield { want: "point", prompt: "Specify end point", base: a, allowNone: true, preview: (p) => (G.dist(a, p) > 1e-6 ? AR.beamParts({ a, b: p, w: st.w }) : []) };
+    if (!b.point || G.dist(a, b.point) < 1e-6) return;
+    addEntity(ctx, "Beam", { type: "beam", layer, a, b: b.point, w: st.w, depth: st.depth, el: 3000 - st.depth });
+  }
+});
+
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
 const hatchesIn = (ctx, ids) => ids.filter((id) => { const e = ctx.drawing.get(id); return e?.type === "hatch" && ctx.drawing.isEditable(e); });
 /** The hatches to change: the selected ones, or one picked. */
@@ -1926,6 +2092,17 @@ for (const [name, help] of [
 // GROUP / UNGROUP / GROUPEDIT, MATCHPROP, ALIGN, PEDIT, OVERKILL, REVERSE
 const editableIds = (ctx) => ctx.selection().filter((id) => { const e = ctx.drawing.get(id); return e && ctx.drawing.isEditable(e); });
 /** COPY of every member of a group: the copies form a new unnamed group (as AutoCAD does). `made`: old id → new id. */
+/**
+ * Doors, windows and openings copied together with their wall (COPY, MIRROR, ARRAY, paste) go in the copy of the wall, at the
+ * same place along it. pairs: [source object, its copy as added], one batch of copies at a time.
+ */
+function rehost(tx, pairs) {
+  const made = new Map(pairs.map(([src, add]) => [src.id, add]));
+  for (const [src, add] of pairs) {
+    if (src.type !== "opening" || !made.has(src.wall)) continue;
+    tx.update({ ...add, wall: made.get(src.wall).id, at: src.at });
+  }
+}
 function copyGroups(drawing, tx, made) {
   for (const g of GR.liveGroups(drawing.doc)) {
     const mem = GR.members(drawing.doc, g);

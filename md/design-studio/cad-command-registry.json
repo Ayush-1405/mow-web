@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-02",
     "referenceCommands": 296,
-    "applicable": 284,
+    "applicable": 291,
     "excluded": 16,
-    "verified": 119,
+    "verified": 126,
     "implementedUnverified": 2,
     "notStarted": 163,
-    "verifiedCoveragePercent": 41.9,
+    "verifiedCoveragePercent": 43.3,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -759,6 +759,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -789,6 +790,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
@@ -871,6 +873,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -1175,6 +1178,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -1232,6 +1236,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2042,6 +2047,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_arch.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6275,6 +6281,173 @@
       "evidence": {
         "unit": [],
         "browser": []
+      }
+    },
+    {
+      "command": "WALL",
+      "autocadAliases": [],
+      "studioCommand": "WALL",
+      "studioAliases": [
+        "WALLADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw walls (AutoCAD Architecture's WALLADD): a start point, then each next point; the walls join at their ends and where they meet others. Width, Height, Justify (Center / Left / Right); Close, Undo.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DOOR",
+      "autocadAliases": [],
+      "studioCommand": "DOOR",
+      "studioAliases": [
+        "DOORADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Put a door in a wall (AutoCAD Architecture's DOORADD): click on the wall where it goes, then the side it opens to (the hinge is on the jamb nearer that point). Width, Height, Style (Single / Double / Sliding).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "WINDOW",
+      "autocadAliases": [],
+      "studioCommand": "WINDOW",
+      "studioAliases": [
+        "WINDOWADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Put a window in a wall (WINDOWADD): click on the wall where it goes. Width, Height, Sill, Style (Casement / Sliding / Fixed).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "OPENING",
+      "autocadAliases": [],
+      "studioCommand": "OPENING",
+      "studioAliases": [
+        "OPENINGADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Put a plain opening in a wall (OPENINGADD): click on the wall where it goes. Width, Height.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ROOM",
+      "autocadAliases": [],
+      "studioCommand": "ROOM",
+      "studioAliases": [
+        "SPACEADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Mark a room (AutoCAD Architecture's SPACEADD): its name, then a point inside it; the room finds its boundary (walls, doors and windows closed, columns left out) and shows its area. It follows its walls.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "COLUMN",
+      "autocadAliases": [],
+      "studioCommand": "COLUMN",
+      "studioAliases": [
+        "COLUMNADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Place columns (COLUMNADD): their centre; Width, Depth, Round (a diameter), Rotation. Filled solid.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "BEAM",
+      "autocadAliases": [],
+      "studioCommand": "BEAM",
+      "studioAliases": [
+        "BEAMADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw a beam in plan (BEAMADD): its start and end; Width, Depth. Drawn dashed (it is above the cut).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

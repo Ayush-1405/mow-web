@@ -471,3 +471,16 @@ Changed on purpose: picking an attribute definition no longer crashes; an import
 where AutoCAD put it (it went back to the definition's place).
 
 Not verified: an exported DXF with a copy's own attribute settings opened in AutoCAD; Edge only.
+
+## 31. Phase 7a: walls, doors, windows, rooms, columns, beams (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_arch.test.mjs`: wall joins by hand (L mitred, T stopping at the face and breaking it, cross, 60°, straight on with no line between; a 230 mm box on centre lines 4000 × 3000 has a wall area of 14,000 × 230 mm²); justification Center / Left / Right; WALL, ROOM (3770 × 2770 = 10.44 m², perimeter 13,080), COLUMN, a room following its wall; doors and windows (net face area 4000 × 3000 − 900 × 2100 − 1200 × 1200 = 8,670,000 mm², door leaf 820 with 40 frames, fit checks, moving with the wall, sliding along it, erased with it); columns as islands (less 103,500 mm²), beams dashed, DXF as plain objects, EXPLODE, MIRROR swapping Left / Right; copies of a wall with its door rehosted (COPY, ARRAY, MIRROR, paste); a T plus a door in one half keeps the other half's outer face | 7 / 7 pass |
+| All node tests | 542: 537 pass, 5 TODO, 0 fail (the command sweep has 7 new scenarios: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM) |
+| `dev/e2e_arch.mjs` (headless Edge, real clicks and keys): the Architecture tab (Wall, Door, Window, Opening, Room, Column, Beam, none greyed); a 6000 × 4000 box of walls and a cross wall, joined; on screen the outer and inner faces are drawn, the centre line and the corner's mitre are not, the T breaks the face; a door picked on the wall then the side (900 at 1500, opening in, hinged at the start jamb), the wall's faces stop at the jambs, leaf and swing drawn; a window (1200, sill 900) with its glass; ROOM LIVING 10.44 m² across the door's gap, in the history and drawn; a click selects a wall, Properties width 300 and the room follows (10.31 m²), one Ctrl+Z; the door selected and its grip dragged to 2200 along the wall; a column inside the room taken off its area; ERASE the cross wall, the room grows, Ctrl+Z; ERASE the bottom wall takes its door, Ctrl+Z brings both | 29 / 29 pass |
+| Earlier browser suites on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, command sweep 128 (the 7 new commands included), dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28, textedit 23, dimstylemgr 31, dimtol 24, dlgs 46, dblclk 34, dwg_import samples 1–4 11/11 each: all pass |
+| Lint, production build | No errors (9 warnings, none in the new files) / builds |
+| Looked at by eye | Walls, door, window, column and the LIVING label at 1600 × 1000: clean L and T joins, no line inside a wall, the door's swing, the window's glass. Fixed after looking in the browser: a wall with a T in its middle and a door in one half lost the other half's outer face (both halves were cut together and merged); each piece is now cut on its own, with a regression test |
+
+Not verified: an exported DXF with walls opened in AutoCAD; the default sizes and m² / sq ft with the Owner; Edge only.

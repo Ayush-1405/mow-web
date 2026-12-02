@@ -222,6 +222,11 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.regionChildren(e0)) writeEntity(k, owner);
         bump("approximated", "regions (written as closed polylines, one per loop: AutoCAD's REGION needs ACIS data)");
         return;
+      case "wall": case "opening": case "room": case "column": case "beam":
+        // AutoCAD Architecture objects need its own classes (AEC): each goes out as what it draws, on its layer
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "walls, doors, windows, rooms, columns and beams (written as the lines, arcs, hatches and text they draw: AutoCAD opens them as plain drawing, not as AutoCAD Architecture objects)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);

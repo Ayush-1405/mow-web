@@ -5,6 +5,7 @@
 //    coincident (end points), fix. The objects the user just changed lead; the others follow.
 import * as G from "./geom.js";
 import * as E from "./entities.js";
+import { afterArchEdit } from "./archupdate.js";
 
 const ASSOC_TYPES = ["endpoint", "midpoint", "center", "quadrant", "insertion"];
 export const CONSTRAINT_TYPES = ["horizontal", "vertical", "parallel", "perpendicular", "equal", "coincident", "fix"];
@@ -103,6 +104,8 @@ export function afterEdit(drawing, tx) {
       if (pass === 24) throw new Error("Those constraints cannot all be met at once.");
     }
   }
+  // walls, doors, windows and rooms worked out again (before dimensions: a dimension snapped to a wall corner follows it)
+  if (changed.size || removed.size) afterArchEdit(drawing, tx, changed, removed);
   // associative dimensions follow the objects they were snapped to
   if (!changed.size && !removed.size) return;
   for (const id of doc.order) {

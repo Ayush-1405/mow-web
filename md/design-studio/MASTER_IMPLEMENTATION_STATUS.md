@@ -4,16 +4,20 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-table` (worktree `wt-table`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-arch` (worktree `wt-arch`, Phase 7 batch 7a) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, draw commands (second set), editing commands (second set), and this batch (tables and regions).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard
+shortcuts, system variables, draw and editing commands (second sets), tables and regions, selection, the "work like AutoCAD"
+batches A–D (text editing, Dimension Style Manager, Text Style and Layer dialogs, double-click editors) and Phase 7a (walls,
+doors, windows, rooms, columns, beams).
 
 ## Honest position
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
-- Verified command coverage is **82 / 277 = 29.6 %**.
-- 3D, architecture, furniture engineering, manufacturing, rendering and the business flow have not been started.
+- Verified command coverage is in the totals of the latest batch below (cad-command-registry.json).
+- Architecture has started (Phase 7a: walls, doors, windows, rooms, columns, beams). 3D, furniture engineering,
+  manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
 
@@ -28,7 +32,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
-| 7 | Architecture | NOT STARTED | |
+| 7 | Architecture | **PARTIAL** (7a verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams (ARCHITECTURE_OBJECTS.md). Next: arc walls, wall styles, floors, ceilings, levels, materials, furniture, lighting, electrical symbols. |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
@@ -298,6 +302,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** BEDIT (a block without attributes opens Properties); attribute oblique / backwards / upside down, plot style, dragging one attribute by its grip; associative hatches, gradients, user-defined hatches, background colour, transparency, separate hatches, the classic Hatch Edit dialog (AutoCAD shows it only with the ribbon off); SPLINEDIT on a double-click. | DOUBLE_CLICK_EDITORS.md |
 | Totals | Node: 528 tests, 523 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §30. Commands verified: 119 / 284 = 41.9 % (HATCHEDIT and EATTEDIT from AutoCAD's list; -HATCHEDIT, HATCHSETORIGIN, HATCHTOBACK added to it). |
 
+## Batch "Phase 7a: walls, doors, windows, rooms" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| **Walls** (WALL / WALLADD; Architecture tab): thickness, height, base elevation, justification (Center / Left / Right), material, fill. **Joins as AutoCAD Architecture cleans them up**: L (mitred), T (stops at the face, the face broken), cross, any angle (60° mitre by hand), straight on (one face, no line between); a wall drawn from another's face joins the same way. The walls' pieces tile each junction and an edge is drawn only where no other wall lies outside it: nothing overlaps. Worked out again in the same undo step on every change (core/archupdate.js through depend.afterEdit). | `tests/studio_arch.test.mjs` (7 tests), `dev/e2e_arch.mjs` (29 checks) |
+| **Doors, windows, openings** (DOOR, WINDOW, OPENING): hosted by a wall at a position along it; width, height, sill, style (single / double / sliding doors; casement / sliding / fixed windows), hinge, side, frame. They cut the wall through, fit checks (inside the wall, not overlapping), move with their wall, slide along it (MOVE, grip, Properties), go with it when it is erased, and go in the copy of their wall when copied with it (COPY, ARRAY, MIRROR, paste). Plan symbols: frames, leaf and swing; window frame and glass. | same |
+| **Rooms** (ROOM / SPACEADD): boundary from wall faces closed across openings (and lines); net area (columns as islands), perimeter, label "NAME / 10.44 m²"; follow their walls. **Columns** (rectangular / round, filled) and **beams** (dashed in plan). Properties for all; plan area and net face area of a wall. DXF writes what they draw (report says so); EXPLODE; screen and PDF. | same; ARCHITECTURE_OBJECTS.md |
+| **Fixed while testing in the browser:** a wall with a T in its middle and a door in one half lost the other half's outer face (the cut was made on both halves together, which merged them); now each piece is cut on its own (regression test). | `tests/studio_arch.test.mjs` |
+| **Not done (next 7 batches):** arc walls, wall styles with components, floors, ceilings, levels, materials library, furniture placement, lighting and electrical symbols, room schedules, AutoCAD Architecture objects from DWG / DXF. **To check with the Owner:** the default sizes (wall 230 × 3000, door 900 × 2100, window 1200 × 1200 sill 900, column 230 × 450) and m² / sq ft for room areas. | ARCHITECTURE_OBJECTS.md |
+| Totals | Node: 542 tests, 537 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §31. Commands verified: 126 / 291 = 43.3 % (WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM added). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -318,7 +333,10 @@ See OFFICE_STYLE_REFERENCE.md.
    2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); ~~(C) the Text Style and
    Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); ~~(D) the other double-click editors (attributes, hatch, polyline)~~ **done 2026-12-02**
    (DOUBLE_CLICK_EDITORS.md). Task 6a is complete.
-7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
+7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ **done 2026-12-02**
+   (ARCHITECTURE_OBJECTS.md). Next: 7b arc walls, wall styles, floors and ceilings, levels, materials; 7c furniture placement,
+   lighting and electrical symbols.
+8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
 
@@ -329,6 +347,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

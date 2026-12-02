@@ -21,6 +21,7 @@
 //   insert    { block: block id, p, s (scale > 0), rot, flip (mirrored), attrs: { TAG: value } } — a copy of a block definition;
 //             ao?: { TAG: { p, h, rot, hAlign, vAlign, style, wf, layer, color, linetype, lineweight } } this copy's own attribute settings (attribs.js)
 //   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
+//   wall, opening (door / window / opening), room, column, beam — architectural objects, see core/arch.js
 //   point     { p }                                   (drawn in the drawing's point style: settings.pdmode / pdsize)
 //   xline     { p, d (unit direction) }              construction line, infinite both ways
 //   ray       { p, d (unit direction) }              infinite from p in direction d
@@ -34,9 +35,10 @@ import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { localAttdef, validAo } from "./attribs.js";
+import * as AR from "./arch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -123,6 +125,16 @@ export const LINEWEIGHTS = [0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.3
 
 const fin = (n) => typeof n === "number" && Number.isFinite(n);
 const finPt = (p) => p && fin(p.x) && fin(p.y);
+/** What every architectural object shares: found and boxed through its parts. */
+function archShape() {
+  return {
+    bbox: (e) => archParts(e).reduce((b, k) => G.bboxUnion(b, T[k.type].bbox(k)), null) || { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    insideRect: (e, r) => { const k = archParts(e); return k.length > 0 && k.every((c) => T[c.type].insideRect(c, r)); },
+    touchesRect: (e, r) => archParts(e).some((c) => T[c.type].touchesRect(c, r)),
+  };
+}
+const validGeomLoops = (loops) => loops === undefined || (Array.isArray(loops) && loops.length <= 5000 && loops.every((pts) => Array.isArray(pts) && pts.length >= 3 && pts.length <= 20000 && pts.every(finPt)));
+const validEdges = (edges) => edges === undefined || (Array.isArray(edges) && edges.length <= 50000 && edges.every((x) => Array.isArray(x) && x.length === 2 && finPt(x[0]) && finPt(x[1])));
 const cp = (p) => ({ x: p.x, y: p.y });
 
 // primitive pieces used for intersections / snapping (text and dimensions have none: they never cut or bound geometry)
@@ -151,6 +163,7 @@ export function pieces(e) {
     case "insert": return insertChildren(e).flatMap(pieces);
     case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
     case "region": return regionChildren(e).flatMap(pieces);
+    case "wall": case "opening": case "room": case "column": case "beam": return archParts(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -1006,6 +1019,85 @@ const T = {
       && (e.attrs === undefined || (e.attrs && typeof e.attrs === "object" && Object.values(e.attrs).every((v) => typeof v === "string" && v.length <= 1000)))
       && validAo(e.ao),
   },
+  // ---- architectural objects (core/arch.js): drawn as their parts; geom is worked out by core/archupdate.js
+  wall: {
+    label: "Wall",
+    ...archShape(),
+    bbox: (e) => (e.geom?.body?.length ? G.bboxOf(e.geom.body.flat()) : G.bboxOf([e.a, e.b])),
+    snaps: (e) => [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }, { type: "midpoint", point: G.mid(e.a, e.b) },
+      ...(e.geom?.edges || []).flatMap(([a, b]) => [{ type: "endpoint", point: a }, { type: "endpoint", point: b }])],
+    grips: (e) => [e.a, e.b, G.mid(e.a, e.b)],
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, a: cp(p) } : i === 1 ? { ...e, b: cp(p) } : (() => { const d = G.sub(p, G.mid(e.a, e.b)); return { ...e, a: G.add(e.a, d), b: G.add(e.b, d) }; })()),
+    transform: (e, m) => {
+      const out = { ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), t: e.t * G.mUniformScale(m) };
+      // a mirror turns the drawn line round: a left-justified wall stays on the same side of its line
+      if (G.mDet(m) < 0 && e.just !== "center" && e.just) out.just = e.just === "left" ? "right" : "left";
+      if (e.geom) out.geom = { body: e.geom.body.map((pts) => pts.map((q) => G.mApply(m, q))), edges: e.geom.edges.map(([a, b]) => [G.mApply(m, a), G.mApply(m, b)]) };
+      return out;
+    },
+    length: (e) => G.dist(e.a, e.b),
+    area: (e) => (e.geom?.body || []).reduce((sum, pts) => sum + G.polygonArea(pts), 0),
+    valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.t) && e.t > 0 && e.t <= 10000 && fin(e.h) && e.h > 0 && fin(e.base ?? 0)
+      && AR.JUSTIFY.includes(e.just ?? "center") && (e.material === undefined || (typeof e.material === "string" && e.material.length <= 100))
+      && (e.fill === undefined || (typeof e.fill === "string" && e.fill.length <= 64)) && validGeomLoops(e.geom?.body) && validEdges(e.geom?.edges),
+  },
+  opening: {
+    label: "Opening",
+    ...archShape(),
+    bbox: (e) => { const k = archParts(e); return k.length ? k.reduce((b, c) => G.bboxUnion(b, T[c.type].bbox(c)), null) : (e.geom ? G.bboxOf([e.geom.o]) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }); },
+    snaps: (e) => (e.geom ? [{ type: "midpoint", point: e.geom.o }, ...archParts(e).flatMap((c) => T[c.type].snaps(c))] : []),
+    grips: (e) => (e.geom ? [e.geom.o] : []),
+    // the grip slides the door along its wall
+    moveGrip: (e, i, p) => (e.geom ? { ...e, at: e.at + G.dot(G.sub(p, e.geom.o), e.geom.u) } : e),
+    // MOVE / COPY slide it along its wall (when the wall moves too, core/archupdate.js keeps it where it was on the wall)
+    transform: (e, m) => {
+      if (!e.geom) return { ...e };
+      const o = G.mApply(m, e.geom.o), u = G.sub(G.mApply(m, G.add(e.geom.o, e.geom.u)), o), n = G.sub(G.mApply(m, G.add(e.geom.o, e.geom.n)), o);
+      const k = G.mUniformScale(m) || 1;
+      return { ...e, at: e.at + G.dot(G.sub(o, e.geom.o), e.geom.u), geom: { ...e.geom, o, u: G.mul(u, 1 / k), n: G.mul(n, 1 / k), ht: e.geom.ht * k } };
+    },
+    length: () => 0,
+    valid: (e) => ["door", "window", "opening"].includes(e.kind) && typeof e.wall === "string" && fin(e.at) && fin(e.w) && e.w > 0 && fin(e.h) && e.h > 0
+      && fin(e.sill ?? 0) && (e.sill ?? 0) >= 0 && typeof (e.style ?? "") === "string" && ["start", "end", undefined].includes(e.hinge) && [1, -1, undefined].includes(e.side)
+      && fin(e.frame ?? 0) && (e.frame ?? 0) >= 0
+      && (e.geom === undefined || (finPt(e.geom.o) && finPt(e.geom.u) && finPt(e.geom.n) && fin(e.geom.ht))),
+  },
+  room: {
+    label: "Room",
+    ...archShape(),
+    snaps: (e) => [{ type: "insertion", point: e.p }, ...(e.geom?.loops || []).flatMap((pts) => pts.map((q) => ({ type: "endpoint", point: q })))],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => ({ ...e, seed: G.mApply(m, e.seed), p: G.mApply(m, e.p), h: e.h * G.mUniformScale(m),
+      ...(e.geom ? { geom: { ...e.geom, loops: e.geom.loops.map((pts) => pts.map((q) => G.mApply(m, q))) } } : {}) }),
+    length: (e) => e.geom?.perimeter || 0,
+    area: (e) => e.geom?.area || 0,
+    valid: (e) => finPt(e.seed) && finPt(e.p) && typeof (e.name ?? "") === "string" && (e.name ?? "").length <= 200 && typeof (e.num ?? "") === "string" && (e.num ?? "").length <= 50
+      && fin(e.h) && e.h > 0 && (e.geom === undefined || (validGeomLoops(e.geom.loops) && fin(e.geom.area ?? 0) && typeof (e.geom.areaText ?? "") === "string")),
+  },
+  column: {
+    label: "Column",
+    ...archShape(),
+    snaps: (e) => [{ type: "center", point: e.p }, ...archParts(e).flatMap((c) => T[c.type].snaps(c))],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => { const k = G.mUniformScale(m); const p = G.mApply(m, e.p); const dir = G.sub(G.mApply(m, G.add(e.p, { x: Math.cos(e.rot || 0), y: Math.sin(e.rot || 0) })), p);
+      return { ...e, p, rot: G.normAngle(Math.atan2(dir.y, dir.x)), ...(e.r > 0 ? { r: e.r * k } : { w: e.w * k, d: e.d * k }) }; },
+    length: () => 0,
+    area: (e) => (e.r > 0 ? Math.PI * e.r * e.r : e.w * e.d),
+    valid: (e) => finPt(e.p) && fin(e.rot ?? 0) && fin(e.h ?? 3000) && (e.h ?? 3000) > 0 && (e.r > 0 ? fin(e.r) : fin(e.w) && fin(e.d) && e.w > 0 && e.d > 0)
+      && (e.fill === undefined || (typeof e.fill === "string" && e.fill.length <= 64)),
+  },
+  beam: {
+    label: "Beam",
+    ...archShape(),
+    snaps: (e) => [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }, { type: "midpoint", point: G.mid(e.a, e.b) }, ...archParts(e).flatMap((c) => T[c.type].snaps(c))],
+    grips: (e) => [e.a, e.b],
+    moveGrip: (e, i, p) => (i === 0 ? { ...e, a: cp(p) } : { ...e, b: cp(p) }),
+    transform: (e, m) => ({ ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), w: e.w * G.mUniformScale(m) }),
+    length: (e) => G.dist(e.a, e.b),
+    valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.w) && e.w > 0 && fin(e.depth ?? 450) && (e.depth ?? 450) > 0 && fin(e.el ?? 2700),
+  },
   attdef: {
     label: "Attribute definition",
     bbox: (e) => T.text.bbox(asTag(e)),
@@ -1281,7 +1373,18 @@ export function partsOf(e) {
   if (e.type === "insert") return insertChildren(e);
   if (e.type === "table") return tableChildren(e);
   if (e.type === "region") return regionChildren(e);
+  if (AR.ARCH_TYPES.includes(e.type)) return archParts(e);
   return null;
+}
+const AKIDS = new WeakMap();
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts };
+/** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
+export function archParts(e) {
+  const hit = AKIDS.get(e);
+  if (hit) return hit;
+  const out = ARCH_PARTS[e.type](e).map((k, i) => ({ ...k, id: `${e.id}/a${i}` }));
+  AKIDS.set(e, out);
+  return out;
 }
 
 /**
@@ -1308,6 +1411,11 @@ export function selectShape(e) {
       return { pieces: [dot(e.p), ...kids.flatMap((s) => s.pieces)], ...(areas.length ? { area: (p) => areas.some((s) => s.area(p)) } : {}) };
     }
     case "xline": case "ray": return { pieces: pieces(e), endless: true };
+    case "wall": case "opening": case "room": case "column": case "beam": {
+      const kids = archParts(e).map(selectShape), areas = kids.filter((k) => k.area);
+      const body = e.type === "wall" ? (e.geom?.body || []) : [];
+      return { pieces: kids.flatMap((k) => k.pieces), ...(areas.length || body.length ? { area: (p) => areas.some((k) => k.area(p)) || body.some((pts) => G.pointInPolygon(p, pts)) } : {}) };
+    }
     default: return { pieces: pieces(e) };
   }
 }
@@ -1369,6 +1477,13 @@ export function hitDistance(e, p, tol = 0) {
     return Math.min(...tableChildren(e).filter((k) => k.type === "line").map((k) => G.pointSegmentDistance(p, k.a, k.b)));
   }
   if (e.type === "region") { let d = Infinity; for (const k of regionChildren(e)) d = Math.min(d, hitDistance(k, p, tol)); return d; }
+  if (AR.ARCH_TYPES.includes(e.type)) {
+    if (e.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts))) return tol * 0.9;
+    let d = Infinity;
+    for (const k of archParts(e)) d = Math.min(d, hitDistance(k, p, tol));
+    if (d === Infinity && e.type === "wall") d = G.pointSegmentDistance(p, e.a, e.b);
+    return d;
+  }
   if (e.type === "text") {
     // inside the text box counts as a direct hit; otherwise the distance to its outline
     const box = textBox(e);
