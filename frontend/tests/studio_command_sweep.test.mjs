@@ -9,7 +9,7 @@ import { SWEEP } from "./fixtures/command_sweep.mjs";
 function setup() {
   const drawing = new Drawing(createDocument());
   let selection = [];
-  let clip = [];
+  let clip = [], clipBase = null;
   const log = [], view = [], host = [];
   let space = null;   // like the screen: the layout shown (LAYOUT / MVIEW)
   const eng = new CommandEngine({
@@ -17,7 +17,7 @@ function setup() {
     drawing, units: () => ({ format: "mm", precision: 2 }),
     view: { pickTolerance: () => 2, zoomExtents: () => view.push("zoomExtents"), zoomBy: () => view.push("zoomBy"), zoomWindow: () => view.push("zoomWindow"), panBy: () => view.push("panBy") },
     selection: () => selection, setSelection: (ids) => { selection = ids; },
-    clipboard: { get: () => clip, set: (c) => { clip = c; } },
+    clipboard: { get: () => clip, base: () => clipBase, set: (c, _b, base = null) => { clip = c; clipBase = base; } },
     host: (n) => host.push(n), onLog: (l) => log.push(l),
     onSelectAllForCommand: () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id)))),
   });

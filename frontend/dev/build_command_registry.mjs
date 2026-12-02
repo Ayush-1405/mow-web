@@ -206,6 +206,7 @@ VPOINT|-VP|View|23
 NAVVCUBE||View|23
 VPORTS||View|23
 CLEANSCREENON||View|5
+CLEANSCREENOFF||View|5
 SETVAR|SET|Settings|24
 OPTIONS|OP|Settings|5
 NEW||File|25
@@ -293,6 +294,8 @@ CAMERA|CAM|Rendering|38
 RENDER|RR|Rendering|38
 HELP|?|Help|6
 COMMANDLINE||Workspace|7
+COMMANDLINEHIDE||Workspace|7
+TEXTSCR||Workspace|6
 APPLOAD|AP|Excluded||NA: loads desktop plug-in binaries; no third-party code runs in the browser workspace
 ARX||Excluded||NA: ObjectARX C++ plug-ins are desktop-only
 NETLOAD||Excluded||NA: .NET assemblies are desktop-only
@@ -301,7 +304,7 @@ VBARUN||Excluded||NA: VBA is desktop-only and would be arbitrary code
 VLISP||Excluded||NA: AutoLISP editor; arbitrary code is not allowed (spec §7, §42)
 SHELL||Excluded||NA: operating-system shell access is not allowed (spec §7)
 SCRIPT|SCR|Excluded||NA: free-form scripts are excluded; a restricted command script is planned under §42 instead
-CUI||Excluded||NA: desktop interface customisation file; replaced by in-app shortcut / alias profiles (§6)
+CUI||Excluded||NA: desktop interface customisation file (ribbon, toolbars, menus, keys); its keyboard part is the Studio's Keyboard shortcuts dialog with profiles (typing CUI opens it, §6)
 ACTRECORD||Excluded||NA: desktop action macro recorder (arbitrary replay); not planned
 SHAREVIEW||Excluded||NA: Autodesk cloud service
 TRACE||Excluded||NA: Autodesk cloud collaboration service

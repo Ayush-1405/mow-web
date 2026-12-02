@@ -29,7 +29,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   GCH: "GCHORIZONTAL", GCV: "GCVERTICAL", GCPA: "GCPARALLEL", GCPE: "GCPERPENDICULAR", GCE: "GCEQUAL", GCC: "GCCOINCIDENT", GCF: "GCFIX",
   QC: "CAL", QUICKCALC: "CAL", LEN: "LENGTHEN",
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
-  LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT",
+  LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES",
 });
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -1171,33 +1171,89 @@ def("PAN", "Pan by two points (or hold the mouse wheel and drag at any time).", 
   ctx.view.panBy(b.point.x - a.point.x, b.point.y - a.point.y);
 });
 
-def("COPYCLIP", "Copy the selection to the clipboard.", function* (ctx) {
+def("COPYCLIP", "Copy the selection to the clipboard (Ctrl+C).", function* (ctx) {
   const ids = yield* selectObjects(ctx); if (!ids) return;
   const items = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
   ctx.clipboard.set(items, blockDefsFor(items));
   ctx.message(`Copied ${ids.length} object(s).`);
 });
 
-def("PASTECLIP", "Paste the clipboard at an insertion point.", function* (ctx) {
+def("CUTCLIP", "Cut the selection to the clipboard (Ctrl+X): copied, then erased in one undo step.", function* (ctx) {
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const items = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  try { ctx.drawing.transact("Cut", (tx) => ids.forEach((id) => tx.remove(id))); }
+  catch (err) { ctx.message(err.message); return; }
+  ctx.clipboard.set(items, blockDefsFor(items));
+  ctx.setSelection([]);
+  ctx.message(`Cut ${ids.length} object(s) to the clipboard.`);
+});
+
+def("COPYBASE", "Copy the selection to the clipboard with a base point (Ctrl+Shift+C): pasting places that point.", function* (ctx) {
+  const b = yield { want: "point", prompt: "Specify base point" }; if (!b.point) return;
+  const ids = yield* selectObjects(ctx); if (!ids) return;
+  const items = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  ctx.clipboard.set(items, blockDefsFor(items), b.point);
+  ctx.message(`Copied ${ids.length} object(s) with a base point.`);
+});
+
+/** The clipboard's objects and the point they are placed by (the base point of COPYBASE, else their lower-left corner). */
+function clipContents(ctx) {
   const items = ctx.clipboard.get();
-  if (!items?.length) { ctx.message("The clipboard is empty."); return; }
-  let b = null;
-  for (const e of items) b = G.bboxUnion(b, E.bbox(e));
-  const base = { x: b.minX, y: b.minY };
+  if (!items?.length) { ctx.message("The clipboard is empty."); return null; }
+  let base = ctx.clipboard.base?.() || null;
+  if (!base) {
+    let b = null;
+    for (const e of items) b = G.bboxUnion(b, E.bbox(e));
+    base = { x: b.minX, y: b.minY };
+  }
+  return { items, base };
+}
+/** Bring the clipboard's block definitions into this drawing (a different block of the same name is kept apart). */
+function pasteBlockDefs(ctx, tx, layerOk) {
+  for (const def of ctx.clipboard.blocks?.() || []) {
+    if (ctx.drawing.doc.blocks[def.id]) continue;
+    const taken = blockByName(ctx.drawing, def.name);
+    tx.set(`blocks.${def.id}`, { ...def, name: taken ? `${def.name} (${def.id.slice(-4)})` : def.name, ents: def.ents.map((k) => ({ ...k, layer: layerOk(k) })) });
+  }
+}
+
+def("PASTECLIP", "Paste the clipboard at an insertion point (Ctrl+V).", function* (ctx) {
+  const c = clipContents(ctx); if (!c) return;
+  const { items, base } = c;
   const moved = (p) => items.map((e) => E.transform(e, G.mTranslate(p.x - base.x, p.y - base.y)));
   const r = yield { want: "point", prompt: "Specify insertion point", preview: (p) => moved(p).map(ghost) };
   if (!r.point) return;
   const layerOk = (e) => (ctx.drawing.layer(e.layer) ? e.layer : ctx.drawing.doc.currentLayer);
   const added = ctx.drawing.transact("Paste", (tx) => {
-    // blocks pasted from another drawing bring their definitions (a different block of the same name is kept apart)
-    for (const def of ctx.clipboard.blocks?.() || []) {
-      if (ctx.drawing.doc.blocks[def.id]) continue;
-      const taken = blockByName(ctx.drawing, def.name);
-      tx.set(`blocks.${def.id}`, { ...def, name: taken ? `${def.name} (${def.id.slice(-4)})` : def.name, ents: def.ents.map((k) => ({ ...k, layer: layerOk(k) })) });
-    }
+    pasteBlockDefs(ctx, tx, layerOk);
     return moved(r.point).map((e) => tx.add({ ...e, id: undefined, assoc: undefined, layer: layerOk(e) }));
   });
   ctx.setSelection(added.map((e) => e.id));
+});
+
+def("PASTEBLOCK", "Paste the clipboard as one block (Ctrl+Shift+V): a new block named A$C…, placed by its base point.", function* (ctx) {
+  const c = clipContents(ctx); if (!c) return;
+  const { items, base } = c;
+  const layerOk = (e) => (ctx.drawing.layer(e.layer) ? e.layer : ctx.drawing.doc.currentLayer);
+  const id = E.newBlockId();
+  let name = `A$C${id.slice(-8).toUpperCase()}`;
+  while (blockByName(ctx.drawing, name)) name = `A$C${E.newBlockId().slice(-8).toUpperCase()}`;
+  const def = { id, name, base, rev: 1, ents: items.map((e, i) => { const { id: _drop, assoc: _a, ...rest } = e; return { ...rest, id: `k${i + 1}`, layer: layerOk(e) }; }) };
+  const attrs = {};
+  for (const a of attdefsOf(def)) attrs[a.tag] = a.value || "";
+  // preview: the objects themselves (the block is made only when the point is given)
+  const r = yield { want: "point", prompt: "Specify insertion point", preview: (p) => items.map((e) => ghost(E.transform(e, G.mTranslate(p.x - base.x, p.y - base.y)))) };
+  if (!r.point) return;
+  let ins;
+  try {
+    ins = ctx.drawing.transact("Paste as block", (tx) => {
+      pasteBlockDefs(ctx, tx, layerOk);
+      tx.set(`blocks.${id}`, def);
+      return tx.add({ type: "insert", block: id, p: r.point, s: 1, rot: 0, attrs, layer: ctx.drawing.doc.currentLayer });
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.setSelection([ins.id]);
+  ctx.message(`Pasted ${items.length} object(s) as block "${name}".`);
 });
 
 // ------------------------------------------------------------------------------------------------ paper layouts
@@ -1295,6 +1351,13 @@ for (const [name, help] of [
   ["PLOT", "Plot to a vector PDF at true scale: the current layout, or model space (extents) on a chosen paper size."],
   ["PUBLISH", "Batch plot: several layouts into one multi-page PDF."],
   ["PAGESETUP", "Page setup of the current layout: paper size, orientation, plot style, title block and viewports."],
+  ["PROPERTIES", "Open the Properties panel (Ctrl+1 shows / hides it)."],
+  ["CLEANSCREENON", "Clean screen: hide the ribbon and the side panel for more drawing space (Ctrl+0)."],
+  ["CLEANSCREENOFF", "Bring back the ribbon and the side panel after clean screen (Ctrl+0)."],
+  ["COMMANDLINE", "Show the command line (Ctrl+9)."],
+  ["COMMANDLINEHIDE", "Hide the command line: typing still works in a small line at the bottom of the drawing (Ctrl+9)."],
+  ["TEXTSCR", "Expanded command history on / off (F2)."],
+  ["CUI", "Keyboard shortcuts: change keys, keep profiles, see conflicts, reset to defaults."],
 ]) def(name, help, function* (ctx) { ctx.host(name); }); // eslint-disable-line require-yield
 
 export const commandList = () => Object.values(COMMANDS).map(({ name, help }) => ({ name, help }));

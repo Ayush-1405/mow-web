@@ -276,3 +276,18 @@ Not verified: the exported DXF opened in AutoCAD itself (needs AutoCAD).
 | Looked at by eye | Screen: the note in the same narrow face as the video's notes; KITCHEN in Candara; 276 in Arial (SSParis missing). PDF in Edge's viewer: Candara embedded, the note in Helvetica at the condensed width |
 
 Not verified: the fonts on the office PCs (whether SSParis and Humanst521 Lt BT are installed there).
+
+## 20. Keyboard shortcuts (§6) (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_shortcuts.test.mjs`: chords from events (Cmd = Ctrl, Shift+digit, Option+letter, AltGr characters = typing), typed chords, the §6 defaults (34 keys, no conflicts, every browser-kept key has a substitute, every working action runs a real command / preference / screen action), decisions by place (drawing, empty / filled command line, field, dialog), assigning (typing / fixed / browser-kept keys refused, conflict needs Replace, 4 keys at most, remove, reset one / all), profiles, stored data cleaned, search, ortho / polar exclusive, CUTCLIP / COPYBASE / PASTEBLOCK (nested block and attribute kept; one undo), empty clipboard, new host commands and aliases | 14 / 14 pass |
+| All node tests | 358: 353 pass, 5 TODO, 0 fail |
+| `dev/e2e_shortcuts.mjs` (real key events in headless Edge): F8 / F10 exclusive, F11 and Alt+F11, F3, F12 and Ctrl+2 explain, Ctrl+8 CAL, Ctrl+O, Ctrl+P; typing and AltGr "@" reach the command line; Shift held = orthogonal segment, released = slanted; Up recalls a command from over the drawing; Ctrl+A, Ctrl+X, Ctrl+Z, Ctrl+Shift+C, Ctrl+Shift+V (A$C block at 5000,5000); Ctrl+V with text in the command line leaves the drawing alone; Ctrl+S from a Properties field saves; Ctrl+0, Ctrl+1, Ctrl+9 (typing into the floating line draws a circle), F2, F1 on CIRCLE; Ctrl+Shift+S, Ctrl+F6 / Ctrl+Shift+F6 / Ctrl+Tab between tabs, Alt+N; the editor (Ctrl+T refused, Ctrl+S conflict, Esc cancels only the recording, Alt+P added and works, kept after a reload, Reset all); reference search; Edit menu keys | 56 / 56 pass |
+| Command sweep with the 10 new scenarios (CUTCLIP, COPYBASE, PASTEBLOCK, CLEANSCREENON / OFF, PROPERTIES, COMMANDLINEHIDE / COMMANDLINE, TEXTSCR, CUI) | 84 / 84 pass |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16: all pass |
+| Lint, production build | Clean (the 9 old warnings outside the Studio, as on main) / builds |
+| Looked at by eye | Clean screen (no ribbon or side panel; the drawing fills the space); the floating command line with suggestions while hidden; the Keyboard shortcuts editor |
+
+Not verified: which keys the browser keeps when a person presses them (the test's keys reach the page directly, so the list comes
+from Chromium's reserved keys); Firefox and Safari; full-screen behaviour of F11.

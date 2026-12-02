@@ -6,14 +6,15 @@ export const MENUS = [
   { label: "File", items: [
     { label: "New drawing…", a: "ui:new", key: "Ctrl+N" }, { label: "Open…", a: "ui:open", key: "Ctrl+O" },
     { label: "Save", a: "ui:save", key: "Ctrl+S" }, { label: "Save revision…", a: "ui:revision" }, { label: "Revisions…", a: "ui:revisions" },
-    { label: "Save as copy…", a: "ui:saveCopy" }, { label: "Rename…", a: "ui:rename" }, "-",
+    { label: "Save as copy…", a: "ui:saveCopy", key: "Ctrl+Shift+S" }, { label: "Rename…", a: "ui:rename" }, "-",
     { label: "Close drawing", a: "ui:closeTab" }, { label: "Return to Staff Pilot", a: "ui:exit" }, "-",
     { label: "Import DWG / DXF…", a: "cmd:DXFIN", key: "DXFIN" }, { label: "Export DXF…", a: "cmd:DXFOUT", key: "DXFOUT" }, "-",
     { label: "Plot to PDF…", a: "cmd:PLOT", key: "Ctrl+P" }, { label: "Publish (batch plot)…", a: "cmd:PUBLISH", key: "PUBLISH" },
   ] },
   { label: "Edit", items: [
     { label: "Undo", a: "ui:undo", key: "Ctrl+Z" }, { label: "Redo", a: "ui:redo", key: "Ctrl+Y" }, "-",
-    { label: "Copy", a: "cmd:COPYCLIP", key: "Ctrl+C" }, { label: "Paste", a: "cmd:PASTECLIP", key: "Ctrl+V" }, "-",
+    { label: "Cut", a: "cmd:CUTCLIP", key: "Ctrl+X" }, { label: "Copy", a: "cmd:COPYCLIP", key: "Ctrl+C" }, { label: "Copy with base point", a: "cmd:COPYBASE", key: "Ctrl+Shift+C" },
+    { label: "Paste", a: "cmd:PASTECLIP", key: "Ctrl+V" }, { label: "Paste as block", a: "cmd:PASTEBLOCK", key: "Ctrl+Shift+V" }, "-",
     { label: "Select all", a: "cmd:SELECTALL", key: "Ctrl+A" }, { label: "Erase", a: "cmd:ERASE", key: "Del" },
   ] },
   { label: "View", items: [
@@ -21,11 +22,12 @@ export const MENUS = [
     { label: "Pan", a: "cmd:PAN", key: "wheel-drag" }, "-",
     { label: "Grid", a: "pref:grid", key: "F7", toggle: "grid" }, { label: "Lineweight display", a: "pref:lwt", toggle: "lwt" },
     { label: "Dark drafting canvas", a: "pref:dark", toggle: "dark" }, { label: "Collapse ribbon", a: "pref:ribbonCollapsed", toggle: "ribbonCollapsed" },
-    { label: "Full screen", a: "ui:fullscreen", key: "F11" }, "-", P("Named views", 4), P("3D views / orbit", 6),
+    { label: "Clean screen", a: "ui:cleanScreen", toggle: "clean" }, { label: "Command line", a: "ui:toggleCommandLine", toggle: "cmdShown" },
+    { label: "Command history (expanded)", a: "ui:history" }, { label: "Properties panel", a: "ui:toggleProps" }, { label: "Full screen", a: "ui:fullscreen" }, "-", P("Named views", 4), P("3D views / orbit", 6),
   ] },
   { label: "Insert", items: [{ label: "Block…", a: "cmd:INSERT", key: "I" }, { label: "Create block…", a: "cmd:BLOCK", key: "B" }, { label: "Attribute definition…", a: "cmd:ATTDEF", key: "ATT" }, { label: "Edit attributes…", a: "cmd:ATTEDIT", key: "ATE" }, "-", P("Reference image…", 4), P("DXF underlay…", 4)] },
   { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }] },
-  { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, P("Customize aliases", 3)] },
+  { label: "Tools", items: [{ label: "Object snap settings…", a: "cmd:OSNAP", key: "OS" }, { label: "Cursor size…", a: "cmd:OSNAP" }, { label: "Measure distance", a: "cmd:DIST", key: "DI" }, { label: "Measure area", a: "cmd:AREA", key: "AA" }, { label: "Calculator", a: "cmd:CAL", key: "CAL" }, "-", { label: "Keyboard shortcuts…", a: "ui:shortcuts", key: "CUI" }, P("Customize aliases", 3)] },
   { label: "Draw", items: [
     { label: "Line", a: "cmd:LINE", key: "L" }, { label: "Polyline", a: "cmd:PLINE", key: "PL" }, { label: "Rectangle", a: "cmd:RECTANG", key: "REC" },
     { label: "Circle", a: "cmd:CIRCLE", key: "C" }, { label: "Arc", a: "cmd:ARC", key: "A" }, "-",
@@ -50,8 +52,8 @@ export const MENUS = [
     { label: "New layout", a: "cmd:LAYOUT N", key: "LO" }, { label: "Page setup…", a: "cmd:PAGESETUP", key: "PAGESETUP" }, { label: "Add viewport", a: "cmd:MVIEW", key: "MV" }, "-",
     { label: "Plot to PDF…", a: "cmd:PLOT", key: "Ctrl+P" }, { label: "Publish (batch plot)…", a: "cmd:PUBLISH", key: "PUBLISH" }, "-", { label: "Export DXF…", a: "cmd:DXFOUT", key: "DXFOUT" },
   ] },
-  { label: "Window", items: [{ label: "Drawing tabs", a: "ui:tabsInfo" }] },
-  { label: "Help", items: [{ label: "Command reference", a: "cmd:HELP", key: "?" }, { label: "Getting started (for AutoCAD users)", a: "ui:guide" }, { label: "Feature status", a: "ui:features" }] },
+  { label: "Window", items: [{ label: "Next drawing", a: "ui:nextTab" }, { label: "Previous drawing", a: "ui:prevTab" }, "-", { label: "Drawing tabs", a: "ui:tabsInfo" }] },
+  { label: "Help", items: [{ label: "Command reference", a: "cmd:HELP", key: "?" }, { label: "Keyboard and mouse reference", a: "ui:keysRef" }, { label: "Getting started (for AutoCAD users)", a: "ui:guide" }, { label: "Feature status", a: "ui:features" }] },
 ];
 
 // Ribbon: tab -> groups -> tools. Tool: { id, label, a, icon, key } or planned P(label, phase)
@@ -74,7 +76,7 @@ export const RIBBON = [
     ] },
     { name: "Annotation", tools: [{ label: "Text", a: "cmd:TEXT", icon: "text", key: "DT" }, { label: "Dimension", a: "cmd:DIMLINEAR", icon: "dim", key: "DLI" }, { label: "Leader", a: "cmd:LEADER", icon: "leader", key: "LE" }] },
     { name: "Layers", special: "layers" },
-    { name: "Clipboard", tools: [{ label: "Copy", a: "cmd:COPYCLIP", icon: "clip", key: "Ctrl+C" }, { label: "Paste", a: "cmd:PASTECLIP", icon: "paste", key: "Ctrl+V" }] },
+    { name: "Clipboard", tools: [{ label: "Copy", a: "cmd:COPYCLIP", icon: "clip", key: "Ctrl+C" }, { label: "Cut", a: "cmd:CUTCLIP", icon: "erase", key: "Ctrl+X" }, { label: "Paste", a: "cmd:PASTECLIP", icon: "paste", key: "Ctrl+V" }, { label: "Paste as block", a: "cmd:PASTEBLOCK", icon: "block", key: "Ctrl+Shift+V" }] },
     { name: "Utilities", tools: [{ label: "Distance", a: "cmd:DIST", icon: "dist", key: "DI" }, { label: "Area", a: "cmd:AREA", icon: "area", key: "AA" }, { label: "Calculator", a: "cmd:CAL", icon: "calc", key: "CAL" }, { label: "Select all", a: "cmd:SELECTALL", icon: "selall", key: "Ctrl+A" }] },
     { name: "View", tools: [{ label: "Extents", a: "cmd:ZOOM E", icon: "zext", key: "Z E" }, { label: "Window", a: "cmd:ZOOM", icon: "zwin", key: "Z" }, { label: "Pan", a: "cmd:PAN", icon: "pan", key: "P" }] },
   ] },
@@ -94,15 +96,4 @@ export const RIBBON = [
   { tab: "Materials", groups: [{ name: "Library", tools: [P("Boards", 7), P("Laminates", 7), P("Hardware", 7)] }] },
   { tab: "Render", groups: [{ name: "Render", tools: [P("Preview", 10), P("Render job", 10), P("Gallery", 10)] }] },
   { tab: "Manufacturing", groups: [{ name: "Outputs", tools: [P("Cutting list", 8), P("BOM", 8), P("Board optimisation", 8)] }] },
-];
-
-export const SHORTCUTS = [
-  ["Esc", "Cancel the command / clear the selection"], ["Enter or Space (empty input)", "Finish the step, or repeat the last command"],
-  ["Type a command or alias", "Starts typing in the command line (e.g. L, PL, C, M, CO, RO)"], ["Del", "Erase the selection"],
-  ["Ctrl+Z / Ctrl+Y", "Undo / Redo"], ["Ctrl+S", "Save"], ["Ctrl+C / Ctrl+V", "Copy / Paste"], ["Ctrl+A", "Select all"],
-  ["F3", "Object snap on/off"], ["F7", "Grid on/off"], ["F8", "Ortho on/off"], ["F9", "Grid snap on/off"],
-  ["Mouse wheel", "Zoom at the cursor"], ["Wheel-drag (middle button)", "Pan"], ["Double-click the wheel", "Zoom extents"],
-  ["Drag left → right", "Window selection (objects fully inside)"], ["Drag right → left", "Crossing selection (objects touched)"],
-  ["Shift + click / drag", "Remove from the selection"], ["Drag a blue grip", "Stretch / move that point (snaps apply)"],
-  ["Ctrl+P", "Plot to PDF"], ["Layout tab: drag a viewport", "Move it on the sheet"], ["Layout tab: Ctrl + drag a viewport", "Pan the drawing inside it"],
 ];
