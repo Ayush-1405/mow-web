@@ -149,3 +149,11 @@ All three go to DXF (`$PDMODE`, `$PDSIZE`) or are kept in the drawing. WIPEOUTFR
 | PEDITACCEPT | You | 0 | 0 or 1 | 1: PEDIT turns a picked line or arc into a polyline without asking |
 
 Both are browser preferences (like PICKBOX), so they are not written to DXF.
+
+## Added with selection (2026-12-02)
+
+| Variable | Scope | Default | Values | Effect |
+|---|---|---|---|---|
+| SELECTSIMILARMODE | You | 130 | 0 to 255 | What SELECTSIMILAR compares besides the kind of object: 1 colour, 2 layer, 4 linetype, 8 linetype scale, 16 lineweight, 32 plot style, 64 object style, 128 name (block). 130 = layer and name, as AutoCAD. 8 and 32 change nothing here (objects have no linetype scale or plot style of their own). SELECTSIMILAR › SEttings switches the parts. |
+
+A browser preference like PICKSTYLE: not written to DXF. 41 variables now work (35 of §24 plus 6 that came with later work).

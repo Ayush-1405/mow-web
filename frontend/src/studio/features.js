@@ -17,6 +17,8 @@ export const FEATURES = [
   ["Manual CAD", "Command line: aliases, prompts, options, history, repeat with Enter, cancel with Esc", 2, "Verified"],
   ["Manual CAD", "Coordinates: absolute, @relative, @polar, direct distance; units mm/cm/m/in/ft/ft-in with fractions", 2, "Verified"],
   ["Manual CAD", "Selection: click, window (left→right), crossing (right→left), Shift to remove, ALL", 2, "Verified"],
+  ["Manual CAD", "At Select objects: Fence, WPolygon, CPolygon (exact), Previous, Group, Remove / Add, Undo, SIngle; ALL and L add until Enter, as AutoCAD", 3, "Verified"],
+  ["Manual CAD", "SELECT, SELECTSIMILAR (SELECTSIMILARMODE, right-click menu) and the Quick select dialog (type, property, = <> > < wildcard, include / exclude, append)", 3, "Verified"],
   ["Manual CAD", "MOVE, COPY (multiple), ROTATE, SCALE (factor / reference), MIRROR, ERASE", 2, "Verified"],
   ["Manual CAD", "Grip editing — line end grips (browser-tested)", 2, "Verified"],
   ["Manual CAD", "Grip editing — midpoints, vertices, centre, radius, arc points", 2, "Implemented"],

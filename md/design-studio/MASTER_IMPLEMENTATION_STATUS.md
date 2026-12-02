@@ -176,7 +176,21 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done: table styles, formulas / fields in cells, real ACAD_TABLE and REGION in DXF, MASSPROP, 3D solids for UNION / SUBTRACT / INTERSECT. | TABLE_REGION.md |
 | Totals | Node: 459 tests, 454 pass, 5 TODO, 0 fail. Browser: e2e_table_region 18/18, command sweep 111/111, all earlier suites pass (TEST_REPORT §24). Commands verified: 109 / 280 = 38.9 % (TABLEDIT added to the register). |
 
+## Batch "Selection" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| At "Select objects" (each method adds, Enter ends, as AutoCAD): Window, Crossing, **Fence**, **WPolygon**, **CPolygon** (rubber bands while clicking; crossing sides refused; exact on arcs, circles and concave polygons), **Previous**, Last, ALL, **Group**, **Remove / Add**, **Undo**, **SIngle**, `?`. Clicks, windows and keywords all go through the command engine ("n found, m total"). | `tests/studio_select.test.mjs` (10 tests) + `dev/e2e_select.mjs` (28 checks) |
+| SELECT (leaves the objects selected); SELECTSIMILAR (same kind + SELECTSIMILARMODE, default 130 = layer + name; SEttings; on the right-click menu); QSELECT dialog (apply to drawing / selection, object type with counts, per-type properties, = <> > < wildcard Select all, include / exclude, append), on the ribbon (Home › Utilities), Edit menu and right-click menu. | Same + command sweep (114) |
+| Changed on purpose: ALL and L add and keep asking (Enter ends); MOVE, COPY, ROTATE, SCALE and MIRROR end with nothing selected. Both as AutoCAD. | Same |
+| Not done: lasso, click-release-click windows, selection cycling, named selections, FILTER, BOX / AUto / Multiple, multifunction grips. | SELECTION.md |
+| Totals | Node: 472 tests, 467 pass, 5 TODO, 0 fail. Browser: e2e_select 28/28, command sweep 114/114; earlier suites: see TEST_REPORT §25. Commands verified: 112 / 280 = 40 %. |
+
 ## Decisions taken in this session
+
+- **ALL and L at "Select objects" now add and keep asking (Enter ends), as AutoCAD** (2026-12-02, selection batch). Before, they
+  ended the selection at once. All test scripts got an Enter after them. The selection set is now built by the command
+  engine (clicks, windows and keywords alike), so every way of selecting logs "n found, m total" and can be undone with U.
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
   "never evaluates *code*". The test that expected `2+2` to be refused now expects 4.
@@ -243,7 +257,8 @@ See OFFICE_STYLE_REFERENCE.md.
 5. **Remaining draw commands:** ~~POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, BOUNDARY, WIPEOUT, DRAWORDER~~ **done 2026-12-02**
    (DRAW_COMMANDS_2.md). ~~MATCHPROP, ALIGN, PEDIT, GROUP, OVERKILL and REVERSE~~ **done 2026-12-02** (EDIT_COMMANDS_2.md).
    ~~TABLE, REGION (with UNION / SUBTRACT / INTERSECT)~~ **done 2026-12-02** (TABLE_REGION.md). Task 5 is complete.
-6. **Selection:** fence, polygon, previous, select similar, quick select.
+6. ~~**Selection:** fence, polygon, previous, select similar, quick select~~ **done 2026-12-02** (SELECTION.md). Open: lasso,
+   selection cycling, named selection sets, FILTER, multifunction grips.
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -255,6 +270,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

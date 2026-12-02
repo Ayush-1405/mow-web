@@ -34,7 +34,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | 7 | Command line | VERIFIED_WORKING (core) | State-machine engine (generators): aliases, options, prompts, history, repeat, cancel, preview. Toolbar, menu and typed input all use the same commands; there is no eval. The command sweep covers every built command by name. | Transparent commands ('ZOOM inside a command), autocomplete list, temporary snap overrides typed at a prompt (END, MID…). |
 | 8 | Draw commands | PARTIALLY_IMPLEMENTED | Verified: LINE, PLINE (incl. arcs), RECTANG, CIRCLE (C/R, D, 2P, 3P), ARC (3P, centre), ELLIPSE (incl. arc), SPLINE (fit), POLYGON, HATCH, TEXT, MTEXT, **POINT** (PDMODE / PDSIZE styles, node snap), **DIVIDE** and **MEASURE** (points or blocks, aligned), **XLINE** (Hor, Ver, Ang, Bisect, Offset) and **RAY** (left out of zoom extents; TRIM turns them into rays / lines), **DONUT** (polyline width), **REVCLOUD** (rectangular, polygonal, object), **BOUNDARY** (with islands), **WIPEOUT** (corners, polyline, frames), **TABLE** (title, header, typed cells, rows grow to fit wrapped text) and **TABLEDIT**, **REGION** (closed objects or loops of lines and arcs) with **UNION / SUBTRACT / INTERSECT** (arcs kept as arcs). See DRAW_COMMANDS_2.md and TABLE_REGION.md. | MLINE, GRADIENT, HELIX. Table styles (TABLESTYLE), formulas and fields in cells, real ACAD_TABLE in DXF (tables go out as lines and text). Regions in DXF (closed polylines; AutoCAD keeps ACIS data), MASSPROP. REVCLOUD freehand and calligraphy style; BOUNDARY keeps arcs as short straight pieces (within 0.05 mm); XLINE / RAY / WIPEOUT from DWG files (the DWG reader does not decode them yet; DXF does). Wipeouts go to DXF as white solid hatches. Missing options: circle TTR; arc start-end-radius; rectangle chamfer/fillet/rotation; varying polyline width. |
 | 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies), CUTCLIP, COPYBASE, PASTEBLOCK, **DRAWORDER**, **TEXTTOFRONT**, **ALIGN** (one or two pairs, optional scale), **PEDIT** (convert, Close / Open, Join with fuzz, Width, Edit vertex, Fit, Spline, Decurve, Reverse, Undo, Multiple), **MATCHPROP** (with Settings), **OVERKILL**, **REVERSE**, **GROUP / UNGROUP / GROUPEDIT**; L (last object) at Select objects. See EDIT_COMMANDS_2.md. | ARRAYPATH and associative arrays, SPLINEDIT, HATCHEDIT, PASTEORIG, BREAKATPOINT. PEDIT per-vertex width, Tangent, Ltype gen, Extend join type. MATCHPROP text justification / oblique. The group dialog (CLASSICGROUP). Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
-| 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove, ALL, L (last); **groups** (PICKSTYLE 1: a click or window on one member picks the group; Ctrl+Shift+A); grips on line ends, vertices, centres and dimensions (drag). Browser-tested. | Polygon window, fence, lasso, previous, cycling, select similar, quick filters; multifunction grips (rotate, scale, mirror, add vertex). |
+| 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove; at "Select objects" (each adds, Enter ends, as AutoCAD): **W, C, Fence, WPolygon, CPolygon** (exact on arcs and concave polygons), **Previous**, L, ALL, **Group, Remove / Add, Undo, SIngle, ?**; **SELECT**, **SELECTSIMILAR** (SELECTSIMILARMODE, SEttings, right-click menu), **QSELECT** dialog (type, property, = <> > < wildcard, include / exclude, append); **groups** (PICKSTYLE 1; Ctrl+Shift+A); grips on line ends, vertices, centres and dimensions (drag). See SELECTION.md. Browser-tested. | Lasso, click-release-click windows, cycling, named selections, FILTER, BOX / AUto / Multiple; multifunction grips (rotate, scale, mirror, add vertex). |
 | 11 | Snaps and tracking | PARTIALLY_IMPLEMENTED | Endpoint, midpoint, centre, quadrant, intersection, insertion, perpendicular, tangent, nearest; polar and object snap tracking. Browser-tested. | Geometric centre, node, apparent intersection, extension, parallel, none; mid-between-2-points; FROM; per-pick override typed at a prompt. |
 | 12 | Grid, ortho, polar, dynamic input | PARTIALLY_IMPLEMENTED | Grid, grid snap, ortho, polar (5–90°). | Isometric snap, extra polar angles, dynamic input (pointer and dimension fields, Tab). |
 | 13 | Coordinates | PARTIALLY_IMPLEMENTED | Absolute, relative, polar, `#` absolute, direct distance, units in every value; Z refused until 3D exists. | UCS (origin, rotation, named), plan view, dynamic UCS, cylindrical/spherical input. |
@@ -59,7 +59,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | 38 | Rendering | NOT_STARTED | — | Own GPU/worker rendering. |
 | 39–40 | Staff Pilot flow, procurement/PO | NOT_STARTED (in Studio) | Staff Pilot already has projects, procurement, inventory and factory job cards. The Studio links to projects only. | Requirement drafts from designs, approvals, PO amendment rules. |
 | 41 | Optional AI | NOT_STARTED | — | Mood AI through the same command engine. |
-| 42 | Productivity | PARTIALLY_IMPLEMENTED | Recent drawings, revisions, clipboard between drawings, measurement. | Isolate/hide, select similar, named selections, markups, cleanup, restricted scripts. |
+| 42 | Productivity | PARTIALLY_IMPLEMENTED | Recent drawings, revisions, clipboard between drawings, measurement, select similar, quick select. | Isolate/hide, named selections, markups, cleanup, restricted scripts. |
 | 43 | Performance | PARTIALLY_IMPLEMENTED | Bounding-box cache, curve and hatch caches; a 56,199-object DWG opens. | Spatial index; benchmark at 1k/10k/50k/100k with recorded results. |
 | 44 | Math dataset | 15 / 20 | See §1. | Rows 15 and 17–20 come with 3D, walls and furniture. |
 | 45–46 | Testing, acceptance | PARTIALLY_IMPLEMENTED | 270 node tests: 265 pass, 5 TODO, 0 fail. 8 browser suites, 134 checks, all passing (re-run 2026-12-01 on `studio-p4`). The DWG-import browser test (4 drawings) last passed on main before this branch and was not re-run. | Designer acceptance scenarios A–G with real people. |
@@ -70,14 +70,14 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 
 <!-- COMMANDS:START -->
 <!-- generated by frontend/dev/build_command_registry.mjs — do not edit by hand -->
-**Verified command coverage: 109 / 280 applicable commands = 38.9%** (reference list 295; excluded 16; implemented but not fully verified 2; not started 169).
+**Verified command coverage: 112 / 280 applicable commands = 40%** (reference list 295; excluded 16; implemented but not fully verified 2; not started 166).
 
 | Command | Aliases (ours) | Category | § | Status | Evidence / note |
 |---|---|---|---|---|---|
-| LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_sysvars.mjs, e2e_table_region.mjs, e2e_command_sweep.mjs |
+| LINE | L | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_select.mjs, e2e_sysvars.mjs, e2e_table_region.mjs, e2e_command_sweep.mjs |
 | PLINE | PL, POLYLINE | Draw | 8 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_phase3_final.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_phase3d.mjs, e2e_command_sweep.mjs |
 | RECTANG | REC, RECTANGLE | Draw | 8 | VERIFIED_WORKING | unit: studio_calc_lengthen.test.mjs, studio_commands.test.mjs, studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_math_dataset.test.mjs, studio_phase3_final.test.mjs, studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_edit2.mjs, e2e_office.mjs, e2e_phase3b.mjs, e2e_phase3c.mjs, e2e_phase3d.mjs, e2e_phase4a.mjs, e2e_studio.mjs, e2e_table_region.mjs, e2e_command_sweep.mjs |
-| CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_sysvars.test.mjs, studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_table_region.mjs, e2e_command_sweep.mjs |
+| CIRCLE | C | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dxf.mjs, e2e_edit2.mjs, e2e_layout.mjs, e2e_select.mjs, e2e_table_region.mjs, e2e_command_sweep.mjs |
 | ARC | A | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ELLIPSE | EL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
 | SPLINE | SPL | Draw | 8 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -93,15 +93,15 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | GRADIENT |  | Draw | 8 | NOT_STARTED |  |
 | WIPEOUT |  | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | REVCLOUD |  | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
-| TEXT | DT | Annotation | 19 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_layout.mjs, e2e_phase3.mjs, e2e_sysvars.mjs, e2e_textstyle.mjs, e2e_command_sweep.mjs |
-| MTEXT | T, MT | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| TEXT | DT | Annotation | 19 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_dxf.mjs, e2e_layout.mjs, e2e_phase3.mjs, e2e_select.mjs, e2e_sysvars.mjs, e2e_textstyle.mjs, e2e_command_sweep.mjs |
+| MTEXT | T, MT | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | TABLE | TB | Annotation | 19 | VERIFIED_WORKING | unit: studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SKETCH |  | Draw | 8 | NOT_STARTED |  |
 | DIVIDE | DIV | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | MEASURE | ME | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | HELIX |  | Draw | 8 | NOT_STARTED |  |
-| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_edit_more.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_select.test.mjs, studio_command_sweep.test.mjs; browser: e2e_select.mjs, e2e_command_sweep.mjs |
+| COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_edit_more.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ROTATE | RO | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SCALE | SC | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | MIRROR | MI | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -116,7 +116,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | BREAKATPOINT |  | Modify | 9 | NOT_STARTED |  |
 | JOIN | J | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | EXPLODE | X | Modify | 9 | VERIFIED_WORKING | unit: studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| ERASE | E, DEL, DELETE | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
+| ERASE | E, DEL, DELETE | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_select.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_select.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
 | ALIGN | AL | Modify | 9 | VERIFIED_WORKING | unit: studio_edit_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_edit2.mjs, e2e_command_sweep.mjs |
 | ARRAY | AR | Modify | 9 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ARRAYRECT |  | Modify | 9 | NOT_STARTED |  |
@@ -145,9 +145,9 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | UNDO | U | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_phase4a.mjs, e2e_studio.mjs |
 | REDO |  | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
 | OOPS |  | Edit | 9 | NOT_STARTED |  |
-| SELECT |  | Selection | 10 | NOT_STARTED |  |
-| QSELECT |  | Selection | 10 | NOT_STARTED |  |
-| SELECTSIMILAR |  | Selection | 10 | NOT_STARTED |  |
+| SELECT |  | Selection | 10 | VERIFIED_WORKING | unit: studio_select.test.mjs, studio_command_sweep.test.mjs; browser: e2e_select.mjs, e2e_command_sweep.mjs |
+| QSELECT |  | Selection | 10 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| SELECTSIMILAR |  | Selection | 10 | VERIFIED_WORKING | unit: studio_select.test.mjs, studio_command_sweep.test.mjs; browser: e2e_select.mjs, e2e_command_sweep.mjs |
 | SELECTALL |  | Selection | 10 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_textstyle.mjs, e2e_command_sweep.mjs, e2e_studio.mjs |
 | ISOLATEOBJECTS |  | Selection | 42 | NOT_STARTED |  |
 | HIDEOBJECTS |  | Selection | 42 | NOT_STARTED |  |
@@ -195,7 +195,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | CONSTRAINTBAR |  | Constraints | 18 | NOT_STARTED |  |
 | PARAMETERS |  | Constraints | 18 | NOT_STARTED |  |
 | DIM |  | Annotation | 19 | NOT_STARTED |  |
-| DIMLINEAR | DLI, DIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_dimstyle.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_office_standard.test.mjs, studio_phase3_final.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_office.mjs, e2e_phase3.mjs, e2e_phase3d.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
+| DIMLINEAR | DLI, DIM | Annotation | 19 | VERIFIED_WORKING | unit: studio_dimstyle.test.mjs, studio_dxf.test.mjs, studio_modify.test.mjs, studio_office_standard.test.mjs, studio_phase3_final.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_text_styles.test.mjs, studio_command_sweep.test.mjs; browser: e2e_dimstyle.mjs, e2e_dxf.mjs, e2e_office.mjs, e2e_phase3.mjs, e2e_phase3d.mjs, e2e_sysvars.mjs, e2e_command_sweep.mjs |
 | DIMALIGNED | DAL | Annotation | 19 | VERIFIED_WORKING | unit: studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | DIMANGULAR | DAN | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | DIMRADIUS | DRA | Annotation | 19 | VERIFIED_WORKING | unit: studio_draft2.test.mjs, studio_dxf.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3b.mjs, e2e_command_sweep.mjs |
@@ -241,7 +241,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | COLOR |  | Layers | 20 | NOT_STARTED | equivalent: Properties panel colour |
 | PROPERTIES | PR, MO, PROPS | Layers | 20 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | BLOCK | B | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
-| INSERT | I | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
+| INSERT | I | Blocks | 21 | VERIFIED_WORKING | unit: studio_select.test.mjs, studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
 | BEDIT |  | Blocks | 21 | NOT_STARTED |  |
 | BSAVE |  | Blocks | 21 | NOT_STARTED |  |
 | BCLOSE |  | Blocks | 21 | NOT_STARTED |  |

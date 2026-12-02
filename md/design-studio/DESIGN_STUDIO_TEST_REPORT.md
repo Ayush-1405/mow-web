@@ -361,3 +361,22 @@ polyline closed by PEDIT after converting an arc) drew and measured only its fir
 second half; arcs of one circle came back as several arcs after a union when the circle's centre printed as "-0.000000".
 
 Not verified: tables and regions exported to DXF opened in AutoCAD (written as lines / text and closed polylines).
+
+## 25. Selection (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_select.test.mjs`: WPolygon / CPolygon on a U-shaped polygon (a line and an arc leaving through the notch are not inside; a circle round the polygon is not touched; a solid hatch round it is; text by its box; construction lines never inside; a line on a side counts as inside); a polygon whose sides would cross refused; Fence (the missing half of an arc, a fence inside a circle, a point exactly on it, a fence of several segments, over a filled area); over a drawing (the polygon is not its bounding box; locked and hidden layers left out); F, WP, CP, W, C typed (points, then back at Select objects; too few points; Undo inside a fence); Previous (from the last command, from a pre-selection, erased objects drop out, none yet); ALL, L, Remove / Add (prompt "Remove objects"), duplicates, Undo, ?, unknown words, SIngle, Group by name, a fence bringing a group (PICKSTYLE 1 and 0); SELECT and screen picks (add, Shift removes); MOVE ends with nothing selected; SELECTSIMILAR (circles by layer, text vs MText, linear vs aligned dimensions, block names, SELECTSIMILARMODE 2 / 0 / 131, SEttings, 300 refused); quickSelect (lengths in cm with = <> > <, a typed unit, diameter, angles 0 = 360, layer / colour / lineweight choices, wildcards, MText separate, types with counts, an open polyline's area never matches, Exclude, Append, from the current selection, Select all, 5 errors); AutoCAD wildcards (# @ . [..] [~..] ~ ` commas ?) | 10 / 10 pass |
+| All node tests | 472: 467 pass, 5 TODO, 0 fail |
+| `dev/e2e_select.mjs` (headless Edge, real mouse and keys): Fence by two clicks (its rubber band on the overlay, "1 found, 1 total", back at Select objects, Enter erases only the line it crossed); WPolygon by five clicks round a circle (SELECT leaves it selected: Properties Circle); CPolygon by clicks (the upper circle and the right wall, not the lower circle); MOVE by a window then ERASE P; ALL (8 found, the prompt stays) then Shift+click removes one; a typed crossing C; right-click menu Select similar (both circles); the Home ribbon fits with the new tools; Quick select from the ribbon (types with counts, operators for Radius, Radius = 300 selects both circles, Delete erases them); Quick select from the Edit menu (operators for Layer; Text contents KIT*); the Edit menu items; ? at Select objects | 28 / 28 pass |
+| Command sweep with 3 new scenarios (SELECT with a fence, SELECTSIMILAR, QSELECT) and an Enter after every ALL / L | 114 / 114 pass (node and browser) |
+| Earlier browser suites re-run on this branch (after the ALL / L change and MOVE … MIRROR ending with nothing selected) | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | The fence and WPolygon rubber bands while clicking; the Quick select dialog |
+
+Changed on purpose (tests updated): ALL and L at "Select objects" add and keep asking until Enter (as AutoCAD); MOVE, COPY,
+ROTATE, SCALE and MIRROR end with nothing selected (as AutoCAD). One browser check counted 60 system variables; it now
+counts 61 (SELECTSIMILARMODE).
+
+Not verified: lasso and selection cycling are not built; Quick select was tried in Edge only.
+

@@ -137,7 +137,7 @@ try {
   e = await ents();
   const fromPt = e.filter((x) => x.type === "line").at(-1);
   check("node snap: a line started near the point starts exactly on it", fromPt && fromPt.a.x === pt.p.x && fromPt.a.y === pt.p.y, fromPt ? `${fromPt.a.x}, ${fromPt.a.y}` : "");
-  await cmd("ERASE", "L");
+  await cmd("ERASE", "L", "");
   await focusCanvas();
   await click(S(pt.p.x, pt.p.y).x, S(pt.p.x, pt.p.y).y);
   check("a click on the point selects it; Properties shows a Point", /Point/.test(await textOf(".mds-props")), (await textOf(".mds-props")).slice(0, 60));

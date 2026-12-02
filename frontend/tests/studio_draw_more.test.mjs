@@ -28,7 +28,6 @@ function setup() {
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => [], base: () => null, set() {} }, host: () => {}, onLog: (l) => log.push(l),
   });
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id))));
   const type = (...inputs) => { for (const t of inputs) eng.submitText(t); };
   const ents = () => drawing.doc.order.map((id) => drawing.get(id));
   const of = (t) => ents().filter((e) => e.type === t);
@@ -252,7 +251,7 @@ test("WIPEOUT: corners, Polyline (erase or keep), Frames; DRAWORDER and TEXTTOFR
   t.type("WIPEOUT", "F", "OFF");
   assert.equal(t.drawing.doc.settings.wipeoutFrame, 0);
   t.type("TEXT", "0,0", "100", "0", "HALL", "");
-  t.type("DRAWORDER", "L", "B");
+  t.type("DRAWORDER", "L", "", "B");
   assert.equal(t.ents()[0].type, "text", "the text went to the back");
   t.type("TEXTTOFRONT", "T");
   assert.equal(t.ents().at(-1).type, "text");

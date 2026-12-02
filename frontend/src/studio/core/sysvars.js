@@ -37,7 +37,7 @@ export const SPEC_24 = new Set(("OSMODE SNAPMODE SNAPUNIT GRIDMODE GRIDUNIT ORTH
   "CANNOSCALE SAVETIME ISAVEPERCENT FILEDIA INSBASE").split(" "));
 
 /** Studio defaults for the user-scope preferences the registry adds (the others are in StudioWorkspace's DEFAULT_PREFS). */
-export const VAR_PREF_DEFAULTS = Object.freeze({ pickbox: 6, aperture: 12, grips: true, gripSize: 4, saveTime: 0.25, pickstyle: 1, peditAccept: false });
+export const VAR_PREF_DEFAULTS = Object.freeze({ pickbox: 6, aperture: 12, grips: true, gripSize: 4, saveTime: 0.25, pickstyle: 1, peditAccept: false, selectSimilarMode: 130 });
 export const DEFAULT_TEXT_SIZE = 100;   // mm, the height TEXT offers in a new drawing
 
 // ------------------------------------------------------------------ value helpers
@@ -308,6 +308,11 @@ V("PICKSTYLE", "Selection", {
   get: (env) => ((prefOr(env, "pickstyle") ?? 1) ? 1 : 0),
   parse: (t) => { const r = parseInt_(t, 0, 3); return !r.ok ? r : r.value > 1 ? err("Associative hatch selection (2 and 3) is not built. Use 0 or 1.") : r; },
   set: (env, v) => env.setPref("pickstyle", v),
+});
+V("SELECTSIMILARMODE", "Selection", {
+  ...userInt("selectSimilarMode", 0, 255, VAR_PREF_DEFAULTS.selectSimilarMode),
+  desc: "What SELECTSIMILAR compares", effect: "Objects must be of the same kind, plus the sum of: 1 colour, 2 layer, 4 linetype, 8 linetype scale, 16 lineweight, 32 plot style, 64 object style (text style), 128 name (block). 130 = layer and name.",
+  compat: "8 and 32 change nothing: objects here have no linetype scale or plot style of their own.",
 });
 F("SELECTIONCYCLING", "Selection", 0, "Selection cycling", "Cycling through overlapping objects is not built: the nearest object is picked.");
 V("APERTURE", "Selection", { ...userInt("aperture", 1, 50, VAR_PREF_DEFAULTS.aperture), desc: "Object snap distance (pixels)", effect: "How close (in screen pixels) the cursor must be to a point for an object snap to catch it." });

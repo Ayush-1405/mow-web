@@ -18,6 +18,7 @@ import { parseScale } from "../../studio/core/layout.js";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
 import { ShortcutsDialog } from "./shortcuts.jsx";
 import { SysvarsDialog } from "./sysvars.jsx";
+import { QuickSelectDialog } from "./qselect.jsx";
 import { VAR_PREF_DEFAULTS } from "../../studio/core/sysvars.js";
 import { ACTION_BY_ID, chordFromEvent, decide, exclusivePatch, isAltGrChar, keyLabelFor, keymap, sanitizeShortcutPrefs } from "../../studio/core/shortcuts.js";
 
@@ -80,6 +81,7 @@ export default function StudioWorkspace() {
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
       history: () => uiRef.current?.history(), shortcuts: () => uiRef.current?.shortcuts(), openSysvars: () => uiRef.current?.sysvars(),
+      openQuickSelect: () => setDialog({ type: "qselect" }),
     },
   }), [setPref]);
 
@@ -396,6 +398,7 @@ export default function StudioWorkspace() {
       )}
       {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
       {dialog?.type === "help" && <HelpDialog tab={dialog.tab} query={dialog.query} shortcuts={prefs.shortcuts} onClose={() => setDialog(null)} />}
+      {dialog?.type === "qselect" && ctl && <QuickSelectDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "sysvars" && <SysvarsDialog env={ctl ? ctl.engine.sysvars() : { prefs: () => prefsRef.current, setPref, drawing: null, readOnly: false }} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "shortcuts" && <ShortcutsDialog shortcuts={prefs.shortcuts} onChange={(sp) => setPref("shortcuts", sp)} onClose={() => setDialog(null)} />}
       {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}
@@ -551,7 +554,8 @@ function CadCanvas({ ctl, prefs, act, bump }) {
   ] : [
     ...(ctl.engine.lastCommand ? [{ label: `Repeat ${ctl.engine.lastCommand}`, run: () => ctl.engine.submitEnter() }] : []),
     ...(ctl.selection.length ? ["MOVE", "COPY", "ROTATE", "SCALE", "MIRROR", "ERASE"].map((c) => ({ label: c[0] + c.slice(1).toLowerCase(), run: () => act(`cmd:${c}`) })) : []),
-    { label: "Select all", run: () => act("cmd:SELECTALL") }, { label: "Zoom extents", run: () => act("cmd:ZOOM E") },
+    ...(ctl.selection.length ? [{ label: "Select similar", run: () => act("cmd:SELECTSIMILAR") }] : []),
+    { label: "Select all", run: () => act("cmd:SELECTALL") }, { label: "Quick select…", run: () => act("cmd:QSELECT") }, { label: "Zoom extents", run: () => act("cmd:ZOOM E") },
     { label: "Undo", run: () => ctl.undo(), disabled: !ctl.drawing.canUndo() }, { label: "Redo", run: () => ctl.redo(), disabled: !ctl.drawing.canRedo() },
   ];
   return (

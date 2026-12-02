@@ -35,18 +35,17 @@ function setup({ readOnly = false } = {}) {
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => [], base: () => null, set() {} }, host: () => {}, onLog: (l) => log.push(l), sysvars: () => env,
   });
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id))));
   const type = (...inputs) => { for (const t of inputs) eng.submitText(t); };
   const ents = () => drawing.doc.order.map((id) => drawing.get(id));
   return { drawing, env, eng, type, log, ents, prefs: () => prefs };
 }
 
-test("the registry holds the 55 variables of §24 (and the 5 that came with points, wipeouts, groups and PEDIT), each typed, scoped and explained", () => {
+test("the registry holds the 55 variables of §24 (and the 6 that came with points, wipeouts, groups, PEDIT and SELECTSIMILAR), each typed, scoped and explained", () => {
   const names = Object.values(SPEC).join(" ").split(" ");
   assert.equal(names.length, 55);
   assert.deepEqual(SYSVARS.filter((v) => SPEC_24.has(v.name)).map((v) => v.name).sort(), [...names].sort());
   assert.deepEqual([...SPEC_24].sort(), [...names].sort());
-  assert.deepEqual(SYSVARS.filter((v) => !SPEC_24.has(v.name)).map((v) => v.name), ["PICKSTYLE", "PEDITACCEPT", "PDMODE", "PDSIZE", "WIPEOUTFRAME"]);
+  assert.deepEqual(SYSVARS.filter((v) => !SPEC_24.has(v.name)).map((v) => v.name), ["PICKSTYLE", "SELECTSIMILARMODE", "PEDITACCEPT", "PDMODE", "PDSIZE", "WIPEOUTFRAME"]);
   for (const [group, list] of Object.entries(SPEC)) for (const n of list.split(" ")) assert.equal(SYSVARS.find((v) => v.name === n).group, group, n);
   for (const v of SYSVARS) {
     assert.ok(["working", "fixed", "readonly"].includes(v.status), v.name);
@@ -56,7 +55,7 @@ test("the registry holds the 55 variables of §24 (and the 5 that came with poin
     else assert.ok(v.why, `${v.name} says why it is ${v.status}`);
   }
   const working = SYSVARS.filter((v) => v.status === "working").length;
-  assert.equal(working, 40);
+  assert.equal(working, 41);
   assert.equal(SYSVARS.filter((v) => SPEC_24.has(v.name) && v.status === "working").length, 35, "35 of the §24 variables work");
   assert.equal(SYSVARS.filter((v) => v.status === "fixed").length, 19);
   assert.equal(SYSVARS.filter((v) => v.status === "readonly").length, 1);
@@ -198,7 +197,7 @@ test("CLAYER, CECOLOR, CELTYPE, CELWEIGHT: new objects get them; copies keep the
   // a copy keeps the original's properties even after the current ones change
   assert.equal(setVar(env, "CECOLOR", "bylayer").ok, true);
   assert.equal(drawing.doc.settings.cecolor, null);
-  type("COPY", "ALL", "", "0,0", "0,500", "");
+  type("COPY", "ALL", "", "", "0,0", "0,500", "");
   assert.equal(ents()[1].color, "#ff0000");
   type("CIRCLE", "0,0", "100");
   assert.equal(ents().at(-1).color, null, "BYLAYER again");

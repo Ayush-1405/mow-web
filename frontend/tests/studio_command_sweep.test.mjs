@@ -19,10 +19,7 @@ function setup() {
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => clip, base: () => clipBase, set: (c, _b, base = null) => { clip = c; clipBase = base; } },
     host: (n) => host.push(n), onLog: (l) => log.push(l),
-    onSelectAllForCommand: () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id)))),
   });
-  // like the screen: ALL at a selection prompt selects every editable object
-  eng.host.onSelectAllForCommand = () => eng.submitSelection(drawing.doc.order.filter((id) => drawing.isEditable(drawing.get(id))));
   const type = (inputs) => { for (const t of inputs) eng.submitText(t); };
   return { drawing, eng, type, log, view, host };
 }

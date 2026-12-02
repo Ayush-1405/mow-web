@@ -71,16 +71,10 @@ export class TabController {
       sysvars: () => ({ prefs: () => this.env.prefs(), setPref: (k, v) => { this.env.setPref(k, v); this.redraw(); }, drawing: this.drawing, readOnly: this.readOnly }),
       host: (name) => this.hostCommand(name),
       onLog: () => this.emit(),
-      onPrompt: () => {
-        // each new "Select objects" prompt starts with nothing picked (a command may ask for several selections)
-        const q = this.engine?.request;
-        if (q?.want === "selection" && q !== this._selReq) { this._selReq = q; this.cmdSelection = null; }
-        this.emit(); this.redrawOverlay();
-      },
+      onPrompt: () => { this.emit(); this.redrawOverlay(); },
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
-      onSelectionEnter: () => this.engine.submitSelection(this.cmdSelection || []),
-      onSelectAllForCommand: () => { this.cmdSelection = this.allEditable(); this.engine.submitSelection(this.cmdSelection); },
-      onSelectIdsForCommand: (ids) => { this.cmdSelection = [...ids]; this.engine.submitSelection(this.cmdSelection); },
+      // the objects picked so far at "Select objects" are highlighted (the engine builds the set: core/commands.js)
+      onPicked: (ids) => { this.selection = ids.filter((id) => this.drawing.get(id)); this.redraw(); this.emit(); },
       canStart: (name) => {
         if (!this.space || PAPER_COMMANDS.has(name)) return true;
         this.engine.log(`${name} works in model space. Click the Model tab below the drawing (or type LAYOUT, S, Model).`);
@@ -91,7 +85,6 @@ export class TabController {
         defaults: () => this.layoutDefaults(),
       },
     });
-    this.cmdSelection = null;
     this.drawing.onChange(() => this.onDrawingChange());
   }
 
@@ -147,6 +140,7 @@ export class TabController {
       case "TEXTSCR": ui.history?.(); break;
       case "CUI": ui.shortcuts?.(); break;
       case "SYSVDLG": ui.openSysvars?.(); break;
+      case "QSELECT": ui.openQuickSelect?.(); break;
       case "PAGESETUP":
         if (!this.layout) { const first = (this.drawing.doc.layouts || [])[0]; if (first) this.setSpace(first.id); else { this.engine.log("There is no layout yet. Type LAYOUT N to make one."); break; } }
         ui.openPageSetup?.(); break;
@@ -176,12 +170,11 @@ export class TabController {
   /** Run a command; when the user has typed it, the engine logs it. */
   run(name) {
     // read-only revisions: viewing commands, and SETVAR (user settings change; drawing settings are refused by SETVAR itself)
-    if (this.readOnly && !["ZOOM", "PAN", "DIST", "AREA", "HELP", "REGEN", "SELECTALL", "COPYCLIP", "SETVAR", "SYSVDLG"].includes(this.engine.resolve(name)) && !isSysvar(name)) {
+    if (this.readOnly && !["ZOOM", "PAN", "DIST", "AREA", "HELP", "REGEN", "SELECTALL", "SELECT", "SELECTSIMILAR", "QSELECT", "COPYCLIP", "SETVAR", "SYSVDLG"].includes(this.engine.resolve(name)) && !isSysvar(name)) {
       this.engine.log("This is a read-only revision. Use File > Save revision as copy to edit it.");
       this.emit();
       return;
     }
-    this.cmdSelection = null;
     this.engine.start(name);
     this.emit();
   }
@@ -493,16 +486,11 @@ export class TabController {
       ids = id ? [id] : [];
       if (!id && !press.shift && !inCommand) { this.setSelection([]); this.redrawOverlay(); return; }
     }
-    // group selection (PICKSTYLE 1): one object of a group brings the whole group (GROUPEDIT's Remove picks one by one)
-    if (ids.length && (this.env.prefs().pickstyle ?? 1) && !(inCommand && this.engine.request?.noGroups)) ids = expandGroups(this.drawing.doc, ids, (e) => this.drawing.isEditable(e));
-    const current = inCommand ? this.cmdSelection || [] : this.selection;
-    const next = press.shift ? current.filter((id) => !ids.includes(id)) : [...current, ...ids];
-    if (inCommand) {
-      this.cmdSelection = [...new Set(next)];
-      this.selection = this.cmdSelection;
-      this.engine.log(`${ids.length} found, ${this.cmdSelection.length} total`);
-      this.redraw(); this.emit();
-    } else this.setSelection(next);
+    // in a command the engine builds the set (Shift or Remove mode takes objects out; groups: PICKSTYLE)
+    if (inCommand) { this.engine.pickObjects(ids, { remove: press.shift, groups: true }); this.emit(); return; }
+    // group selection (PICKSTYLE 1): one object of a group brings the whole group
+    if (ids.length && (this.env.prefs().pickstyle ?? 1)) ids = expandGroups(this.drawing.doc, ids, (e) => this.drawing.isEditable(e));
+    this.setSelection(press.shift ? this.selection.filter((id) => !ids.includes(id)) : [...this.selection, ...ids]);
   }
   wheel(s, deltaY) {
     const k = Math.pow(1.0015, -deltaY);
@@ -514,7 +502,7 @@ export class TabController {
   /** Esc: cancel the command, then the grip drag, then the selection. */
   escape() {
     if (this.press) { this.cancelPress(); return; }
-    if (this.engine.active) { this.engine.cancel(); this.cmdSelection = null; this.redraw(); this.emit(); return; }
+    if (this.engine.active) { this.engine.cancel(); this.redraw(); this.emit(); return; }
     if (this.layout && this.paperSel) { this.paperSel = null; this.redraw(); this.emit(); return; }
     if (this.selection.length) this.setSelection([]);
   }

@@ -4,10 +4,10 @@
     "referenceCommands": 295,
     "applicable": 280,
     "excluded": 16,
-    "verified": 109,
+    "verified": 112,
     "implementedUnverified": 2,
-    "notStarted": 169,
-    "verifiedCoveragePercent": 38.9,
+    "notStarted": 166,
+    "verifiedCoveragePercent": 40,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -33,6 +33,7 @@
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_edit_more.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -41,6 +42,7 @@
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
+          "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -143,6 +145,7 @@
         "unit": [
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -151,6 +154,7 @@
           "dev/e2e_dxf.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
+          "dev/e2e_select.mjs",
           "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -559,6 +563,7 @@
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -568,6 +573,7 @@
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_phase3.mjs",
+          "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_textstyle.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -596,6 +602,7 @@
         "unit": [
           "tests/studio_draft2.test.mjs",
           "tests/studio_dxf.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -738,9 +745,11 @@
       "evidence": {
         "unit": [
           "tests/studio_edit_more.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_select.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -767,6 +776,7 @@
         "unit": [
           "tests/studio_commands.test.mjs",
           "tests/studio_edit_more.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -1151,10 +1161,12 @@
       "evidence": {
         "unit": [
           "tests/studio_edit_more.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_draw2.mjs",
+          "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -1781,52 +1793,68 @@
     {
       "command": "SELECT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "SELECT",
       "studioAliases": [],
       "category": "Selection",
       "specSection": 10,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Pick objects with any selection method (window, crossing, fence, polygons, previous …) and leave them selected.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_select.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_select.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "QSELECT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "QSELECT",
       "studioAliases": [],
       "category": "Selection",
       "specSection": 10,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Quick select: pick objects by type and property (layer, colour, length, radius, text, block name …) with =, <>, >, < or a wildcard.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "SELECTSIMILAR",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "SELECTSIMILAR",
       "studioAliases": [],
       "category": "Selection",
       "specSection": 10,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Select every object like the ones you pick: same kind, and (as set by SEttings / SELECTSIMILARMODE) the same layer, block name and so on.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_select.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_select.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -2792,6 +2820,7 @@
           "tests/studio_modify.test.mjs",
           "tests/studio_office_standard.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_text_styles.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -3740,6 +3769,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
