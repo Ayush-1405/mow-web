@@ -306,3 +306,19 @@ from Chromium's reserved keys); Firefox and Safari; full-screen behaviour of F11
 
 Not verified: the test server keeps drawings in memory, so the drawing settings were checked in the saved copy, not after a reload
 from a real server (the save path itself is the one every other setting uses).
+
+## 22. Draw commands, second set (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_draw_more.test.mjs`: point object, node snap, PDMODE glyphs; construction lines (unit direction, never inside a window, out of the extents, exact crossings, rotation); TRIM of XLINE / RAY into rays and a line, OFFSET; wipeout area and picking; donut ring geometry, width in the bounding box and picking; curve walker (line, circle, polyline with a half circle); DIVIDE (circle → 4 points from 0°, one undo step, aligned block); MEASURE (from the picked end, along an arc); XLINE Hor / Ver / Ang / Bisect / Offset and RAY; DONUT defaults; REVCLOUD polygonal and object (circle replaced, undo brings it back, 20000-arc limit, freehand refused); BOUNDARY with an island (circle within 0.1 mm); WIPEOUT corners / polyline / frames; DRAWORDER, TEXTTOFRONT, `L`; reorder; DXF out and in (points, XLINE, RAY, donut width, $PDMODE / $PDSIZE, wipeout as white hatch reported); DXF WIPEOUT clip boundaries (polygon and rectangle); LWPOLYLINE widths; PDF (white wipeout fill, construction line cut to the viewport, × point arms of 2 mm at 1:50) | 19 / 19 pass |
+| Earlier node tests changed by this batch | DXF / DWG import now import points and XLINEs instead of skipping them; OSMODE default 127 (node on) |
+| All node tests | 411: 406 pass, 5 TODO, 0 fail |
+| `dev/e2e_draw2.mjs` (headless Edge, real mouse): POINT by click, × at PDMODE 3 (pixels), node snap gives the exact point, click-select a point; DIVIDE / MEASURE on a clicked line; XLINE across the view, ZOOM E ignores it, TRIM between two lines → two rays and the middle gone; DONUT band dark, hole light; WIPEOUT hides a line, frame on / off, TEXTTOFRONT, DRAWORDER Back; REVCLOUD, BOUNDARY by clicking; Draw menu, ribbon Point; donut Width 100 in Properties, set to 0 there | 23 / 23 pass |
+| Command sweep with 11 new scenarios (POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, BOUNDARY, WIPEOUT, DRAWORDER, TEXTTOFRONT) | 97 / 97 pass (node and browser) |
+| Earlier browser suites re-run on this branch | dwg_import samples 1–4 11/11 each, e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30: all pass |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | Point style ×, donut, construction line across the view, wipeout with text in front |
+
+Not verified: a wipeout from a real AutoCAD-saved DXF (the clip-boundary conversion follows the DXF reference's pixel convention and
+is tested on hand-made files only); opening an exported DXF with points / XLINEs / wide polylines in AutoCAD.

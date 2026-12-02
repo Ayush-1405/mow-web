@@ -74,6 +74,7 @@ export class TabController {
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },
       onSelectionEnter: () => this.engine.submitSelection(this.cmdSelection || []),
       onSelectAllForCommand: () => { this.cmdSelection = this.allEditable(); this.engine.submitSelection(this.cmdSelection); },
+      onSelectIdsForCommand: (ids) => { this.cmdSelection = [...ids]; this.engine.submitSelection(this.cmdSelection); },
       canStart: (name) => {
         if (!this.space || PAPER_COMMANDS.has(name)) return true;
         this.engine.log(`${name} works in model space. Click the Model tab below the drawing (or type LAYOUT, S, Model).`);

@@ -1,13 +1,13 @@
 {
   "summary": {
     "generated": "2026-12-02",
-    "referenceCommands": 294,
-    "applicable": 278,
+    "referenceCommands": 295,
+    "applicable": 279,
     "excluded": 16,
-    "verified": 84,
+    "verified": 95,
     "implementedUnverified": 2,
-    "notStarted": 192,
-    "verifiedCoveragePercent": 30.2,
+    "notStarted": 182,
+    "verifiedCoveragePercent": 34.1,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -30,11 +30,13 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_sysvars.mjs",
@@ -93,6 +95,7 @@
         "unit": [
           "tests/studio_calc_lengthen.test.mjs",
           "tests/studio_commands.test.mjs",
+          "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_phase3_final.test.mjs",
@@ -129,6 +132,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -158,6 +162,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -252,18 +257,26 @@
       "autocadAliases": [
         "PO"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "POINT",
+      "studioAliases": [
+        "PO"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Place point objects where you click (Enter to finish). Their look is the drawing's point style (PDMODE, PDSIZE).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -271,35 +284,48 @@
       "autocadAliases": [
         "XL"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "XLINE",
+      "studioAliases": [
+        "XL"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Construction lines, infinite both ways: through two points, Hor, Ver, Ang, Bisect an angle, or Offset from a line. Zoom extents leaves them out.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "RAY",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "RAY",
       "studioAliases": [],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Rays: infinite in one direction from a start point, through each point you click.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -326,18 +352,26 @@
       "autocadAliases": [
         "DO"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "DONUT",
+      "studioAliases": [
+        "DO"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Filled rings or discs: inside and outside diameters, then the centres (Enter to finish). Inside diameter 0 makes a filled disc.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -364,18 +398,26 @@
       "autocadAliases": [
         "BO"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "BOUNDARY",
+      "studioAliases": [
+        "BO"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Closed polylines around the areas you click inside (islands too); the objects themselves stay. Arcs in the outline become short straight pieces (within 0.05 mm).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -430,35 +472,47 @@
     {
       "command": "WIPEOUT",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "WIPEOUT",
       "studioAliases": [],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Wipeout: an area that hides what was drawn before it (corners, Enter to close), or from a closed Polyline. Frames shows or hides the outlines (WIPEOUTFRAME).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
       "command": "REVCLOUD",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "REVCLOUD",
       "studioAliases": [],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Revision cloud: Rectangular (two corners), Polygonal (corners, Enter to close), or Object (turns a closed polyline, circle, ellipse or spline into a cloud). Arc length sets the size of the arcs.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -479,6 +533,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_modify.test.mjs",
           "tests/studio_sysvars.test.mjs",
@@ -486,6 +541,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_draw2.mjs",
           "dev/e2e_dxf.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_phase3.mjs",
@@ -567,18 +623,26 @@
       "autocadAliases": [
         "DIV"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "DIVIDE",
+      "studioAliases": [
+        "DIV"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Mark an object in equal parts with points (or a block): select it, give the number of segments.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -586,18 +650,26 @@
       "autocadAliases": [
         "ME"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "MEASURE",
+      "studioAliases": [
+        "ME"
+      ],
       "category": "Draw",
       "specSection": 8,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Mark an object every given length with points (or a block), from the end nearer to where you pick it.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -797,6 +869,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_draw2.mjs",
           "dev/e2e_phase3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -1047,6 +1120,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_draw2.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -1315,18 +1389,49 @@
       "autocadAliases": [
         "DR"
       ],
-      "studioCommand": null,
+      "studioCommand": "DRAWORDER",
+      "studioAliases": [
+        "DR"
+      ],
+      "category": "Modify",
+      "specSection": 9,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Change which objects are drawn on top: Above or Under other objects, to the Front or the Back (wipeouts hide what is under them).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "TEXTTOFRONT",
+      "autocadAliases": [],
+      "studioCommand": "TEXTTOFRONT",
       "studioAliases": [],
       "category": "Modify",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Bring text, dimensions and / or leaders in front of everything else (for example above a hatch or a wipeout).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_draw_more.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_draw2.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {

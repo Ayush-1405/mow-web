@@ -41,7 +41,8 @@ function tint(c) {
 function vpView(vp, dev) {
   const s = dev.k / vp.scale;
   const ox = dev.ox + (vp.x + vp.w / 2) * dev.k, oy = dev.oy - (vp.y + vp.h / 2) * dev.k;
-  return { scale: s, toScreen: (p) => ({ x: ox + (p.x - vp.cx) * s, y: oy - (p.y - vp.cy) * s }) };
+  // c / span: the model area the viewport shows (construction lines are cut to it; point sizes in % use its height)
+  return { scale: s, c: { x: vp.cx, y: vp.cy }, span: { w: vp.w * vp.scale, h: vp.h * vp.scale }, toScreen: (p) => ({ x: ox + (p.x - vp.cx) * s, y: oy - (p.y - vp.cy) * s }) };
 }
 const paperPt = (dev, x, y) => ({ x: dev.ox + x * dev.k, y: dev.oy - y * dev.k });
 
@@ -49,6 +50,12 @@ const paperPt = (dev, x, y) => ({ x: dev.ox + x * dev.k, y: dev.oy - y * dev.k }
 function addPath(ctx, view, e) {
   const S = (p) => view.toScreen(p);
   if (e.type === "line") { const a = S(e.a), b = S(e.b); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); return; }
+  if (e.type === "xline" || e.type === "ray") {
+    const L = G.dist(e.p, view.c || e.p) + Math.hypot(view.span?.w || 1e5, view.span?.h || 1e5);
+    const a = S(e.type === "ray" ? e.p : G.add(e.p, G.mul(e.d, -L))), b = S(G.add(e.p, G.mul(e.d, L)));
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); return;
+  }
+  if (e.type === "wipeout") { e.pts.forEach((p, i) => { const q = S(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); return; }
   if (e.type === "polyline") {
     const n = e.pts.length;
     const seg = (i, a, b) => {
@@ -156,8 +163,27 @@ function drawEntity(ctx, view, e, env, depth = 0) {
     ctx.stroke();
     return;
   }
+  if (e.type === "point") {
+    const st = env.settings || {};
+    if ((st.pdmode ?? 0) === 1) return;
+    const ps = st.pdsize > 0 ? st.pdsize : ((st.pdsize < 0 ? -st.pdsize : 5) / 100) * (view.span?.h || 0);
+    const g = E.pointGlyph(e.p, st.pdmode ?? 0, ps);
+    ctx.setLineDash([]);
+    if (g.dot) { const q = view.toScreen(e.p); ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(lw, 0.25 * env.k), 0, G.TAU); ctx.fill(); }
+    ctx.beginPath(); segsPath(ctx, view, g.segs);
+    if (g.circle) { const q = view.toScreen(e.p), r = g.circle * view.scale; ctx.moveTo(q.x + r, q.y); ctx.arc(q.x, q.y, r, 0, G.TAU); }
+    ctx.stroke();
+    return;
+  }
+  if (e.type === "wipeout") {
+    // white paper fill hides what was plotted before it; the frame plots only with WIPEOUTFRAME 1
+    ctx.setLineDash([]); ctx.beginPath(); addPath(ctx, view, e); ctx.fillStyle = "#ffffff"; ctx.fill();
+    if ((env.settings?.wipeoutFrame ?? 1) === 1) ctx.stroke();
+    return;
+  }
   const lt = e.linetype || layer?.linetype || "continuous";
   ctx.setLineDash((PLOT_DASH_MM[lt] || []).map((v) => v * env.k));
+  if (e.type === "polyline" && e.w > 0) { ctx.lineWidth = Math.max(lw, e.w * view.scale); ctx.lineCap = "butt"; }   // wide polyline: its real width
   ctx.beginPath();
   addPath(ctx, view, e);
   if (e.fill) ctx.fill();
@@ -219,7 +245,7 @@ function drawTitleBlock(ctx, layout, dev, units) {
 export function drawSheet(ctx, drawing, layout, dev, opts = {}) {
   textStyles = drawing.doc.textStyles;
   const env = { layers: new Map(drawing.doc.layers.map((l) => [l.id, l])), style: opts.style || layout.style || "mono", k: dev.k,
-    units: opts.units || drawing.doc.settings.units, stats: { objects: 0, hatchTint: 0 } };
+    units: opts.units || drawing.doc.settings.units, settings: drawing.doc.settings, stats: { objects: 0, hatchTint: 0 } };
   const plotLayers = new Set(drawing.doc.layers.filter((l) => l.visible && l.plot !== false).map((l) => l.id));
   for (const vp of layout.viewports) {
     const tl = paperPt(dev, vp.x, vp.y + vp.h);

@@ -7,7 +7,7 @@ import { CommandEngine } from "../src/studio/core/commands.js";
 import * as E from "../src/studio/core/entities.js";
 import { formatDimValue, validDimFormat } from "../src/studio/core/dimformat.js";
 import { formatLength } from "../src/studio/core/units.js";
-import { SCOPES, SYSVARS, effectiveDimFormat, getVar, isSysvar, listVars, setVar } from "../src/studio/core/sysvars.js";
+import { SCOPES, SPEC_24, SYSVARS, effectiveDimFormat, getVar, isSysvar, listVars, setVar } from "../src/studio/core/sysvars.js";
 import { documentToDxf } from "../src/studio/io/dxfExport.js";
 import { readDxf } from "../src/studio/io/dxf/read.js";
 import { dxfToDocument } from "../src/studio/io/dxfImport.js";
@@ -25,7 +25,7 @@ const SPEC = {
 
 function setup({ readOnly = false } = {}) {
   const drawing = new Drawing(createDocument());
-  let prefs = { osnapOn: true, osnap: { endpoint: true, midpoint: true, center: true, quadrant: true, intersection: true, insertion: true, perpendicular: false, tangent: false, nearest: false }, polar: false, ortho: false, otrack: false, grid: true, snap: false, polarInc: 45, cursorSize: 100 };
+  let prefs = { osnapOn: true, osnap: { endpoint: true, midpoint: true, center: true, node: true, quadrant: true, intersection: true, insertion: true, perpendicular: false, tangent: false, nearest: false }, polar: false, ortho: false, otrack: false, grid: true, snap: false, polarInc: 45, cursorSize: 100 };
   let selection = [];
   const log = [];
   const env = { prefs: () => prefs, setPref: (k, v) => { prefs = { ...prefs, [k]: v }; }, drawing, readOnly };
@@ -41,10 +41,12 @@ function setup({ readOnly = false } = {}) {
   return { drawing, env, eng, type, log, ents, prefs: () => prefs };
 }
 
-test("the registry holds exactly the 55 variables of §24, each typed, scoped and explained", () => {
+test("the registry holds the 55 variables of §24 (and the 3 that came with points and wipeouts), each typed, scoped and explained", () => {
   const names = Object.values(SPEC).join(" ").split(" ");
   assert.equal(names.length, 55);
-  assert.deepEqual(SYSVARS.map((v) => v.name).sort(), [...names].sort());
+  assert.deepEqual(SYSVARS.filter((v) => SPEC_24.has(v.name)).map((v) => v.name).sort(), [...names].sort());
+  assert.deepEqual([...SPEC_24].sort(), [...names].sort());
+  assert.deepEqual(SYSVARS.filter((v) => !SPEC_24.has(v.name)).map((v) => v.name), ["PDMODE", "PDSIZE", "WIPEOUTFRAME"]);
   for (const [group, list] of Object.entries(SPEC)) for (const n of list.split(" ")) assert.equal(SYSVARS.find((v) => v.name === n).group, group, n);
   for (const v of SYSVARS) {
     assert.ok(["working", "fixed", "readonly"].includes(v.status), v.name);
@@ -54,7 +56,8 @@ test("the registry holds exactly the 55 variables of §24, each typed, scoped an
     else assert.ok(v.why, `${v.name} says why it is ${v.status}`);
   }
   const working = SYSVARS.filter((v) => v.status === "working").length;
-  assert.equal(working, 35);
+  assert.equal(working, 38);
+  assert.equal(SYSVARS.filter((v) => SPEC_24.has(v.name) && v.status === "working").length, 35, "35 of the §24 variables work");
   assert.equal(SYSVARS.filter((v) => v.status === "fixed").length, 19);
   assert.equal(SYSVARS.filter((v) => v.status === "readonly").length, 1);
 });
@@ -66,8 +69,8 @@ test("every variable can be read on a new drawing, and its default is what a new
     assert.ok(g.ok, v.name);
     if (["working", "fixed"].includes(v.status) && v.type !== "point") assert.equal(String(g.value), String(v.def), `${v.name} default`);
   }
-  assert.equal(getVar(env, "osmode").value, 119);   // names are not case-sensitive
-  assert.equal(getVar(env, "OSMODE").text, "119 (END, MID, CEN, QUA, INT, INS)");
+  assert.equal(getVar(env, "osmode").value, 127);   // names are not case-sensitive
+  assert.equal(getVar(env, "OSMODE").text, "127 (END, MID, CEN, NOD, QUA, INT, INS)");
 });
 
 test("OSMODE: AutoCAD codes and names; snaps the Studio lacks are refused by name, with the value without them", () => {
@@ -76,7 +79,7 @@ test("OSMODE: AutoCAD codes and names; snaps the Studio lacks are refused by nam
   assert.equal(r.ok, false);
   assert.match(r.error, /EXT 4096 \(Extension\)/);
   assert.match(r.error, /Use 37/);
-  assert.equal(getVar(env, "OSMODE").value, 119, "nothing changed");
+  assert.equal(getVar(env, "OSMODE").value, 127, "nothing changed");
   r = setVar(env, "OSMODE", "37");
   assert.equal(r.ok, true);
   assert.deepEqual(Object.entries(prefs().osnap).filter(([, on]) => on).map(([k]) => k), ["endpoint", "center", "intersection"]);

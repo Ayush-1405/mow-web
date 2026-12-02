@@ -18,7 +18,7 @@
 // Values are the Studio's, not a copy of AutoCAD's desktop defaults (PICKBOX 6, APERTURE 12, TEXTSIZE 100 mm …).
 // Where AutoCAD users type numeric codes from habit (OSMODE 4133, AUTOSNAP 63, LUNITS 4, CELWEIGHT 25) the codes are
 // read the AutoCAD way, and any part the Studio cannot do is refused by name instead of being ignored.
-import { LINETYPES, LINEWEIGHTS } from "./entities.js";
+import { LINETYPES, LINEWEIGHTS, PDMODES } from "./entities.js";
 import { MM_PER_UNIT, validDimFormat } from "./dimformat.js";
 import { DEFAULT_UNIT_SETTINGS, defaultInputUnit, formatLength, parseAngle, parseLength, parseNumber } from "./units.js";
 import { setCurrentTextStyle, styleOf } from "./textstyle.js";
@@ -29,7 +29,12 @@ export const SCOPES = Object.freeze({
   user: "Your preferences in this browser (all drawings; not undone with U)",
   drawing: "Saved in the drawing (undo with U)",
 });
-export const GROUPS = ["Precision", "Units", "Properties", "Selection", "Dimensions", "Text", "Files"];
+export const GROUPS = ["Precision", "Units", "Properties", "Selection", "Dimensions", "Text", "Files", "Objects"];
+/** Variables of spec §24 (the others — PDMODE, PDSIZE, WIPEOUTFRAME — came with the objects they control). */
+export const SPEC_24 = new Set(("OSMODE SNAPMODE SNAPUNIT GRIDMODE GRIDUNIT ORTHOMODE POLARMODE POLARANG AUTOSNAP DYNMODE DYNPROMPT LUNITS LUPREC AUNITS AUPREC " +
+  "INSUNITS ANGBASE ANGDIR MEASUREMENT CLAYER CECOLOR CELTYPE CELTSCALE CELWEIGHT LTSCALE PSLTSCALE MSLTSCALE LWDISPLAY PICKBOX PICKFIRST PICKADD PICKAUTO " +
+  "GRIPS GRIPSIZE SELECTIONCYCLING APERTURE CURSORSIZE DIMSTYLE DIMSCALE DIMTXT DIMASZ DIMDEC DIMZIN DIMLFAC DIMEXE DIMEXO DIMRND DIMASSOC TEXTSIZE TEXTSTYLE " +
+  "CANNOSCALE SAVETIME ISAVEPERCENT FILEDIA INSBASE").split(" "));
 
 /** Studio defaults for the user-scope preferences the registry adds (the others are in StudioWorkspace's DEFAULT_PREFS). */
 export const VAR_PREF_DEFAULTS = Object.freeze({ pickbox: 6, aperture: 12, grips: true, gripSize: 4, saveTime: 0.25 });
@@ -87,7 +92,7 @@ const userInt = (key, min, max, dflt) => ({
 
 // ---- Precision
 const OSNAP_BITS = [
-  [1, "endpoint", "END"], [2, "midpoint", "MID"], [4, "center", "CEN"], [8, null, "NOD", "Node (point objects are not built yet)"],
+  [1, "endpoint", "END"], [2, "midpoint", "MID"], [4, "center", "CEN"], [8, "node", "NOD"],
   [16, "quadrant", "QUA"], [32, "intersection", "INT"], [64, "insertion", "INS"], [128, "perpendicular", "PER"], [256, "tangent", "TAN"],
   [512, "nearest", "NEA"], [1024, null, "GCE", "Geometric center"], [2048, null, "APP", "Apparent intersection"],
   [4096, null, "EXT", "Extension"], [8192, null, "PAR", "Parallel"],
@@ -95,9 +100,9 @@ const OSNAP_BITS = [
 const OSNAP_OFF = 16384;
 export const osnapNames = (v) => OSNAP_BITS.filter(([b, k]) => k && v & b).map(([, , n]) => n);
 V("OSMODE", "Precision", {
-  type: "bits", scope: "user", def: 1 + 2 + 4 + 16 + 32 + 64, range: "sum of the snap codes (or names: END,MID,CEN,QUA,INT,INS,PER,TAN,NEA, NONE); +16384 = object snap off (F3)",
+  type: "bits", scope: "user", def: 1 + 2 + 4 + 8 + 16 + 32 + 64, range: "sum of the snap codes (or names: END,MID,CEN,NOD,QUA,INT,INS,PER,TAN,NEA, NONE); +16384 = object snap off (F3)",
   desc: "Running object snaps", effect: "Which points the cursor snaps to, and whether object snap is on (F3).",
-  compat: "AutoCAD's codes. Node (8), geometric center (1024), apparent intersection (2048), extension (4096) and parallel (8192) are not built and are refused.",
+  compat: "AutoCAD's codes. Geometric center (1024), apparent intersection (2048), extension (4096) and parallel (8192) are not built and are refused.",
   get: (env) => {
     const p = env.prefs(); let v = 0;
     for (const [b, k] of OSNAP_BITS) if (k && p.osnap?.[k]) v |= b;
@@ -110,7 +115,7 @@ V("OSMODE", "Precision", {
       let v = 0;
       for (const w of t.split(/[\s,]+/).filter(Boolean)) {
         const b = OSNAP_BITS.find(([, , n]) => n === w.slice(0, 3).toUpperCase());
-        if (!b) return err(`"${w}" is not an object snap. Use END, MID, CEN, QUA, INT, INS, PER, TAN, NEA or NONE.`);
+        if (!b) return err(`"${w}" is not an object snap. Use END, MID, CEN, NOD, QUA, INT, INS, PER, TAN, NEA or NONE.`);
         v |= b[0];
       }
       t = String(v);
@@ -453,6 +458,30 @@ V("INSBASE", "Files", {
     return ok({ x: x.mm, y: y.mm });
   },
   set: (env, v, tx) => tx.set("settings.insBase", v.x || v.y ? v : null),
+});
+
+// ---- Objects (came with POINT, DIVIDE, MEASURE and WIPEOUT)
+V("PDMODE", "Objects", {
+  type: "int", scope: "drawing", def: 0, range: "0 dot, 1 nothing, 2 +, 3 ×, 4 tick; add 32 for a circle, 64 for a square (for example 35 = × in a circle)",
+  desc: "Point style", effect: "How point objects (POINT, DIVIDE, MEASURE) are drawn and plotted. Changing it redraws every point.",
+  get: (env) => env.drawing.doc.settings.pdmode ?? 0,
+  parse: (t) => { const r = parseInt_(t, 0, 100); return !r.ok ? r : PDMODES.includes(r.value) ? r : err("Use 0 to 4, plus 32 (circle) and / or 64 (square)."); },
+  set: (env, v, tx) => tx.set("settings.pdmode", v),
+});
+V("PDSIZE", "Objects", {
+  type: "real", scope: "drawing", def: 0, range: "0 = 5% of the drawing area's height; above 0 = a size in drawing units; below 0 = that % of the drawing area's height",
+  desc: "Point size", effect: "Size of point objects. 0 and negative values keep the same size on screen when you zoom; a positive value is a real size (and is what plots).",
+  get: (env) => env.drawing.doc.settings.pdsize ?? 0,
+  format: (v, env) => (v > 0 ? formatLength(v, unitsOf(env)) : v < 0 ? `${num(v)} (${num(-v)}% of the screen)` : "0 (5% of the screen)"),
+  parse: (t, env) => { if (/^-/.test(t.trim())) { const r = parseReal(t, { min: -100, max: 0 }); return r; } return parseLen(t, env); },
+  set: (env, v, tx) => tx.set("settings.pdsize", v),
+});
+V("WIPEOUTFRAME", "Objects", {
+  type: "enum", scope: "drawing", def: 1, range: "0 = frames hidden, 1 = shown and plotted, 2 = shown, not plotted",
+  desc: "Wipeout frames", effect: "Whether the outline of wipeouts is drawn. With 0, a wipeout can still be selected by clicking inside it.",
+  get: (env) => env.drawing.doc.settings.wipeoutFrame ?? 1,
+  parse: (t) => parseInt_(t, 0, 2),
+  set: (env, v, tx) => tx.set("settings.wipeoutFrame", v),
 });
 
 export const SYSVARS = Object.freeze(LIST);

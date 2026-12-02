@@ -99,6 +99,14 @@ const pt = (m, cx, def = 0) => ({ x: m.has(cx) ? num(m.get(cx)) : def, y: m.has(
 const PARSE = {
   LINE: (g, f) => ({ a: pt(f, 10), b: pt(f, 11) }),
   POINT: (g, f) => ({ p: pt(f, 10) }),
+  XLINE: (g, f) => ({ p: pt(f, 10), d: pt(f, 11) }),
+  RAY: (g, f) => ({ p: pt(f, 10), d: pt(f, 11) }),
+  // image-like: insertion, one pixel's U and V vectors, image size in pixels, clip boundary (71: 1 rectangle, 2 polygon) in pixels
+  WIPEOUT(g, f) {
+    const verts = [];
+    for (const [c, v] of g) { if (c === 14) verts.push({ x: num(v), y: 0 }); else if (c === 24 && verts.length) verts[verts.length - 1].y = num(v); }
+    return { ins: pt(f, 10), u: pt(f, 11), v: pt(f, 12), size: f.has(13) ? pt(f, 13) : { x: 1, y: 1 }, clipType: int(f.get(71)), verts };
+  },
   CIRCLE: (g, f) => ({ c: pt(f, 10), r: num(f.get(40)) }),
   ARC: (g, f) => ({ c: pt(f, 10), r: num(f.get(40)), a0: num(f.get(50)), a1: num(f.get(51)) }),
   ELLIPSE: (g, f) => ({ c: pt(f, 10), major: pt(f, 11), ratio: f.has(40) ? num(f.get(40)) : 1, t0: f.has(41) ? num(f.get(41)) : 0, t1: f.has(42) ? num(f.get(42)) : 2 * Math.PI }),

@@ -4,9 +4,9 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-sysvars` (worktree `wt-vars`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-draw` (worktree `wt-draw`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, and this batch (system variables).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard shortcuts, system variables, and this batch (draw commands, second set).
 
 ## Honest position
 
@@ -143,6 +143,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | Correction: the matrix said §24 names 57 variables; it names 55. | SYSTEM_VARIABLES.md |
 | Totals | Node: 381 tests, 376 pass, 5 TODO, 0 fail. Browser: e2e_sysvars 30/30, command sweep 86/86, all earlier suites pass (TEST_REPORT §21). |
 
+## Batch "Draw commands, second set" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| New objects: point (drawn in the PDMODE / PDSIZE style, node snap), construction line and ray (infinite; left out of zoom extents; crossings computed exactly), wipeout (hides what was drawn before it; frames per WIPEOUTFRAME). Polylines can have a constant width. All of them: screen, PDF plot, properties, grips, move / copy / rotate / scale / mirror / stretch, DXF out and in. | `tests/studio_draw_more.test.mjs` (19 tests) |
+| Commands: POINT, DIVIDE, MEASURE (points or a block, aligned), XLINE (Hor / Ver / Ang / Bisect / Offset), RAY, DONUT, REVCLOUD (rectangular / polygonal / object), BOUNDARY (islands), WIPEOUT (corners / polyline / frames), DRAWORDER, TEXTTOFRONT. TRIM and OFFSET work on construction lines. `L` (last object) at Select objects. | Node + `dev/e2e_draw2.mjs` (23 checks) + command sweep |
+| DXF import now keeps points, XLINEs, RAYs, WIPEOUTs and constant polyline widths that it used to skip or thin out (tapering widths are reported). DXF export writes POINT, XLINE, RAY, LWPOLYLINE width, $PDMODE / $PDSIZE; wipeouts as white solid hatches (reported). | Same |
+| Fixed on the way: a 100 km construction-line segment lost digits at crossings (99.99999998 instead of 100) — crossings now use the line cut to the other object's box; points could not be picked or snapped (no distance to the cursor). | Same |
+| Not done (next batch): TABLE, REGION, MLINE, GRADIENT, HELIX; REVCLOUD freehand; XLINE / RAY / WIPEOUT from DWG (our DWG reader does not decode them yet). | DRAW_COMMANDS_2.md |
+| Totals | Node: 411 tests, 406 pass, 5 TODO, 0 fail. Browser: e2e_draw2 23/23, command sweep 97/97, all earlier suites pass (TEST_REPORT §22). Commands verified: 95 / 279 = 34.1 %. |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -207,8 +218,8 @@ See OFFICE_STYLE_REFERENCE.md.
    their features (3D, isometric drafting, dynamic input, palettes); Firefox / Safari; a person trying the keys in a real window.
 4. ~~§24 system variables~~ **done 2026-12-02**, see SYSTEM_VARIABLES.md. Open: the 19 fixed variables wait for their features
    (dynamic input, angle formats, linetype scale, annotative scale, selection cycling, the missing snaps).
-5. **Remaining draw commands:** POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, REGION/BOUNDARY, TABLE, WIPEOUT. Also
-   MATCHPROP, ALIGN, PEDIT, GROUP, DRAWORDER, OVERKILL and REVERSE.
+5. **Remaining draw commands:** ~~POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, BOUNDARY, WIPEOUT, DRAWORDER~~ **done 2026-12-02**
+   (DRAW_COMMANDS_2.md). Still to do: TABLE, REGION; MATCHPROP, ALIGN, PEDIT, GROUP, OVERKILL and REVERSE.
 6. **Selection:** fence, polygon, previous, select similar, quick select.
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
@@ -221,6 +232,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```
