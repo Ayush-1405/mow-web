@@ -438,3 +438,20 @@ Changed on purpose: DIMZIN written for feet-inch styles (0 and 3 were swapped) a
 
 Not verified: an exported DXF with tolerances opened in AutoCAD; the AutoCAD behaviours listed under "To check" in
 DIMENSION_STYLES.md; Edge only.
+
+## 29. Text Style dialog and Layer Properties Manager (added 2026-12-02)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_layers.test.mjs`: AutoCAD's colour names and typed colours; objects per layer (blocks included); filters All / All Used / Invert, search with wildcards, sort by every column (0 first by name, reversed as a whole); New Layer copies the selected layer; Delete refuses 0, Defpoints, the current layer and layers with objects (the others go as one undo); Rename with AutoCAD's name rules; Set Current never a frozen layer; several layers changed at once (the current layer is skipped for Freeze); Freeze hides objects from drawing, selection and plot; DXF freeze flag and description (AcAecLayerStandard) out and back, APPID only when used; a file with layer 0 frozen | 9 / 9 pass |
+| All node tests | 514: 509 pass, 5 TODO, 0 fail |
+| `dev/e2e_dlgs.mjs` (headless Edge, real clicks and keys): Text Style: the list, All / in use, preview, Font Name, Font Style greyed for SHX, Height, Width Factor, Oblique; Apply; Close reads Cancel with changes; the save-changes prompt (Yes / No / Cancel) when leaving a changed style; New Text Style (style1); Set Current; F2 rename; Delete refused for Standard and a style in use. Layer palette: opens beside the drawing and stays open while a line is drawn; New Layer (Layer1, name ready, Enter), Set Current, search, All Used Layers, Invert filter, sort, Ctrl / Shift / Ctrl+A selection, a bulb clicked on a selected row switches every selected layer off (one Ctrl+Z), Freeze (refused for the current layer; ❄ in the ribbon), Select Color (index 1, typed 200,100,50), Select Linetype, Lineweight, Description, F2 rename, right-click menu, Delete with reasons, the status line | 46 / 46 pass |
+| Earlier browser suites on this branch | e2e_studio 26, phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28, textedit 23, dimstylemgr 31, dimtol 24, dwg_import samples 1–4 11/11 each: all pass. The command sweep failed LAYER and STYLE: its checks looked for the old dialogs (a modal, the old "Style font" box); pointed at the palette and the new dialog, then 116 / 116 (LAYER and STYLE re-run: 2 / 2) |
+| Lint, production build | No errors (10 warnings, none in the Studio) / builds |
+| Looked at by eye | Both dialogs and the colour, linetype and lineweight dialogs; the palette over the drawing while drawing. Fixed after looking: the Freeze sun and snowflake looked alike (now coloured emoji) |
+
+Changed on purpose: a frozen layer from an AutoCAD file is now frozen (it was read as Off); e2e_studio, e2e_office and
+e2e_textstyle use the new dialogs.
+
+Not verified: an exported DXF with frozen layers and descriptions opened in AutoCAD; AutoCAD colour 30 (see
+TEXT_STYLE_AND_LAYERS.md); Edge only.
