@@ -212,14 +212,14 @@ try {
   await focusCanvas();
   await cmd("SETVAR", "?", "DIM*");
   const listed = (await hist()).split("\n").filter((l) => /^DIM[A-Z]+\s/.test(l));
-  check("SETVAR ? DIM* lists the 11 dimension variables", listed.length >= 11 && /11 variables/.test(await hist()), `${listed.length} lines`);
+  check("SETVAR ? DIM* lists the 20 dimension variables", listed.length >= 20 && /20 variables/.test(await hist()), `${listed.length} lines`);
   await cmd("LTSCALE", "10");
   check("LTSCALE 10 is refused with the reason (dashes have a fixed size)", /LTSCALE can only be 1.*fixed size/.test(await hist()), await lastLines());
   await key("Escape");
 
   // 9 Tools › System variables: search, edit a value, refused values explained, fixed rows read only
   await openMenu("Tools", "System variables");
-  check("Tools › System variables lists all 61 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT, SELECTSIMILARMODE)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 61);
+  check("Tools › System variables lists all 70 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT, SELECTSIMILARMODE and 9 for tolerances and alternate units)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 70);
   await editInput(".mds-modal [aria-label='Search variables']", "grid");
   const found = await evaluate("[...document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]')].map((r) => r.dataset.var)");
   check("searching \"grid\" finds GRIDMODE, GRIDUNIT and SNAPUNIT", ["GRIDMODE", "GRIDUNIT", "SNAPUNIT"].every((n) => found.includes(n)), found.join(", "));

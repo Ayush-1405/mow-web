@@ -185,3 +185,145 @@ export function inferDimFormat(samples, unitMm) {
   }
   return best && best.matched > 0 ? best : null;
 }
+
+// ---------------------------------------------------------------- tolerances and alternate units
+// (AutoCAD's Tolerances and Alternate Units tabs; kept in a dimension's dv and in a style)
+// tol = { m: "sym" (±, DIMTOL with DIMTP = DIMTM) | "dev" (deviation, DIMTOL) | "lim" (limits, DIMLIM),
+//         up: upper value (DIMTP), lo: lower value (DIMTM, written with a minus), in the unit the value is written in,
+//         prec: decimal places (DIMTDEC; fractions: 2^prec), j: 0 bottom | 1 middle | 2 top (DIMTOLJ, the tolerance against
+//         the value), aln: 0 decimal separators | 1 operational symbols (DIMTALN, how the two lines line up),
+//         zLead, trim, zeroFt, z0in: zeros as in a number format (DIMTZIN),
+//         altPrec, altZLead, altTrim: the same for the alternate value's tolerance (DIMALTTD, DIMALTTZ),
+//         off: kept but not written (DIMTOL 0 and DIMLIM 0 with DIMTP / DIMTM set, as AutoCAD keeps them) }
+// "Basic" (AutoCAD's fifth method) is the frame around the text (DIMGAP < 0): the style's frame.
+// alt = { f: multiplier from the primary value to the alternate one (DIMALTF),
+//         fmt: its number format (dimformat: kind, prec, den, rnd, prefix, suffix, zLead, trim, zeroFt, z0in;
+//              DIMALTU DIMALTD DIMALTRND DIMAPOST DIMALTZ; the number is the alternate value itself, inches for
+//              feet-inches, engineering and fractions), below: written under the primary value instead of after it,
+//         off: kept but not written (DIMALT 0) }
+export const TOL_METHODS = ["sym", "dev", "lim"];
+/**
+ * A tolerance inside a dimension's text is kept between private characters: stacked (upper over lower) or one line at the
+ * tolerance height. The renderers draw them (render/textline.js); DXF export writes AutoCAD's \S upper^lower; for them.
+ */
+export const STK_A = "", STK_B = "", STK_Z = "";
+export const stacked = (up, dn) => `${STK_A}${up}${STK_B}${dn}${STK_Z}`;
+export const sized = (s) => `${STK_A}${s}${STK_Z}`;
+export const STK_RE = /([^]*)(?:([^]*))?/g;
+export const hasStack = (s) => //.test(String(s ?? ""));
+/** A dimension text as plain characters (a stacked tolerance as upper/lower). */
+export const plainDimText = (s) => String(s ?? "").replace(STK_RE, (m, a, b) => (b === undefined ? a : `${a}/${b}`));
+/** Length of a line of dimension text in characters, a tolerance at its height f (for the text's width). */
+export function dimTextLength(line, f = 1) {
+  let n = 0;
+  const rest = String(line).replace(STK_RE, (m, a, b) => { n += (b === undefined ? a.length + 0.2 : Math.max(a.length, b.length) + 0.3) * f; return ""; });
+  return rest.length + n;
+}
+/** Gap between the two lines of a stacked tolerance (× their height). */
+export const TOL_GAP = 0.35;
+/**
+ * Baselines of a tolerance's lines, down from the value's baseline, for text size 1 and cap height `cap`: the upper and
+ * lower lines of a stack, or a single line (one). f = their height (DIMTFAC), j = DIMTOLJ.
+ */
+export function tolBaselines(f = 1, j = 1, cap = 0.718) {
+  const g = f * TOL_GAP;
+  if (j === 0) return { up: -cap * f - g, dn: 0, one: 0 };
+  if (j === 2) { const up = -cap + cap * f; return { up, dn: up + g + cap * f, one: up }; }
+  return { up: -cap / 2 - g / 2, dn: -cap / 2 + g / 2 + cap * f, one: -cap / 2 + (cap * f) / 2 };
+}
+/** How far a text's tolerances reach beyond the value (× text height): below its baseline and above its cap height. */
+export function tolReach(value, f = 1, j = 1, cap = 0.718) {
+  let below = 0, above = 0;
+  for (const m of String(value ?? "").matchAll(STK_RE)) {
+    const b = tolBaselines(f, j, cap);
+    const top = m[2] === undefined ? b.one - cap * f : b.up - cap * f, bottom = m[2] === undefined ? b.one : b.dn;
+    below = Math.max(below, bottom); above = Math.max(above, -top - cap);
+  }
+  return { below, above };
+}
+
+const NUMOK = (v) => Number.isFinite(v) && Math.abs(v) < 1e9;
+const BOOLOK = (v) => v === undefined || typeof v === "boolean";
+const PREC = (v) => Number.isInteger(v) && v >= 0 && v <= 8;
+export function validTolerance(t) {
+  return !!t && typeof t === "object" && !Array.isArray(t) && TOL_METHODS.includes(t.m) && NUMOK(t.up) && NUMOK(t.lo) && PREC(t.prec)
+    && (t.j === undefined || t.j === 0 || t.j === 1 || t.j === 2) && (t.aln === undefined || t.aln === 0 || t.aln === 1)
+    && ["zLead", "trim", "zeroFt", "z0in", "altZLead", "altTrim", "off"].every((k) => BOOLOK(t[k])) && (t.altPrec === undefined || PREC(t.altPrec));
+}
+export function validAltUnits(a) {
+  return !!a && typeof a === "object" && !Array.isArray(a) && Number.isFinite(a.f) && a.f > 0 && a.f < 1e9
+    && !!a.fmt && validDimFormat({ unit: "mm", ...a.fmt }) && BOOLOK(a.below) && BOOLOK(a.off);
+}
+
+/**
+ * The number format a dimension without its own format writes in (the drawing's units: units.format, precision,
+ * fraction), for its tolerances and alternate value.
+ */
+export function unitsFormat(units) {
+  if (units?.format === "ftin") return { kind: "arch", den: DENS.includes(units.fraction) ? units.fraction : 16, sep: " " };
+  const unit = MM_PER_UNIT[units?.format] ? units.format : "mm";
+  return { kind: "dec", unit, prec: Math.max(0, Math.min(8, (units?.precision ?? 2) | 0)), trim: true };
+}
+/** The number a length is written as with format f: in its unit (decimal, scientific) or in inches (the others). */
+export function shownNumber(mm, f) {
+  const a = Math.abs(mm) * (f.lfac > 0 ? f.lfac : 1);
+  return f.kind === "dec" || f.kind === "sci" ? a / MM_PER_UNIT[f.unit || "mm"] : a / 25.4;
+}
+/** A number (in the unit of f, as shownNumber gives it) written with format f, without prefix and suffix. */
+export function writeNumber(n, f) {
+  const mm = f.kind === "dec" || f.kind === "sci" ? n * MM_PER_UNIT[f.unit || "mm"] : n * 25.4;
+  const s = formatDimValue(mm, { ...f, lfac: 1 });
+  return n < 0 && !/^0*[.,]?0*$/.test(s.replace(/[^\d.,]/g, "")) ? `-${s}` : s;
+}
+/** The format a tolerance is written in: the value's format with the tolerance's precision and zeros. */
+function tolFormat(base, t, alt) {
+  const prec = alt ? (t.altPrec ?? 2) : t.prec;                     // DIMALTTD: AutoCAD starts at 2
+  const f = { ...base, prec, rnd: 0, lfac: 1, zLead: !!(alt ? t.altZLead : t.zLead), trim: !!(alt ? t.altTrim : t.trim) };
+  delete f.prefix; delete f.suffix;
+  if (f.kind === "frac" || f.kind === "arch") f.den = 2 ** Math.min(6, prec);
+  if (!alt && (f.kind === "arch" || f.kind === "eng")) { f.zeroFt = !!t.zeroFt; f.z0in = !!t.z0in; }
+  return f;
+}
+/** A deviation as written: +0.10, -0.05, and an exact zero as 0 (no sign). */
+function signed(v, f) {
+  if (Math.abs(v) < 1e-12) return "0";
+  return (v > 0 ? "+" : "-") + writeNumber(Math.abs(v), f);
+}
+/** The alternate number format: the number itself (no unit conversion) for decimals, inches for the others. */
+const altFormat = (alt) => ({ unit: "mm", ...alt.fmt, lfac: 1 });
+
+/**
+ * A measured value with its tolerance and alternate value, as AutoCAD writes it:
+ *   n       the measured number in the unit of `base` (shownNumber; degrees for angles)
+ *   base    the value's number format; core: the value as already written (core of the primary text)
+ *   pre/suf the text before / after the value (prefix or R / Ø, suffix)
+ *   tol, alt  as above (null = none); alt is not used for angles (AutoCAD writes none)
+ *   override  the dimension's own text: <> stands for the measured value (with its tolerance), [] for the alternate value;
+ *             without <> the text is written as it is (no tolerance, no alternate value added)
+ * Returns the text drawn (tolerances between the private stack characters; the alternate value below = a second line).
+ */
+export function composeDimText({ n, base, core, pre = "", suf = "", tol = null, alt = null, override = null }) {
+  const t = tol && !tol.off && validTolerance(tol) ? tol : null;
+  const a = alt && !alt.off && validAltUnits(alt) ? alt : null;
+  const tolAfter = (num, f, isAlt, k) => {
+    if (!t || t.m === "lim") return "";
+    const tf = tolFormat(f, t, isAlt);
+    if (t.m === "sym") return sized(`±${writeNumber(Math.abs(t.up) * k, tf)}`);
+    return stacked(signed(t.up * k, tf), signed(-t.lo * k, tf));
+  };
+  const limits = (num, f, isAlt, k) => { const tf = tolFormat(f, t, isAlt); return stacked(writeNumber(num + t.up * k, tf), writeNumber(num - t.lo * k, tf)); };
+  const primary = `${pre}${t?.m === "lim" ? limits(n, base, false, 1) : core}${suf}${tolAfter(n, base, false, 1)}`;
+  let altText = "";
+  if (a) {
+    const af = altFormat(a), an = n * a.f;
+    altText = `${a.fmt.prefix || ""}${t?.m === "lim" ? limits(an, af, true, a.f) : writeNumber(an, af)}${a.fmt.suffix || ""}${tolAfter(an, af, true, a.f)}`;
+  }
+  const join = (s) => (a ? `${s}${a.below ? "\n" : " "}[${altText}]` : s);
+  if (override === null || override === undefined || override === "") return join(primary);
+  let s = String(override);
+  const hasMeasure = s.includes("<>"), hasAlt = s.includes("[]");
+  if (hasAlt) s = s.replace(/\[\]/g, a ? altText : "");
+  if (!hasMeasure) return s;
+  s = s.replace(/<>/g, primary);
+  return hasAlt ? s : join(s);
+}

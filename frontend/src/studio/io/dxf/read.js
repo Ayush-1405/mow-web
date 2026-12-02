@@ -337,7 +337,12 @@ function readTables(P, s, out) {
       });
     } else if (r.type === "LTYPE") { if (f.get(2)) out.ltypes.add(f.get(2)); }
     else if (r.type === "DIMSTYLE") {
-      if (f.get(2)) out.dimstyles.set(f.get(2).toUpperCase(), { name: f.get(2), dimtxt: f.has(140) ? num(f.get(140)) : null, dimscale: f.has(40) ? num(f.get(40)) : null, dimasz: f.has(41) ? num(f.get(41)) : null, dimtsz: f.has(142) ? num(f.get(142)) : null, dimpost: f.has(3) ? String(f.get(3)) : null });
+      if (f.get(2)) out.dimstyles.set(f.get(2).toUpperCase(), { name: f.get(2), dimtxt: f.has(140) ? num(f.get(140)) : null, dimscale: f.has(40) ? num(f.get(40)) : null, dimasz: f.has(41) ? num(f.get(41)) : null, dimtsz: f.has(142) ? num(f.get(142)) : null, dimpost: f.has(3) ? String(f.get(3)) : null,
+        // tolerances and alternate units (Tolerances / Alternate Units tabs); null = not in the file
+        ...Object.fromEntries([["dimtol", 71], ["dimlim", 72], ["dimtdec", 272], ["dimtolj", 283], ["dimtzin", 284], ["dimalt", 170], ["dimaltd", 171],
+          ["dimaltu", 273], ["dimaltz", 285], ["dimalttd", 274], ["dimalttz", 286]].map(([k, c]) => [k, f.has(c) ? int(f.get(c)) : null])),
+        ...Object.fromEntries([["dimtp", 47], ["dimtm", 48], ["dimaltf", 143], ["dimaltrnd", 148], ["dimtfac", 146]].map(([k, c]) => [k, f.has(c) ? num(f.get(c)) : null])),
+        dimapost: f.has(4) ? String(f.get(4)) : null });
     } else if (r.type === "STYLE") {
       if (f.get(2)) out.styles.set(f.get(2).toUpperCase(), { name: f.get(2), h: num(f.get(40)), wf: f.has(41) ? num(f.get(41)) : 1,
         font: f.get(3) || "", bigFont: f.get(4) || "", oblique: f.has(50) ? num(f.get(50)) * Math.PI / 180 : 0, family: (r.xs || []).find((x) => String(x).trim())?.trim() || "", flags: r.xl?.[0] || 0 });

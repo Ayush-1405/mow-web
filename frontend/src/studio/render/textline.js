@@ -1,6 +1,7 @@
 // Mood Design Studio — one line of text, with fractions optionally drawn stacked (AutoCAD's stacked fractions: 81½"
 // shows a small 1 over a small 2 with a bar between). Used by the screen renderer and the plot engine (PDF), on any
 // canvas-like context that has fillText, measureText, moveTo / lineTo / stroke.
+import { STK_RE, tolBaselines } from "../core/dimformat.js";
 
 /**
  * Set a canvas font string. The canvas drops a width keyword ("condensed") from its font string, so the width is set on
@@ -44,9 +45,29 @@ export function stackRuns(line) {
  * stacking (or without a fraction in the line) this is exactly ctx.fillText. stack: true (1 over 2, a horizontal bar) or
  * { diag: true (1/2 drawn diagonally, AutoCAD's DIMFRAC 1), tfac: size of the fraction's numbers (DIMTFAC, 1 = as usual) }.
  */
-export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
-  const runs = stack ? stackRuns(line) : null;
-  if (!runs || !runs.some((r) => r.num)) { ctx.fillText(line, x, y); return; }
+/**
+ * The runs of a dimension text line: plain text, fractions (when `fractions`), and tolerances kept between the private
+ * stack characters (core/dimformat.js): { up, dn } stacked, { one } a single line at the tolerance height.
+ */
+export function textRuns(line, fractions) {
+  const out = [], s = String(line);
+  let last = 0;
+  const plain = (t) => { if (!t) return; if (fractions) out.push(...stackRuns(t)); else out.push({ s: t }); };
+  for (const m of s.matchAll(STK_RE)) {
+    plain(s.slice(last, m.index));
+    out.push(m[2] === undefined ? { one: m[1] } : { up: m[1], dn: m[2] });
+    last = m.index + m[0].length;
+  }
+  plain(s.slice(last));
+  return out;
+}
+/** Width of the part of a tolerance line before its decimal separator (for lining up the separators, DIMTALN 0). */
+const beforeSep = (ctx, t) => { const i = String(t).search(/[.,]/); return ctx.measureText(i < 0 ? t : t.slice(0, i)).width; };
+
+export function fillTextLine(ctx, line, x, y, size, family, stack = false, tol = null) {
+  const hasTol = //.test(line);
+  const runs = stack || hasTol ? textRuns(line, !!stack) : null;
+  if (!runs || !runs.some((r) => r.num || r.up !== undefined || r.one !== undefined)) { ctx.fillText(hasTol ? line.replace(/[-]/g, "") : line, x, y); return; }
   const align = ctx.textAlign, base = ctx.textBaseline;
   const font = typeof family === "function" ? family : (px) => `${px}px ${family}`;
   const opt = typeof stack === "object" ? stack : {};
@@ -58,8 +79,18 @@ export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
   const desc = Number.isFinite(mz.fontBoundingBoxDescent) ? mz.fontBoundingBoxDescent : DESC * size;
   const pdfLike = !Number.isFinite(mz.fontBoundingBoxAscent);
   const baseY = y + ({ top: asc, hanging: asc, middle: pdfLike ? asc / 2 : (asc - desc) / 2, bottom: -desc, ideographic: -desc }[base] ?? 0);
+  // tolerances: at DIMTFAC × the size, lined up by DIMTOLJ (vertically) and DIMTALN (decimal separators or signs)
+  const tp = size * (tol?.f > 0 ? tol.f : 1), tj = tol?.j ?? 1, bySep = (tol?.aln ?? 0) === 0;
+  const tolLay = (r) => {
+    setFont(ctx, font(tp));
+    const wu = ctx.measureText(r.up).width, wd = ctx.measureText(r.dn).width;
+    const pu = bySep ? beforeSep(ctx, r.up) : 0, pd = bySep ? beforeSep(ctx, r.dn) : 0, m = Math.max(pu, pd);
+    return { ou: m - pu, od: m - pd, w: Math.max(m - pu + wu, m - pd + wd) };
+  };
   const widths = runs.map((r) => {
     if (r.s !== undefined) { setFont(ctx, font(size)); return ctx.measureText(r.s).width; }
+    if (r.one !== undefined) { setFont(ctx, font(tp)); return size * 0.06 + ctx.measureText(r.one).width; }
+    if (r.up !== undefined) return size * 0.12 + tolLay(r).w;
     setFont(ctx, font(part));
     if (diag) return ctx.measureText(r.num).width + ctx.measureText(r.den).width + size * 0.3;
     return Math.max(ctx.measureText(r.num).width, ctx.measureText(r.den).width) + size * 0.1;
@@ -71,7 +102,17 @@ export function fillTextLine(ctx, line, x, y, size, family, stack = false) {
   runs.forEach((r, i) => {
     const w = widths[i];
     if (r.s !== undefined) { setFont(ctx, font(size)); ctx.fillText(r.s, cx, baseY); }
-    else {
+    else if (r.one !== undefined || r.up !== undefined) {
+      const b = tolBaselines(tp / size, tj, CAP);
+      setFont(ctx, font(tp));
+      if (r.one !== undefined) ctx.fillText(r.one, cx + size * 0.06, baseY + b.one * size);
+      else {
+        const L = tolLay(r);
+        setFont(ctx, font(tp));
+        ctx.fillText(r.up, cx + size * 0.12 + L.ou, baseY + b.up * size);
+        ctx.fillText(r.dn, cx + size * 0.12 + L.od, baseY + b.dn * size);
+      }
+    } else {
       setFont(ctx, font(part));
       const nw = ctx.measureText(r.num).width, dw = ctx.measureText(r.den).width;
       if (diag) {

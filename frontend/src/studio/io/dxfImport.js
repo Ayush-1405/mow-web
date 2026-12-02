@@ -9,7 +9,7 @@ import * as H from "../core/hatch.js";
 import { createDocument, newLayer, MAX_ENTITIES, MAX_BLOCK_OBJECTS } from "../core/document.js";
 import { MAX_GROUP_NAME, anonymousName, checkGroupName, newGroupId } from "../core/groups.js";
 import { aciHex, cleanText, mtextPlain } from "./acad.js";
-import { formatDimValue, inferDimFormats } from "../core/dimformat.js";
+import { MM_PER_UNIT, formatDimValue, inferDimFormats } from "../core/dimformat.js";
 import * as DS from "../core/dimstyles.js";
 import { arrowBlockFactor, arrowOfBlock } from "../core/dimstyles.js";
 import { isShx, sanitizeTextStyles, styleFromAcad } from "../core/textstyle.js";
@@ -672,25 +672,69 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
   const PREFIX = /^(?:R|\u00d8|%%[cC])\s*/;
   // the style's prefix / suffix (DIMPOST "prefix<>suffix"): taken off the drawn text before its number format is worked out
   const postOf = (style) => {
-    const p = dxf.dimstyles.get(String(style || "STANDARD").toUpperCase())?.dimpost;
+    const p = dxf.dimstyles.get(String(style || "STANDARD").toUpperCase())?.dimpost?.replace(/\\X/g, "");
     if (!p || !p.includes("<>")) return null;
     const [prefix, suffix] = p.split("<>");
     return prefix || suffix ? { prefix, suffix } : null;
   };
-  const drawnText = (d) => {
+  /** The style's tolerance / alternate units (DIMTOL, DIMLIM, DIMALT …) for a dimension whose value is written in shownMm. */
+  const rec = (style) => dxf.dimstyles.get(String(style || "STANDARD").toUpperCase()) || null;
+  const hasTolAlt = (style) => { const r = rec(style); return !!r && (r.dimtol === 1 || r.dimlim === 1 || r.dimalt === 1); };
+  const zeros = (z, kind) => {
+    const v = Number.isInteger(z) ? z : 0, lo = v & 3, out = {};
+    if (v & 4) out.zLead = true;
+    if (v & 8) out.trim = true;
+    if (kind === "arch" || kind === "eng") { if (lo === 1 || lo === 2) out.zeroFt = true; if (lo === 0 || lo === 2) out.z0in = true; }
+    return out;
+  };
+  const prec8 = (v, d) => (Number.isInteger(v) && v >= 0 && v <= 8 ? v : d);
+  const fine = (v) => +(+v).toFixed(9);
+  const tolAltOf = (style, shownMm, kind) => {
+    const r = rec(style), out = {};
+    if (!r) return out;
+    if (r.dimtol === 1 || r.dimlim === 1) {
+      const tp = fine(((r.dimtp ?? 0) * k) / shownMm), tm = fine(((r.dimtm ?? 0) * k) / shownMm);
+      const tz = zeros(r.dimalttz, "dec");
+      out.tol = { m: r.dimlim === 1 ? "lim" : Math.abs(tp - tm) < 1e-9 ? "sym" : "dev", up: tp, lo: tm, prec: prec8(r.dimtdec, 2), j: [0, 1, 2].includes(r.dimtolj) ? r.dimtolj : 1,
+        ...zeros(r.dimtzin, kind), altPrec: prec8(r.dimalttd, 2), ...(tz.zLead ? { altZLead: true } : {}), ...(tz.trim ? { altTrim: true } : {}) };
+      if (r.dimtfac > 0 && r.dimtfac <= 10 && r.dimtfac !== 1) out.tfac = r.dimtfac;
+    }
+    if (r.dimalt === 1) {
+      const kindA = { 1: "sci", 2: "dec", 3: "eng", 4: "arch", 5: "frac", 6: "arch", 7: "frac", 8: "dec" }[r.dimaltu ?? 2] || "dec";
+      const precA = prec8(r.dimaltd, 2);
+      const [prefix, suffix] = String(r.dimapost || "").includes("[]") ? String(r.dimapost).split("[]") : ["", ""];
+      const fmt = { kind: kindA, prec: precA, ...(kindA === "arch" || kindA === "frac" ? { den: 2 ** Math.min(6, precA) } : {}),
+        ...(r.dimaltrnd > 0 ? { rnd: r.dimaltrnd } : {}), ...zeros(r.dimaltz, kindA), ...(prefix ? { prefix: prefix.slice(0, 40) } : {}), ...(suffix ? { suffix: suffix.slice(0, 40) } : {}) };
+      out.alt = { f: fine(((r.dimaltf > 0 ? r.dimaltf : 25.4) * shownMm) / k), fmt, ...(/\\X/.test(r.dimpost || "") ? { below: true } : {}) };
+    }
+    return out;
+  };
+  /**
+   * What AutoCAD wrote in a dimension's block: { value: the measured value alone (its prefix / suffix and R / Ø taken
+   * off), rest: a tolerance (stacked or ±) and an alternate value [ … ] that followed it }. AutoCAD's tolerance stacks
+   * (\S+0.1^-0.05;) become the Studio's own (core/dimformat.js), so they are drawn stacked.
+   */
+  const drawnParts = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
     const t = b?.entities.find((x) => (x.type === "MTEXT" || x.type === "TEXT") && x.data);
     if (!t) return null;
-    let v = (t.type === "MTEXT" ? mtextPlain(decodeU(t.data.text)) : cleanText(decodeU(t.data.text))).replace(/\n/g, " ").trim();
+    const src = decodeU(t.data.text);
+    let v = (t.type === "MTEXT" ? mtextPlain(src.replace(/\\S([^;^]*)\^([^;]*);/g, "$1$2")) : cleanText(src)).replace(/\n/g, " ").trim();
+    let rest = "";
+    const alt = v.match(/\s*\[[^\]]*\]$/);
+    if (alt) { rest = alt[0]; v = v.slice(0, alt.index); }
+    const tol = v.match(/(?:[^]*|\s*±[^\s[]+)$/);
+    if (tol) { rest = tol[0] + rest; v = v.slice(0, tol.index); }
     const post = postOf(d.style);
     if (post && v.startsWith(post.prefix) && v.endsWith(post.suffix) && v.length > post.prefix.length + post.suffix.length) v = v.slice(post.prefix.length, v.length - post.suffix.length);
-    return v.replace(PREFIX, "").trim();
+    return { value: v.replace(PREFIX, "").trim(), rest };
   };
+  const drawnText = (d) => drawnParts(d)?.value || null;
   const overridden = (d) => !!d.text && d.text !== "<>" && d.text !== " ";
   /** AutoCAD drew this dimension's fraction stacked (an MTEXT \S1/2; in its block). */
   const drawnStacked = (d) => {
     const b = dxf.blocks.get(String(d.block || "").toUpperCase());
-    return !!b?.entities.some((x) => x.type === "MTEXT" && /\\S[^;]*[/#^][^;]*;/.test(String(x.data?.text || "")));
+    return !!b?.entities.some((x) => x.type === "MTEXT" && /\\S[^;^]*[/#][^;]*;/.test(String(x.data?.text || "")));
   };
   /** Text height and end marks exactly as drawn in a dimension's block (AutoCAD's arrow blocks or a filled SOLID). */
   const drawnDim = (d) => {
@@ -760,6 +804,20 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
         base.text = (d.dimType === 4 ? "R" : d.dimType === 3 ? "\u00d8" : "") + drawn.slice(0, 190);
         fixed = "drawn";
       }
+      // a tolerance or alternate value AutoCAD drew that the style does not give (a DWG, whose styles are not read):
+      // kept as written after the live value (<>), or as the whole text for limits (no value of their own)
+      const rest = drawnParts(d)?.rest;
+      if (rest && !hasTolAlt(d.style)) {
+        if (fixed === "drawn") base.text = (base.text + rest).slice(0, 200);
+        else if (drawn) base.text = `<>${rest}`.slice(0, 200);
+        else { base.text = rest.trim().slice(0, 200); fixed = "drawn"; }
+      }
+    }
+    if (hasTolAlt(d.style)) {
+      const f = base.fmt, shownMm = f ? (f.kind === "dec" || f.kind === "sci" ? MM_PER_UNIT[f.unit] : 25.4) : k;
+      const ta = tolAltOf(d.style, d.dimType === 2 || d.dimType === 5 ? k : shownMm, f?.kind);
+      if (d.dimType === 2 || d.dimType === 5) delete ta.alt;                     // no alternate value on angles
+      if (ta.tol || ta.alt) base.dv = ta;
     }
     switch (d.dimType) {
       case 0: return { ...base, kind: "linear", p1: d.p13, p2: d.p14, at: d.p10, rot: G.normAngle((d.rot || 0) * D2R), _fixedText: fixed };
@@ -816,6 +874,7 @@ export function dxfToDocument(dxf, { unitsMm = null, maxEntities = MAX_ENTITIES 
       if (e.type !== "dim" || e.kind === "angular") continue;
       const st = { textHeight: e.h, arrow: e.arrow || "arrow", ...(e.as > 0 ? { arrowSize: e.as } : {}), ...(e.fmt ? { fmt: e.fmt } : {}),
         ...(e.linetype ? { linetype: e.linetype } : {}), ...(e.lineweight > 0 ? { lineweight: e.lineweight } : {}), ...(e.style ? { textStyle: e.style } : {}),
+        ...(e.dv?.tol ? { tol: e.dv.tol } : {}), ...(e.dv?.alt ? { alt: e.dv.alt } : {}), ...(e.dv?.tfac ? { tfac: e.dv.tfac } : {}),
         layer: doc.layers.find((l) => l.id === e.layer)?.name };
       const name = e.dstyle || "Standard", key = JSON.stringify(st);
       if (!per.has(name)) per.set(name, new Map());

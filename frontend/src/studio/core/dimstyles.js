@@ -15,9 +15,12 @@
 //                 frame [DIMGAP < 0] tad [DIMTAD] just [DIMJUST] tdir [DIMTXTDIRECTION] gap [DIMGAP] talign [DIMTIH, DIMTOH]
 //  Fit            atfit [DIMATFIT] tix [DIMTIX] soxd [DIMSOXD] tmove [DIMTMOVE] scale [DIMSCALE] upt [DIMUPT] tofl [DIMTOFL]
 //  Primary units  fmt [DIMLUNIT DIMDEC DIMFRAC DIMDSEP DIMRND DIMPOST DIMLFAC DIMZIN] (dimformat.js), afmt [DIMAUNIT DIMADEC DIMAZIN]
+//  Alt units      alt [DIMALT DIMALTF DIMALTU DIMALTD DIMALTRND DIMAPOST DIMALTZ, placement] (dimformat.js; none = off)
+//  Tolerances     tol [DIMTOL DIMLIM DIMTP DIMTM DIMTDEC DIMTOLJ DIMTALN DIMTZIN DIMALTTD DIMALTTZ] (dimformat.js; none = off;
+//                 the method Basic is the frame, DIMGAP < 0); their height is tfac (DIMTFAC, shared with fractions)
 //  Studio         layer: new dimensions go on it (AutoCAD's DIMLAYER)
 import * as E from "./entities.js";
-import { ANGLE_FORMAT_KINDS, validAngleFormat, validDimFormat } from "./dimformat.js";
+import { ANGLE_FORMAT_KINDS, validAltUnits, validAngleFormat, validDimFormat, validTolerance } from "./dimformat.js";
 
 export const STANDARD = "Standard";
 const same = (a, b) => String(a).toUpperCase() === String(b).toUpperCase();
@@ -86,6 +89,8 @@ export function cleanVars(st) {
   if (TALIGN.some(([k]) => k === st.talign)) out.talign = st.talign;
   if (st.fmt && validDimFormat(st.fmt)) out.fmt = clone(st.fmt);
   if (st.afmt && validAngleFormat(st.afmt)) out.afmt = clone(st.afmt);
+  if (st.tol && validTolerance(st.tol)) out.tol = clone(st.tol);
+  if (st.alt && validAltUnits(st.alt)) out.alt = clone(st.alt);
   if (typeof st.linetype === "string" && E.LINETYPES.includes(st.linetype)) out.linetype = st.linetype;
   for (const k of ["lte1", "lte2"]) if (typeof st[k] === "string" && E.LINETYPES.includes(st[k])) out[k] = st[k];
   for (const k of ["lineweight", "lwe"]) if (E.LINEWEIGHTS.includes(st[k])) out[k] = st[k];
@@ -120,7 +125,7 @@ export function currentName(doc) {
 export function savedVars(doc, name) { const s = findStyle(doc, name); if (!s) return null; const { name: _n, ...v } = s; return v; }
 /** The current dimension variables (style + overrides), without the name. */
 export function currentVars(doc) { const { name: _n, ...v } = cleanVars(doc.settings?.dimStyle || {}); return { ...v }; }
-const ALL_KEYS = [...LEN, ...BOOL, ...COLOR, ...Object.keys(INT), "scale", "tfac", "cen", "arrow", "arrow2", "ldrArrow", "talign", "fmt", "afmt",
+const ALL_KEYS = [...LEN, ...BOOL, ...COLOR, ...Object.keys(INT), "scale", "tfac", "cen", "arrow", "arrow2", "ldrArrow", "talign", "fmt", "afmt", "tol", "alt",
   "linetype", "lte1", "lte2", "lineweight", "lwe", "layer", "textStyle"];
 /** AutoCAD's "<style overrides>": the variables the current settings change in the current style. {} = none. */
 export function overridesOf(doc) {
@@ -133,7 +138,7 @@ export const hasOverrides = (doc) => Object.keys(overridesOf(doc)).length > 0;
 // ---------------------------------------------------------------- what a dimension takes from a style
 /** Variables kept on the dimension in `dv` (the rest are its classic fields), and which of them are lengths (× DIMSCALE). */
 export const DV_KEYS = ["arrow2", "clrd", "clre", "clrt", "dle", "sd1", "sd2", "se1", "se2", "lte1", "lte2", "lwe", "fxl", "cen", "tfill", "tfillc",
-  "tfac", "frame", "tad", "just", "tdir", "gap", "talign", "atfit", "tix", "soxd", "tmove", "tofl", "afmt"];
+  "tfac", "frame", "tad", "just", "tdir", "gap", "talign", "atfit", "tix", "soxd", "tmove", "tofl", "afmt", "tol", "alt"];
 export const DV_LENGTHS = ["dle", "fxl", "cen", "gap"];
 /**
  * The fields a new dimension gets from dimension variables `st` (a style, or the current settings). autoH = the text
@@ -146,6 +151,7 @@ export function dimLook(st, autoH = 100, name = null) {
   for (const key of DV_KEYS) {
     const v = st[key];
     if (v === undefined || v === null || eq(v, DEFAULTS[key])) continue;        // null colour = ByBlock, the default
+    if (typeof v === "object" && v.off) continue;                                 // tolerances / alternate units switched off
     dv[key] = DV_LENGTHS.includes(key) ? v * k : clone(v);
   }
   if (dv.arrow2 !== undefined && dv.arrow2 === (st.arrow || "arrow")) delete dv.arrow2;
@@ -291,9 +297,23 @@ export function applyStyleToDims(drawing, ids, name) {
 const onOff = (v) => (v ? "On" : "Off");
 const colorText = (c) => (c === undefined || c === null ? "ByBlock" : c === "byblock" ? "ByBlock" : c);
 const lenText = (v) => (v === undefined ? "auto" : String(+(+v).toFixed(4)));
+/**
+ * AutoCAD's zero suppression number (DIMZIN, DIMTZIN, DIMALTZ) of a number format's zero settings. Feet and inches
+ * (kind arch / eng): 0 = no 0' and no 0", 1 = both written, 2 = 0' written and 0" dropped, 3 = 0" written and 0' dropped.
+ */
+const zin = (f, kind) => (f ? (kind === "arch" || kind === "eng" ? (f.zeroFt ? (f.z0in ? 2 : 1) : (f.z0in ? 0 : 3)) : 0) + (f.zLead ? 4 : 0) + (f.trim ? 8 : 0) : 0);
 /** [AutoCAD variable, description, read the value from style variables as AutoCAD would print it]. */
 export const VARIABLES = [
   ["DIMADEC", "Angular precision", (s) => String(s.afmt?.prec ?? 0)],
+  ["DIMALT", "Alternate units selected", (s) => onOff(!!s.alt && !s.alt.off)],
+  ["DIMALTD", "Alternate unit decimal places", (s) => (s.alt ? String(s.alt.fmt.kind === "frac" || s.alt.fmt.kind === "arch" ? Math.round(Math.log2(s.alt.fmt.den || 16)) : s.alt.fmt.prec ?? 2) : "2")],
+  ["DIMALTF", "Alternate unit scale factor", (s) => String(+(s.alt?.f ?? 25.4).toFixed(6))],
+  ["DIMALTRND", "Alternate units rounding value", (s) => String(s.alt?.fmt.rnd ?? 0)],
+  ["DIMALTTD", "Alternate tolerance decimal places", (s) => String(s.tol?.altPrec ?? 2)],
+  ["DIMALTTZ", "Alternate tolerance zero suppression", (s) => String((s.tol?.altZLead ? 4 : 0) + (s.tol?.altTrim ? 8 : 0))],
+  ["DIMALTU", "Alternate units", (s) => String({ sci: 1, dec: 2, eng: 3, arch: 4, frac: 5 }[s.alt?.fmt.kind ?? "dec"])],
+  ["DIMALTZ", "Alternate unit zero suppression", (s) => String(zin(s.alt?.fmt, s.alt?.fmt.kind))],
+  ["DIMAPOST", "Prefix and suffix for alternate text", (s) => (s.alt?.fmt.prefix || s.alt?.fmt.suffix ? `${s.alt.fmt.prefix || ""}[]${s.alt.fmt.suffix || ""}` : '""')],
   ["DIMASZ", "Arrow size", (s) => lenText(s.arrowSize)],
   ["DIMATFIT", "Arrow and text fit", (s) => String(s.atfit ?? DEFAULTS.atfit)],
   ["DIMAUNIT", "Angular unit format", (s) => String(Math.max(0, ANGLE_FORMAT_KINDS.indexOf(s.afmt?.kind ?? "deg")))],
@@ -317,6 +337,7 @@ export const VARIABLES = [
   ["DIMLAYER", "Layer for new dimensions (Studio)", (s) => s.layer || "current layer"],
   ["DIMLDRBLK", "Leader arrow block name", (s) => arrowLabel(s.ldrArrow || "arrow")],
   ["DIMLFAC", "Linear unit scale factor", (s) => String(s.fmt?.lfac ?? 1)],
+  ["DIMLIM", "Generate dimension limits", (s) => onOff(!s.tol?.off && s.tol?.m === "lim")],
   ["DIMLTEX1", "Linetype extension line 1", (s) => s.lte1 || s.linetype || "ByBlock"],
   ["DIMLTEX2", "Linetype extension line 2", (s) => s.lte2 || s.linetype || "ByBlock"],
   ["DIMLTYPE", "Dimension linetype", (s) => s.linetype || "ByBlock"],
@@ -332,19 +353,26 @@ export const VARIABLES = [
   ["DIMSE2", "Suppress the second extension line", (s) => onOff(s.se2)],
   ["DIMSOXD", "Suppress outside dimension lines", (s) => onOff(s.soxd)],
   ["DIMTAD", "Place text above the dimension line", (s) => String(s.tad ?? DEFAULTS.tad)],
+  ["DIMTALN", "Tolerance alignment", (s) => String(s.tol?.aln ?? 0)],
+  ["DIMTDEC", "Tolerance decimal places", (s) => String(s.tol?.prec ?? 2)],
   ["DIMTFAC", "Fraction height scale", (s) => String(s.tfac ?? 1)],
   ["DIMTFILL", "Text background enabled", (s) => String(s.tfill ?? 0)],
   ["DIMTFILLCLR", "Text background color", (s) => colorText(s.tfillc)],
   ["DIMTIH", "Text inside extensions is horizontal", (s) => onOff((s.talign ?? "aligned") === "horizontal")],
   ["DIMTIX", "Place text inside extensions", (s) => onOff(s.tix)],
+  ["DIMTM", "Minus tolerance", (s) => lenText(s.tol ? (s.tol.m === "sym" ? s.tol.up : s.tol.lo) : 0)],
   ["DIMTMOVE", "Text movement", (s) => String(s.tmove ?? 0)],
   ["DIMTOFL", "Force line inside extension lines", (s) => onOff(s.tofl)],
   ["DIMTOH", "Text outside horizontal", (s) => onOff((s.talign ?? "aligned") !== "aligned")],
+  ["DIMTOL", "Tolerance dimensioning", (s) => onOff(!s.tol?.off && (s.tol?.m === "sym" || s.tol?.m === "dev"))],
+  ["DIMTOLJ", "Tolerance vertical justification", (s) => String(s.tol?.j ?? 1)],
+  ["DIMTP", "Plus tolerance", (s) => lenText(s.tol?.up ?? 0)],
   ["DIMTXSTY", "Text style", (s) => s.textStyle || STANDARD],
   ["DIMTXT", "Text height", (s) => (s.textHeight > 0 ? lenText(s.textHeight) : "automatic")],
   ["DIMTXTDIRECTION", "Dimension text direction", (s) => String(s.tdir ?? 0)],
+  ["DIMTZIN", "Tolerance zero suppression", (s) => String(zin(s.tol, s.fmt?.kind))],
   ["DIMUPT", "User positioned text", (s) => onOff(s.upt)],
-  ["DIMZIN", "Zero suppression", (s) => String((s.fmt?.kind === "arch" || s.fmt?.kind === "eng" ? (s.fmt.zeroFt ? (s.fmt.z0in ? 2 : 1) : (s.fmt.z0in ? 3 : 0)) : 0) + (s.fmt?.zLead ? 4 : 0) + (s.fmt?.trim ? 8 : 0))],
+  ["DIMZIN", "Zero suppression", (s) => String(zin(s.fmt, s.fmt?.kind))],
 ];
 /**
  * Compare two styles (AutoCAD's Compare Dimension Styles): the variables that differ, or every variable of `a` when b is

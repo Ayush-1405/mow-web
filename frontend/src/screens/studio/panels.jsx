@@ -9,6 +9,7 @@ import { newLayer } from "../../studio/core/document.js";
 import { addOfficeLayers, OFFICE_LAYERS } from "../../studio/core/office.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
+import { MM_PER_UNIT } from "../../studio/core/dimformat.js";
 import * as TB from "../../studio/core/table.js";
 import { missingFonts, resolveFont } from "../../studio/render/fonts.js";
 import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
@@ -47,7 +48,7 @@ export function Modal({ title, onClose, children, foot, size }) {
 }
 
 // ------------------------------------------------------------------------------------------------ editable fields
-export function EditField({ text, parse, onCommit, readOnly }) {
+export function EditField({ text, parse, onCommit, readOnly, testid }) {
   const [v, setV] = useState(text);
   const [bad, setBad] = useState(false);
   useEffect(() => { setV(text); setBad(false); }, [text]);
@@ -62,7 +63,7 @@ export function EditField({ text, parse, onCommit, readOnly }) {
   };
   return (
     <span className="v">
-      <input value={v} className={bad ? "bad" : ""} title={bad ? "Not a valid value — press Esc to restore" : text}
+      <input value={v} className={bad ? "bad" : ""} data-testid={testid} title={bad ? "Not a valid value — press Esc to restore" : text}
         onChange={(e) => { setV(e.target.value); setBad(false); }} onBlur={commit}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { commit(); e.currentTarget.blur(); } if (e.key === "Escape") { setV(text); setBad(false); e.currentTarget.blur(); } }} />
     </span>
@@ -173,6 +174,47 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
       <Row label="Arrow size"><EditField readOnly={ro} text={common("as") === VARIES ? VARIES : common("as") ? fl(common("as")) : ""}
         parse={(t) => (String(t).trim() === "" ? { ok: true, value: 0 } : pl(t))}
         onCommit={(v) => apply("Properties", () => sel.map((e) => { const { as: _s, ...rest } = e; return v > 0 ? { ...rest, as: v } : rest; }))} /></Row>
+      {(() => {
+        // tolerances and alternate units of these dimensions (their own, as AutoCAD's Properties > Tolerances / Alternate Units)
+        const tolOf = (e) => (e.dv?.tol && !e.dv.tol.off ? e.dv.tol : null);
+        const altOn = (e) => !!e.dv?.alt && !e.dv.alt.off;
+        const same = (f) => { const vals = [...new Set(sel.map(f))]; return vals.length === 1 ? vals[0] : VARIES; };
+        const method = same((e) => tolOf(e)?.m || "");
+        const withDv = (e, key, val) => { const dv = { ...(e.dv || {}) }; if (val === undefined) delete dv[key]; else dv[key] = val; return { ...e, dv }; };
+        const setMethod = (m) => apply("Properties", () => sel.map((e) => {
+          if (!m) return e.dv?.tol ? withDv(e, "tol", undefined) : e;
+          const t = tolOf(e) || { up: 0, lo: 0, prec: e.fmt && (e.fmt.kind === "dec" || e.fmt.kind === "sci" || e.fmt.kind === "eng") ? e.fmt.prec : 2 };
+          return withDv(e, "tol", { ...t, m, ...(m === "sym" ? { lo: t.up } : {}) });
+        }));
+        const allTol = sel.every((e) => tolOf(e));
+        const num = (key) => { const v = same((e) => tolOf(e)?.[key] ?? null); return v === VARIES ? VARIES : v === null ? "" : String(+(+v).toFixed(8)); };
+        const parseNum = (t) => { const v = Number(String(t).trim()); return String(t).trim() !== "" && Number.isFinite(v) && Math.abs(v) < 1e9 ? { ok: true, value: v } : { ok: false, error: "Type a number." }; };
+        const setNum = (key) => (v) => apply("Properties", () => sel.map((e) => { const t = tolOf(e); if (!t) return e; return withDv(e, "tol", { ...t, [key]: v, ...(t.m === "sym" && key === "up" ? { lo: v } : {}) }); }));
+        const alt = same((e) => (altOn(e) ? "1" : "0"));
+        const setAlt = (on) => apply("Properties", () => sel.map((e) => {
+          if (!on) return e.dv?.alt ? withDv(e, "alt", undefined) : e;
+          if (altOn(e)) return e;
+          // the style's alternate units, or inches beside millimetres / millimetres beside inches
+          const st = DS.findStyle(d.doc, e.dstyle || DS.STANDARD)?.alt;
+          const mm = e.fmt ? (e.fmt.kind === "dec" || e.fmt.kind === "sci" ? MM_PER_UNIT[e.fmt.unit] : 25.4) : units.format === "ftin" ? 25.4 : MM_PER_UNIT[units.format] || 1;
+          const a = st ? { ...st, off: undefined } : mm === 25.4 || mm === 304.8 ? { f: mm, fmt: { kind: "dec", prec: 0 } } : { f: mm / 25.4, fmt: { kind: "dec", prec: 2 } };
+          delete a.off;
+          return withDv(e, "alt", a);
+        }));
+        return <>
+          <Row label="Tolerance"><span className="v"><select aria-label="Tolerance" data-testid="prop-tol" disabled={ro} value={method}
+            onChange={(ev) => { if (ev.target.value !== VARIES) setMethod(ev.target.value); }}>
+            {method === VARIES && <option value={VARIES}>{VARIES}</option>}
+            <option value="">None</option><option value="sym">Symmetrical</option><option value="dev">Deviation</option><option value="lim">Limits</option>
+          </select></span></Row>
+          {allTol && <Row label="Tolerance upper"><EditField readOnly={ro} text={num("up")} parse={parseNum} onCommit={setNum("up")} testid="prop-tp" /></Row>}
+          {allTol && method !== "sym" && <Row label="Tolerance lower"><EditField readOnly={ro} text={num("lo")} parse={parseNum} onCommit={setNum("lo")} testid="prop-tm" /></Row>}
+          <Row label="Alt units"><span className="v"><select aria-label="Alternate units" data-testid="prop-alt" disabled={ro} value={alt}
+            onChange={(ev) => { if (ev.target.value !== VARIES) setAlt(ev.target.value === "1"); }}>
+            {alt === VARIES && <option value={VARIES}>{VARIES}</option>}<option value="0">Off</option><option value="1">On</option>
+          </select></span></Row>
+        </>;
+      })()}
       <div className="mds-pnote">Leave Arrow size empty to match the text height. Changes here are this dimension&apos;s own (AutoCAD&apos;s overrides); Format &gt; Dimension style (D) changes a whole style.</div>
     </>
   ) : null;

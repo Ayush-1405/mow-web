@@ -27,7 +27,8 @@
 //   polyline.w (optional, > 0): constant width (DONUT, wide polylines from AutoCAD)
 // Block definitions live in doc.blocks[id] = { id, name, base, ents: [entities], rev }. Entity functions find them through the
 // registry below (block ids are unique across drawings, so every open drawing can share it).
-import { dimNumber, formatDimAngle, validAngleFormat, validDimFormat } from "./dimformat.js";
+import { composeDimText, dimNumber, dimTextLength, formatDimAngle, formatDimValue, hasStack, shownNumber, tolReach, unitsFormat, validAltUnits,
+  validAngleFormat, validDimFormat, validTolerance } from "./dimformat.js";
 import * as G from "./geom.js";
 import * as C from "./curves.js";
 import * as H from "./hatch.js";
@@ -242,9 +243,9 @@ export function textLines(e) {
 /** Corners of the text box in world coordinates (rotated about the insertion point). */
 export function textBox(e) {
   const lines = textLines(e);
-  const w = e.width > 0 ? e.width : Math.max(...lines.map((l) => l.length), 1) * charW(e);
+  const w = e.width > 0 ? e.width : Math.max(...lines.map((l) => (e.tol ? dimTextLength(l, e.tol.f) : l.length)), 1) * charW(e);
   const n = lines.length;
-  const totalH = e.h + (n - 1) * e.h * TEXT_LINE_SPACING;
+  const totalH = e.h + (n - 1) * e.h * (e.ls > 0 ? e.ls : TEXT_LINE_SPACING);   // ls: a dimension text's own line spacing
   const x0 = -w * (H_ALIGN[e.hAlign] ?? 0);
   // y of the first line's baseline is 0; the box spans from the last baseline to the first cap height
   let top;
@@ -276,6 +277,18 @@ export function dimText(mm, units = DEFAULT_UNIT_SETTINGS) {
 /** The text a dimension shows: its override, where <> stands for the measured value (as AutoCAD), or the measured value. */
 export const dimTextOf = (e, measure) => (e.text ? e.text.replace(/<>/g, measure) : measure);
 const dimValue = (e, mm, units, symbol = "") => (e.fmt ? dimNumber(mm, e.fmt, symbol) : symbol + dimText(mm, units));
+/**
+ * A length's measured value as written (measure) and the whole text the dimension draws (value): its own text, the
+ * tolerance and the alternate value (Tolerances and Alternate Units tabs; core/dimformat.js composeDimText).
+ */
+function dimTexts(e, V, mm, units, symbol = "") {
+  const measure = dimValue(e, mm, units, symbol);
+  if (!V.tol && !V.alt) return { measure, value: dimTextOf(e, measure) };
+  const base = e.fmt || unitsFormat({ ...DEFAULT_UNIT_SETTINGS, ...units });
+  const core = e.fmt ? formatDimValue(mm, e.fmt) : dimText(mm, units);
+  const pre = e.fmt?.prefix ? e.fmt.prefix : symbol, suf = e.fmt?.suffix || "";
+  return { measure, value: composeDimText({ n: shownNumber(mm, base), base, core, pre, suf, tol: V.tol, alt: V.alt, override: e.text || null }) };
+}
 /** Angle shown on angular dimensions: degrees, trailing zeros removed (90°, 22.5°). */
 export function angleText(rad, units = DEFAULT_UNIT_SETTINGS) {
   const p = Math.max(0, Math.min(4, (units?.anglePrecision ?? 2) | 0));
@@ -371,9 +384,12 @@ export function dimPartStyle(e, k) {
   return { color, linetype, lineweight };
 }
 /** Estimated width of one line of dimension text (stacked fractions count narrower). */
-function dimTextWidth(value, h, stack) {
-  const s = stack ? String(value).replace(/(\d+)\/(\d+)/g, (m, a, b) => "x".repeat(Math.ceil(Math.max(a.length, b.length) * 0.7))) : String(value);
-  return Math.max(1, s.length) * TEXT_CHAR_WIDTH * h;
+function dimTextWidth(value, h, stack, f = 1) {
+  // the widest line (an alternate value below is a second line); a tolerance counts at its own height f
+  return Math.max(...String(value).split("\n").map((l) => {
+    const s = stack ? l.replace(/(\d+)\/(\d+)/g, (m, a, b) => "x".repeat(Math.ceil(Math.max(a.length, b.length) * 0.7))) : l;
+    return Math.max(1, dimTextLength(s, f)) * TEXT_CHAR_WIDTH * h;
+  }));
 }
 /** The four corners of a text's box grown by m on every side (frame, background). */
 function textRect(t, m) {
@@ -404,7 +420,7 @@ const DV_RULES = {
   lte1: (v) => LINETYPES.includes(v), lte2: (v) => LINETYPES.includes(v), lwe: (v) => LINEWEIGHTS.includes(v),
   tad: (v) => Number.isInteger(v) && v >= 0 && v <= 4, just: (v) => Number.isInteger(v) && v >= 0 && v <= 4, tdir: (v) => v === 0 || v === 1,
   atfit: (v) => Number.isInteger(v) && v >= 0 && v <= 3, tmove: (v) => Number.isInteger(v) && v >= 0 && v <= 2, tfill: (v) => Number.isInteger(v) && v >= 0 && v <= 2,
-  talign: (v) => ["horizontal", "aligned", "iso"].includes(v), afmt: validAngleFormat,
+  talign: (v) => ["horizontal", "aligned", "iso"].includes(v), afmt: validAngleFormat, tol: validTolerance, alt: validAltUnits,
   sd1: (v) => typeof v === "boolean", sd2: (v) => typeof v === "boolean", se1: (v) => typeof v === "boolean", se2: (v) => typeof v === "boolean",
   frame: (v) => typeof v === "boolean", tix: (v) => typeof v === "boolean", soxd: (v) => typeof v === "boolean", tofl: (v) => typeof v === "boolean",
 };
@@ -431,7 +447,7 @@ function lineText(P, V, a, b, h, gapT, value) {
   const flat = Math.abs(Math.sin(ang)) < 1e-6;
   if (V.tad === 0 || (V.talign === "horizontal" && !flat)) {
     // centred on the line: the line stops either side of the text
-    const tw = dimTextWidth(value, h, false), half = (Math.abs(tw * Math.cos(rt - ang)) + Math.abs(h * Math.sin(rt - ang))) / 2 + gapT;
+    const tw = dimTextWidth(value, h, false, V.tfac), half = (Math.abs(tw * Math.cos(rt - ang)) + Math.abs(h * Math.sin(rt - ang))) / 2 + gapT;
     const u = G.normalize(G.sub(b, a)), L = G.dist(a, b);
     const i = P.dim.segs.findIndex(([p, q]) => p === a && q === b);
     if (i >= 0) {
@@ -471,6 +487,15 @@ export function dimGeometry(e, units) {
   const styleText = (t) => (t ? { ...t, ...(stack ? { stack } : {}), ...(e.style ? { style: e.style } : {}) } : t);
   const done = (g) => {
     const text = styleText(g.text);
+    if (text && hasStack(text.value)) {
+      // a tolerance: drawn at DIMTFAC × the height, placed by DIMTOLJ; text above / below the line moves off it by
+      // what the stack reaches beyond the value (as AutoCAD measures the gap from the whole text)
+      const f = V.tfac > 0 ? V.tfac : 1, j = V.tol?.j ?? 1;
+      text.tol = { f, j, aln: V.tol?.aln ?? 0 };
+      const r = tolReach(text.value, f, j), up = { x: -Math.sin(text.rot), y: Math.cos(text.rot) };
+      if (text.vAlign === "bottom" && r.below > 0.2) text.p = G.add(text.p, G.mul(up, (r.below - 0.2) * text.h));
+      if (text.vAlign === "top" && r.above > 0.2) text.p = G.add(text.p, G.mul(up, -(r.above - 0.2) * text.h));
+    }
     let textFill = null;
     if (text && !V.legacy) {
       if (V.frame) { const r = textRect(text, gapT * 0.5); r.forEach((p, i) => P.frame.segs.push([p, r[(i + 1) % 4]])); }
@@ -489,8 +514,7 @@ export function dimGeometry(e, units) {
     const toward = G.dist(c, e.at) > 1e-9 ? e.at : e.p2;
     const u = G.normalize(G.sub(toward, c));
     const q = G.add(c, G.mul(u, r));
-    const measure = dimValue(e, e.kind === "radius" ? r : 2 * r, units, e.kind === "radius" ? "R" : "Ø");
-    const value = dimTextOf(e, measure);
+    const { measure, value } = dimTexts(e, V, e.kind === "radius" ? r : 2 * r, units, e.kind === "radius" ? "R" : "Ø");
     const outside = G.dist(c, e.at) > r + 1e-9;
     let text;
     const inside = (from, to) => lineText(P, V, from, to, h, gapT, value);
@@ -536,7 +560,10 @@ export function dimGeometry(e, units) {
       mark(A1, { x: Math.sin(s1), y: -Math.cos(s1) }, a2t);
     }
     const m = s0 + sweep / 2;
-    const measure = V.afmt ? formatDimAngle(sweep, V.afmt) : angleText(sweep, units), value = dimTextOf(e, measure);
+    const measure = V.afmt ? formatDimAngle(sweep, V.afmt) : angleText(sweep, units);
+    // a tolerance in degrees (AutoCAD writes no alternate value on angles)
+    const value = V.tol ? composeDimText({ n: (sweep * 180) / Math.PI, core: measure, tol: V.tol, override: e.text || null,
+      base: { kind: "dec", unit: "mm", prec: V.afmt?.prec ?? units?.anglePrecision ?? 2, trim: true, mark: "°" } }) : dimTextOf(e, measure);
     const t = readable(G.arcPoint(e.c, R, m), m - Math.PI / 2, h, value, 0);
     // keep the text outside the arc whichever way it reads
     const out = { x: Math.cos(m), y: Math.sin(m) };
@@ -561,13 +588,12 @@ export function dimGeometry(e, units) {
     const u = G.mul(v, 1 / L), s0 = V.fxl >= 0 ? Math.max(exo, L - V.fxl) : exo;
     (i ? P.ext2 : P.ext1).segs.push([G.add(p, G.mul(u, s0)), G.add(q, G.mul(u, over))]);
   });
-  const measure = dimValue(e, len, units);
-  const value = dimTextOf(e, measure);
+  const { measure, value } = dimTexts(e, V, len, units);
   const D = G.dist(d1, d2);
   const u = D > 1e-9 ? G.normalize(G.sub(d2, d1)) : d;
   const at = (t) => G.add(d1, G.mul(u, t));
   const ru = Math.atan2(u.y, u.x);
-  const tw = dimTextWidth(value, h, !!stack);
+  const tw = dimTextWidth(value, h, !!stack, V.tfac);
   const flatDim = Math.abs(Math.sin(ru)) < 1e-6;
   // text direction: aligned with the dimension line, horizontal, or ISO (aligned inside, horizontal outside)
   const horizFor = (inside) => !V.legacy && (V.talign === "horizontal" || (V.talign === "iso" && !inside));
@@ -632,7 +658,14 @@ export function dimGeometry(e, units) {
     // centred on the line (DIMTAD 0), and horizontal text on a sloping or vertical line, break the line around the text
     const centred = !V.legacy && (V.tad === 0 || (horizFor(textIn) && !flatDim));
     if (V.legacy) text = readable(B, rot, h, value);
-    else if (centred) {
+    else if (value.includes("\n") && !centred) {
+      // the alternate value below the primary one: the value over the line, the alternate value under it (as AutoCAD),
+      // each clear of the line by the gap, tolerance stacks included: the two lines are spaced to fit (ls, × the height)
+      const [l1, l2] = value.split("\n");
+      const f = V.tfac > 0 ? V.tfac : 1, j = V.tol?.j ?? 1;
+      const b1 = Math.max(0.2, tolReach(l1, f, j).below), a2 = tolReach(l2, f, j).above;
+      text = { p: G.add(B, G.mul(up, gapT + b1 * h)), h, rot: rotT, value, hAlign: "center", vAlign: "baseline", ls: (2 * gapT) / h + b1 + a2 + 0.718 };
+    } else if (centred) {
       text = { p: B, h, rot: rotT, value, hAlign: "center", vAlign: "middle" };
       brk = [t - alongT / 2 - gapT, t + alongT / 2 + gapT];
     } else {

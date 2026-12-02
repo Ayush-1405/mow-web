@@ -204,6 +204,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | Not done: Alternate Units and Tolerances (part 2); leader arrowhead; baseline spacing, break, jog and arc-length settings (their commands are not built); annotative; DIMLTYPE / DIMLTEX / DIMFXL / DIMTFILL in AutoCAD's extended data. To check with the Owner: AutoCAD's own dot and tick sizes (DIMENSION_STYLES.md). | DIMENSION_STYLES.md |
 | Totals | Node: 495 tests, 490 pass, 5 TODO, 0 fail. Browser: see TEST_REPORT §27. Commands verified: 114 / 280 = 40.6 % (-DIMSTYLE added). |
 
+## Batch "Dimension Style Manager", part 2: Alternate Units and Tolerances (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| **Tolerances:** Symmetrical (±), Deviation (stacked +upper over -lower), Limits (value + upper over value - lower), Basic (the frame). Precision; height (DIMTFAC); vertical position (DIMTOLJ); alignment on separators or signs (DIMTALN); zero suppression. A negative lower value is written with a plus, an exact zero as 0. Angles get tolerances in degrees. **Alternate units:** value × multiplier in [brackets], after or below the value; format, precision, rounding, prefix / suffix, zeros; the alternate value's own tolerance. Text above the line moves clear of a stack; with the alternate value below, the lines are spaced so both clear the line. None, or unticking, keeps the values (as AutoCAD keeps DIMTP / DIMTM). The dimension's own text: `<>` = value with tolerance, `[]` = alternate value. | `tests/studio_dimtol.test.mjs` (10 tests) |
+| **The two tabs** (with the live preview); **Properties:** Tolerance, upper / lower and Alt units per dimension; **typed:** DIMTOL, DIMLIM, DIMTP, DIMTM, DIMTDEC, DIMTFAC, DIMALT, DIMALTF, DIMALTD. Screen and PDF draw the stacks. **DXF:** the variables in the DIMSTYLE table, stacks as `\S+^-;`, out and back. **Import:** a DXF style's tolerances and alternate units are read; a DWG's drawn tolerance stays after the live value. | `dev/e2e_dimtol.mjs` (24 checks); DIMENSION_STYLES.md |
+| **Fixed (a part 1 mistake):** DIMZIN for feet-inch styles wrote 0 and 3 swapped, and decimal styles got a feet part. | `tests/studio_dimtol.test.mjs` |
+| **Not done:** alternate sub-units; Windows desktop format; the alternate tolerance's 0 feet / 0 inches; DIMTALN in DXF (it has no group code). **To check in AutoCAD:** `\X` in DIMPOST, zero deviation written as 0, plain text without tolerance, alternate tolerance precision 2 to start (DIMENSION_STYLES.md). | DIMENSION_STYLES.md |
+| Totals | Node: 505 tests, 500 pass, 5 TODO, 0 fail. Browser: every suite and samples 1–4 pass (TEST_REPORT §28). Commands verified: 114 / 280 = 40.6 % (no new commands; 9 variables). |
+
 ## Decisions taken in this session
 
 - **Before Phase 7, the Studio copies AutoCAD's editing screens** (the Owner, 2026-12-02): text editing in place, then the
@@ -282,8 +292,8 @@ See OFFICE_STYLE_REFERENCE.md.
 6. ~~**Selection:** fence, polygon, previous, select similar, quick select~~ **done 2026-12-02** (SELECTION.md). Open: lasso,
    selection cycling, named selection sets, FILTER, multifunction grips.
 6a. **Work like AutoCAD (the Owner's request, 2026-12-02), before Phase 7:** ~~(A) editing text in place by double-click~~
-   **done 2026-12-02** (TEXT_EDITING.md); (B) AutoCAD's Dimension Style Manager with its Modify tabs: **part 1 done
-   2026-12-02** (DIMENSION_STYLES.md; part 2 = Alternate Units and Tolerances); (C) the Text Style and
+   **done 2026-12-02** (TEXT_EDITING.md); ~~(B) AutoCAD's Dimension Style Manager with its Modify tabs~~ **done
+   2026-12-02** (DIMENSION_STYLES.md; part 1 the manager and five tabs, part 2 Alternate Units and Tolerances); (C) the Text Style and
    Layer Properties Manager laid out like AutoCAD's; (D) the other double-click editors (attributes, hatch, polyline).
 7. Then Phases 7 (architecture) and 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
@@ -296,6 +306,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

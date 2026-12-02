@@ -417,6 +417,84 @@ V("DIMRND", "Dimensions", {
   parse: (t, env) => parseLen(t, env),
   set: (env, v, tx) => setFmt(env, tx, { rnd: v / roundUnitMm(fmtOf(env)) }),
 });
+// tolerances (Tolerances tab): kept while off, as AutoCAD keeps DIMTP / DIMTM with DIMTOL 0
+const tolOf = (env) => {
+  const t = dimSt(env).tol;
+  if (t) return t;
+  const f = fmtOf(env);
+  return { m: "dev", up: 0, lo: 0, prec: f.kind === "dec" || f.kind === "sci" || f.kind === "eng" ? f.prec : 4, off: true };
+};
+const tolOn = (env, m) => { const t = dimSt(env).tol; return !!t && !t.off && (m === "lim" ? t.m === "lim" : t.m !== "lim"); };
+/** DIMTOL 1 writes ± when DIMTP = DIMTM, otherwise the two deviations (as AutoCAD). */
+const devOrSym = (t) => (Math.abs(t.up - t.lo) < 1e-12 ? "sym" : "dev");
+const setTol = (env, tx, patch) => {
+  const t = { ...tolOf(env), ...patch };
+  for (const k of Object.keys(t)) if (t[k] === undefined) delete t[k];
+  if (!t.off && t.m !== "lim") t.m = devOrSym(t);
+  setDim(env, tx, { tol: t });
+};
+V("DIMTOL", "Dimensions", {
+  type: "bool", scope: "drawing", def: 0, range: "0 or 1",
+  desc: "Tolerances", effect: "New dimensions write their tolerance after the value: ±DIMTP when DIMTP = DIMTM, otherwise +DIMTP over -DIMTM. Turns DIMLIM off.",
+  get: (env) => (tolOn(env, "dev") ? 1 : 0), parse: parseBool,
+  set: (env, v, tx) => (v ? setTol(env, tx, { off: undefined, m: "dev" }) : tolOn(env, "dev") ? setTol(env, tx, { off: true }) : undefined),
+});
+V("DIMLIM", "Dimensions", {
+  type: "bool", scope: "drawing", def: 0, range: "0 or 1",
+  desc: "Dimension limits", effect: "New dimensions write the largest and smallest sizes (value + DIMTP over value - DIMTM) instead of the value. Turns DIMTOL off.",
+  get: (env) => (tolOn(env, "lim") ? 1 : 0), parse: parseBool,
+  set: (env, v, tx) => (v ? setTol(env, tx, { off: undefined, m: "lim" }) : tolOn(env, "lim") ? setTol(env, tx, { off: true }) : undefined),
+});
+V("DIMTP", "Dimensions", {
+  type: "real", scope: "drawing", def: 0, range: "a number (in the unit dimensions are written in)",
+  desc: "Plus tolerance", effect: "The upper tolerance (DIMTOL) or what is added for the upper limit (DIMLIM).",
+  get: (env) => tolOf(env).up, format: (v) => num(v), parse: (t) => parseReal(t, { min: -1e9, max: 1e9 }),
+  set: (env, v, tx) => setTol(env, tx, { up: v }),
+});
+V("DIMTM", "Dimensions", {
+  type: "real", scope: "drawing", def: 0, range: "a number (in the unit dimensions are written in); written with a minus sign",
+  desc: "Minus tolerance", effect: "The lower tolerance (DIMTOL) or what is taken off for the lower limit (DIMLIM).",
+  get: (env) => tolOf(env).lo, format: (v) => num(v), parse: (t) => parseReal(t, { min: -1e9, max: 1e9 }),
+  set: (env, v, tx) => setTol(env, tx, { lo: v }),
+});
+V("DIMTDEC", "Dimensions", {
+  type: "int", scope: "drawing", def: 2, range: "0 to 8 decimal places (fractions: 1/2^n inch, 0 to 6)",
+  desc: "Tolerance precision", effect: "Decimal places of the tolerances of new dimensions.",
+  get: (env) => tolOf(env).prec, parse: (t) => parseInt_(t, 0, 8), set: (env, v, tx) => setTol(env, tx, { prec: v }),
+});
+V("DIMTFAC", "Dimensions", {
+  type: "real", scope: "drawing", def: 1, range: "a number > 0, up to 10",
+  desc: "Tolerance and fraction height", effect: "Height of tolerances and stacked fractions against the dimension text.",
+  get: (env) => (dimSt(env).tfac > 0 ? dimSt(env).tfac : 1), format: (v) => num(v), parse: (t) => parseReal(t, { min: 0, minExclusive: true, max: 10 }),
+  set: (env, v, tx) => setDim(env, tx, { tfac: v === 1 ? undefined : v }),
+});
+// alternate units (Alternate Units tab): kept while off
+const altOf = (env) => {
+  const a = dimSt(env).alt;
+  if (a) return a;
+  const f = fmtOf(env), mm = f.kind === "dec" || f.kind === "sci" ? MM_PER_UNIT[f.unit] : 25.4, metric = !(mm === 25.4 || mm === 304.8);
+  return metric ? { f: mm / 25.4, fmt: { kind: "dec", prec: 2 }, off: true } : { f: mm, fmt: { kind: "dec", prec: 0 }, off: true };
+};
+const setAlt = (env, tx, patch) => { const a = { ...altOf(env), ...patch }; if (!a.off) delete a.off; setDim(env, tx, { alt: a }); };
+V("DIMALT", "Dimensions", {
+  type: "bool", scope: "drawing", def: 0, range: "0 or 1",
+  desc: "Alternate units", effect: "New dimensions also write the value × DIMALTF in [brackets] (inches beside millimetres, or the other way).",
+  get: (env) => (dimSt(env).alt && !dimSt(env).alt.off ? 1 : 0), parse: parseBool,
+  set: (env, v, tx) => setAlt(env, tx, { off: v ? undefined : true }),
+});
+V("DIMALTF", "Dimensions", {
+  type: "real", scope: "drawing", def: 1 / 25.4, range: "a number > 0 (a new millimetre drawing: 1/25.4, inches beside millimetres; AutoCAD's imperial template: 25.4)",
+  desc: "Alternate unit multiplier", effect: "The alternate value is the written value times this (0.03937 for inches beside millimetres, 25.4 the other way).",
+  get: (env) => altOf(env).f, format: (v) => num(v), parse: (t) => parseReal(t, { min: 0, minExclusive: true }),
+  set: (env, v, tx) => setAlt(env, tx, { f: v }),
+});
+V("DIMALTD", "Dimensions", {
+  type: "int", scope: "drawing", def: 2, range: "0 to 8 decimal places (fractions: 1/2^n inch, 0 to 6)",
+  desc: "Alternate unit precision", effect: "Decimal places (or the smallest fraction) of the alternate value.",
+  get: (env) => { const f = altOf(env).fmt; return f.kind === "arch" || f.kind === "frac" ? Math.round(Math.log2(f.den)) : f.prec ?? 2; },
+  parse: (t, env) => { const f = altOf(env).fmt; return parseInt_(t, 0, f.kind === "arch" || f.kind === "frac" ? 6 : 8); },
+  set: (env, v, tx) => { const f = altOf(env).fmt; setAlt(env, tx, { fmt: { ...f, ...(f.kind === "arch" || f.kind === "frac" ? { den: 2 ** v } : { prec: v }) } }); },
+});
 V("DIMASSOC", "Dimensions", {
   type: "enum", scope: "drawing", def: 2, range: "2 = associative, 1 = not associative",
   desc: "Associative dimensions", effect: "2: a dimension whose points were picked with an object snap follows the object when it changes. 1: new dimensions stay where they are drawn.",
