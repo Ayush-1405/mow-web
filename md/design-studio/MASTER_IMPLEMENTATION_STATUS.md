@@ -4,15 +4,15 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-01**. Branch `studio-text-styles` (worktree `wt-office`) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-02**. Branch `studio-shortcuts` (worktree `wt-keys`) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
-import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, and this batch (text styles and fonts).
+import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, and this batch (keyboard shortcuts).
 
 ## Honest position
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
-- Verified command coverage is **72 / 274 = 26.3 %**.
+- Verified command coverage is **82 / 277 = 29.6 %**.
 - 3D, architecture, furniture engineering, manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
@@ -22,7 +22,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | # | Phase | Status | Notes |
 |---|---|---|---|
 | 0 | Research / audit, register, fixtures | **VERIFIED** | Matrix, computed command register, §44 dataset tests, command sweep (node and browser). |
-| 1 | Workspace, ribbon, properties, command line, tabs, status | **PARTIAL** (core verified) | Missing: docking/floating palettes, clean screen, customisable toolbars, full §6 shortcut set. |
+| 1 | Workspace, ribbon, properties, command line, tabs, status | **PARTIAL** (core verified) | §6 shortcut engine, clean screen, command line hide, F1 / F2 done (2026-12-02). Missing: docking/floating palettes, customisable toolbars, tool palettes (Ctrl+3), design content (Ctrl+2). |
 | 2 | Precision geometry, drawing, selection, coordinates, units, transforms, undo, persistence | **VERIFIED** (2D) | UCS and 3D input come later. |
 | 3 | Drafting productivity: editing, snaps, tracking, dynamic input, grips, shortcuts, variables | **PARTIAL** | Editing set verified. Missing: dynamic input, SETVAR / system variables, multifunction grips, more snaps (EXT, PAR, APP, NOD, GCE, FROM, M2P). |
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
@@ -121,6 +121,18 @@ See OFFICE_STYLE_REFERENCE.md.
 | Fixed: the office reference said Candara for dimensions; the file says SSParis (the style is only *named* "canadra") | OFFICE_STYLE_REFERENCE.md |
 | Totals | Node: 334 tests, 329 pass, 5 TODO, 0 fail. Browser: all suites pass (TEST_REPORT §19). |
 
+## Batch "Keyboard shortcuts (§6)" (2026-12-02)
+
+| Item | Evidence |
+|---|---|
+| `core/shortcuts.js`: one configurable map from keys to actions. Chords come from keyboard events: modifiers in a fixed order, Mac Cmd counts as Ctrl, letters and digits by position, AltGr characters treated as typing. The place decides (drawing / command line empty or with text / field / dialog), so typing and text editing are never taken over. | `tests/studio_shortcuts.test.mjs` (14 tests) |
+| The §6 table: 23 of 30 rows work. F4, F5, F6, F12 and Ctrl+2 / 3 / 4 keep their key and explain what is not built. Keys the browser keeps (Ctrl+N, Ctrl+Tab… from Chromium's reserved list) have substitutes: Alt+N, Ctrl+F6 / Ctrl+Shift+F6, Alt+F11. | Node + `dev/e2e_shortcuts.mjs` |
+| Profiles: new (copy of the one in use), switch, delete, add / remove keys, conflict → Replace, reset one / all, stored data cleaned; kept in this browser. Editor: Tools › Keyboard shortcuts or CUI. Searchable reference: Help › Keyboard and mouse reference. Menus and tooltips show the profile's keys. | Same |
+| New commands: CUTCLIP (Ctrl+X), COPYBASE (Ctrl+Shift+C), PASTEBLOCK (Ctrl+Shift+V, block `A$C…`), PROPERTIES (PR, MO), CLEANSCREENON / OFF (Ctrl+0), COMMANDLINE / COMMANDLINEHIDE (Ctrl+9; typing still works in a floating line), TEXTSCR (F2). F1 opens help on the running command. | Node, command sweep (node + browser) |
+| Shift held while giving a point reverses ortho; ortho and polar tracking exclusive; Up / Down recall typed commands from over the drawing; Ctrl+S / Ctrl+P / F-keys work from a field | Browser |
+| Fixed: the matrix said Ctrl+N works. In a normal browser tab the browser opens a new window instead, and the earlier test could not see that (DevTools keys reach the page directly). Alt+N is now the key that always works. | KEYBOARD_SHORTCUTS.md |
+| Totals | Node: 358 tests, 353 pass, 5 TODO, 0 fail. Browser: e2e_shortcuts 56/56, command sweep 84/84, all earlier suites pass (TEST_REPORT §20). |
+
 ## Decisions taken in this session
 
 - **Calculations are accepted wherever a value is typed** (spec §15). The earlier rule "never evaluates expressions" becomes
@@ -163,6 +175,15 @@ See OFFICE_STYLE_REFERENCE.md.
   SSParis (dimension numbers) is missing on the test laptop: the Owner decides whether to install it or pick another font.
 - **The PDF does not embed variable fonts** (Bahnschrift): the file holds every weight and width, and a PDF reader would show
   the regular one. Such text is printed in Helvetica at the real font's width.
+- **Keys the browser keeps get substitutes instead of being fought.** In a normal tab Chromium never passes Ctrl+N, Ctrl+T,
+  Ctrl+W, Ctrl+Tab and their Shift forms to a page. The Studio refuses them in the editor and gives each action a key that
+  always works (Alt+N, Ctrl+F6, Alt+F11). In an installed-app window the AutoCAD keys work too.
+- **F11 is object snap tracking (AutoCAD), not browser full screen.** Full screen stays on the header button and View menu.
+- **Shortcut profiles live in the browser's preferences** (per computer), like the other Studio preferences. They are not on
+  the server.
+- **Hiding the command line never stops typing.** When hidden, the input floats over the drawing while a command runs or
+  something is typed. Dynamic input (fields at the cursor, F12) is not built yet.
+- **CUI stays an excluded AutoCAD command** (it customises ribbon, menus and keys). Typing CUI opens the keyboard part only.
 - **Install of the ezdxf checker was refused** by the session's safety rules. The independent check is left to the Owner or
   designers opening exported files in AutoCAD.
 
@@ -172,8 +193,8 @@ See OFFICE_STYLE_REFERENCE.md.
    designer opens an exported DXF in AutoCAD, and 2–3 real AutoCAD-saved DXFs go into `design-samples/dxf`.
 2. ~~Phase 5 — Paper layouts, viewports, scales, vector PDF, batch plot~~ **done 2026-12-01**, see PLOT_PDF_REPORT.md. Open items:
    the company's own title block (needs the file); a printed sheet measured with a scale rule (needs a printer).
-3. **§6 shortcut engine:** a central configurable map with profiles, conflict detection and a searchable reference. Add F1, F2,
-   F12 and Ctrl+P, X, 1, 9, 0. F11 and Ctrl+Tab are reserved by the browser, so they get tested substitutes.
+3. ~~§6 shortcut engine~~ **done 2026-12-02**, see KEYBOARD_SHORTCUTS.md. Open: F4 / F5 / F6 / F12 and Ctrl+2 / 3 / 4 need
+   their features (3D, isometric drafting, dynamic input, palettes); Firefox / Safari; a person trying the keys in a real window.
 4. **§24 system variables:** typed registry plus SETVAR for the settings that already exist (OSMODE, ORTHOMODE, GRIDMODE,
    SNAPMODE, POLARANG, LUNITS, LUPREC, DIMTXT, DIMASZ, CURSORSIZE…).
 5. **Remaining draw commands:** POINT, DIVIDE, MEASURE, XLINE, RAY, DONUT, REVCLOUD, REGION/BOUNDARY, TABLE, WIPEOUT. Also
@@ -189,6 +210,6 @@ npm test                                          # all node tests
 npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio harness (fake API, no real data)
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
-node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs
+node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

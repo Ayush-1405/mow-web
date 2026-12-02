@@ -167,3 +167,18 @@
 .mds-home-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
 .mds-desktop-note { display: none; }
 @media (max-width: 900px) { .mds-desktop-note { display: block; } }
+
+/* keyboard shortcuts (spec §6): reference, editor, clean screen, hidden command line */
+.mds-search { width: 100%; box-sizing: border-box; margin-bottom: 8px; background: #14171b; color: var(--c-text); border: 1px solid var(--c-border); border-radius: 3px; padding: 5px 8px; }
+.mds-search:focus { outline: none; border-color: var(--c-accent); }
+.mds-table th.mds-group { text-align: left; color: var(--c-accent); padding-top: 10px; }
+.mds-kbd.reserved { border-style: dashed; color: var(--c-soft); }
+.mds-kbd-x { background: none; border: 0; color: var(--c-soft); cursor: pointer; padding: 0 0 0 4px; font-size: 10px; }
+.mds-kbd-x:hover { color: var(--c-err); }
+.mds-btn.small { padding: 1px 7px; font-size: 11px; margin-left: 4px; }
+.mds-tag.planned { color: var(--c-warn); }
+.mds-capture { border: 1px dashed var(--c-accent); background: var(--c-accent-bg); padding: 8px 10px; margin-bottom: 8px; border-radius: 4px; }
+.mds-capture:focus { outline: 2px solid var(--c-accent); }
+.mds-cmd.hidden { height: 0; border: 0; background: none; position: relative; z-index: 15; overflow: visible; }
+.mds-cmd.hidden .mds-cmd-row { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: min(760px, 92%); background: rgba(29, 33, 39, 0.94); border: 1px solid var(--c-border); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+.mds-cmd.hidden.idle .mds-cmd-row { opacity: 0; pointer-events: none; }

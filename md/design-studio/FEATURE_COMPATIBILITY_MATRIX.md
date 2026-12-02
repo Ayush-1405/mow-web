@@ -15,9 +15,9 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 
 | Measure | Numerator / denominator | % | How measured |
 |---|---|---|---|
-| Commands (§4) | **67 / 274** applicable | **24.5 %** | Registry. 16 more commands are excluded (desktop-only or proprietary services; reasons listed). PAN and REGEN are built, but no browser test can see their effect. |
+| Commands (§4) | **82 / 277** applicable | **29.6 %** | Registry. 16 more commands are excluded (desktop-only or proprietary services; reasons listed). PAN and REGEN are built, but no browser test can see their effect. |
 | Spec §44 math dataset | **15 / 20** rows pass (§44 numbers 1–14 and 16; 3 and 4 are one test, 7 and 8 are one test) | 75 % | `tests/studio_math_dataset.test.mjs`. Rows 15, 17, 18, 19 and 20 are reported as TODO because 3D, furniture rules, walls and materials do not exist yet. |
-| §6 shortcut table (30 rows) | **13 / 30** working | 43 % | F3, F7, F8, F9, F10, Ctrl+N, O, S, Z, Y, A, C, V. See §6 below. |
+| §6 shortcut table (30 rows) | **23 / 30** working | 77 % | All but F4, F5, F6, F12, Ctrl+2, 3, 4 (features not built; the keys explain that). Ctrl+N and Ctrl+Tab are kept by the browser in a normal tab: Alt+N and Ctrl+F6 always work. See KEYBOARD_SHORTCUTS.md. |
 | §24 system variables | 0 / 57 named | 0 % | No SETVAR or variable registry yet. Settings exist as dialog preferences (snaps, polar, grid, units, dimension style). |
 | File formats (§26) | 2 import (DWG, DXF) / 1 export (DXF) | — | DWG import verified on 4 company drawings. DXF import and export verified (see DXF_COMPATIBILITY_REPORT.md), but **not yet opened in AutoCAD itself**. PDF, SVG, OBJ, STL, glTF and STEP are not started. |
 | 3D (§30–32), furniture (§35–37), Staff Pilot flow (§39–40), rendering (§38) | 0 | 0 % | Not started. |
@@ -29,11 +29,11 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | 1–2 | Product scope, research | PARTIALLY_IMPLEMENTED | AutoCAD behaviour is followed command by command (see CAD_COMMAND_REFERENCE.md). No proprietary code or icons are used. | Per-command research record (§2 list) exists only for built commands. |
 | 3 | Audit | VERIFIED_WORKING | This file and the registry. Statuses are computed, not claimed. | Re-run the generator after each batch. |
 | 4 | Command register | VERIFIED_WORKING | `cad-command-registry.json`: 290 commands; status, aliases, evidence and exclusion reasons. | Per-command options and system variables in the JSON. |
-| 5 | Workspace | PARTIALLY_IMPLEMENTED | Header, menu bar, ribbon, drawing tabs, properties panel, command line and history, Model/Layout tabs (layouts disabled), status bar, dark/light canvas, crosshair size, unsaved indicator, a separate undo stack per drawing. Browser-tested. | Dockable or floating palettes, clean-screen mode, customisable toolbars, grip/pickbox size settings, tool palettes, navigation cube. |
-| 6 | Shortcuts | PARTIALLY_IMPLEMENTED | Typing goes to the command line and fields are respected. Esc cancels or clears; Enter/Space confirms or repeats; Del erases. F3, F7, F8, F9, F10 work. Ctrl+N, O, S, Z, Y, A, C, V work. | F1, F2, F4, F5, F6, F11 (browser fullscreen key: needs a substitute), F12; Ctrl+P, X, Shift+S, Shift+C, Shift+V, Tab, 0–9; arrow-key command history; Tab field cycling; configurable profiles with conflict detection; searchable reference. |
+| 5 | Workspace | PARTIALLY_IMPLEMENTED | Header, menu bar, ribbon, drawing tabs, properties panel, command line and history, Model/Layout tabs (layouts disabled), status bar, dark/light canvas, crosshair size, unsaved indicator, a separate undo stack per drawing. Clean screen (Ctrl+0), command line hide (Ctrl+9) and expanded history (F2), Properties on / off (Ctrl+1). Browser-tested. | Dockable or floating palettes, customisable toolbars, grip/pickbox size settings, tool palettes, navigation cube. |
+| 6 | Shortcuts | PARTIALLY_IMPLEMENTED (engine verified) | One central configurable map (`studio/core/shortcuts.js`): the key's place decides (drawing / command line / field / dialog), so typing, AltGr characters and text-editing keys are never taken over. Profiles with conflict detection, Replace, per-action and full reset, kept in the browser. Browser-kept keys refused, with substitutes (Alt+N, Ctrl+F6 / Ctrl+Shift+F6, Alt+F11). Searchable reference (Help › Keyboard and mouse reference); editor (Tools › Keyboard shortcuts, CUI). 23 of 30 §6 keys; Esc, Enter, Space, Del, Up / Down (also from the drawing), Tab suggestions, Shift held = temporary ortho, right-click menu; ortho and polar exclusive. Node: `studio_shortcuts.test.mjs`; browser: `e2e_shortcuts.mjs` (real key events in Edge). | F4, F5 (isometric), F6, F12 and Tab between dynamic fields (dynamic input); Ctrl+2 / 3 / 4 palettes; Ctrl+click part of an object; Firefox and Safari; a person pressing the keys in a real window (the test's keys reach the page directly, so it cannot show which keys the browser keeps). |
 | 7 | Command line | VERIFIED_WORKING (core) | State-machine engine (generators): aliases, options, prompts, history, repeat, cancel, preview. Toolbar, menu and typed input all use the same commands; there is no eval. The command sweep covers every built command by name. | Transparent commands ('ZOOM inside a command), autocomplete list, temporary snap overrides typed at a prompt (END, MID…). |
 | 8 | Draw commands | PARTIALLY_IMPLEMENTED | Verified: LINE, PLINE (incl. arcs), RECTANG, CIRCLE (C/R, D, 2P, 3P), ARC (3P, centre), ELLIPSE (incl. arc), SPLINE (fit), POLYGON, HATCH, TEXT, MTEXT. | POINT, XLINE, RAY, MLINE, DONUT, REGION, BOUNDARY, GRADIENT, WIPEOUT, REVCLOUD, TABLE, DIVIDE, MEASURE, HELIX. Missing options: circle TTR; arc start-end-radius; rectangle chamfer/fillet/rotation; polyline width. |
-| 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies). | ALIGN, ARRAYPATH and associative arrays, PEDIT, SPLINEDIT, HATCHEDIT, MATCHPROP, OVERKILL, REVERSE, DRAWORDER, GROUP, COPYBASE, PASTEBLOCK, PASTEORIG, BREAKATPOINT. Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
+| 9 | Modify commands | PARTIALLY_IMPLEMENTED | Verified: MOVE, COPY, ROTATE, SCALE (incl. reference), MIRROR, OFFSET, TRIM, EXTEND, FILLET (incl. polyline), CHAMFER (distance, angle, polyline), STRETCH, LENGTHEN, BREAK, JOIN, EXPLODE, ERASE, ARRAY (rectangular and polar copies), CUTCLIP, COPYBASE, PASTEBLOCK. | ALIGN, ARRAYPATH and associative arrays, PEDIT, SPLINEDIT, HATCHEDIT, MATCHPROP, OVERKILL, REVERSE, DRAWORDER, GROUP, PASTEORIG, BREAKATPOINT. Rotate with a reference angle. Non-uniform scaling of a circle into an ellipse. |
 | 10 | Selection and grips | PARTIALLY_IMPLEMENTED | Pick, window, crossing, Shift-remove, ALL; grips on line ends, vertices, centres and dimensions (drag). Browser-tested. | Polygon window, fence, lasso, previous/last, cycling, select similar, quick filters, groups; multifunction grips (rotate, scale, mirror, add vertex). |
 | 11 | Snaps and tracking | PARTIALLY_IMPLEMENTED | Endpoint, midpoint, centre, quadrant, intersection, insertion, perpendicular, tangent, nearest; polar and object snap tracking. Browser-tested. | Geometric centre, node, apparent intersection, extension, parallel, none; mid-between-2-points; FROM; per-pick override typed at a prompt. |
 | 12 | Grid, ortho, polar, dynamic input | PARTIALLY_IMPLEMENTED | Grid, grid snap, ortho, polar (5–90°). | Isometric snap, extra polar angles, dynamic input (pointer and dimension fields, Tab). |
@@ -70,7 +70,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 
 <!-- COMMANDS:START -->
 <!-- generated by frontend/dev/build_command_registry.mjs — do not edit by hand -->
-**Verified command coverage: 73 / 274 applicable commands = 26.6%** (reference list 290; excluded 16; implemented but not fully verified 2; not started 199).
+**Verified command coverage: 82 / 277 applicable commands = 29.6%** (reference list 293; excluded 16; implemented but not fully verified 2; not started 193).
 
 | Command | Aliases (ours) | Category | § | Status | Evidence / note |
 |---|---|---|---|---|---|
@@ -135,11 +135,11 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | GROUP |  | Modify | 9 | NOT_STARTED |  |
 | UNGROUP |  | Modify | 9 | NOT_STARTED |  |
 | GROUPEDIT |  | Modify | 9 | NOT_STARTED |  |
-| COPYBASE |  | Clipboard | 9 | NOT_STARTED |  |
-| COPYCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_commands.test.mjs, studio_command_sweep.test.mjs, studio_blocks.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
-| CUTCLIP |  | Clipboard | 9 | NOT_STARTED |  |
-| PASTECLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
-| PASTEBLOCK |  | Clipboard | 9 | NOT_STARTED |  |
+| COPYBASE |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| COPYCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_commands.test.mjs, studio_shortcuts.test.mjs, studio_command_sweep.test.mjs, studio_blocks.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| CUTCLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| PASTECLIP |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_blocks.test.mjs, studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
+| PASTEBLOCK |  | Clipboard | 9 | VERIFIED_WORKING | unit: studio_shortcuts.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | PASTEORIG |  | Clipboard | 9 | NOT_STARTED |  |
 | UNDO | U | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_phase4a.mjs, e2e_studio.mjs |
 | REDO |  | Edit | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs, studio_commands.test.mjs; browser: e2e_command_sweep.mjs, e2e_studio.mjs |
@@ -238,7 +238,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | LTSCALE |  | Layers | 20 | NOT_STARTED |  |
 | LWEIGHT |  | Layers | 20 | NOT_STARTED | equivalent: Layer manager / Properties lineweight |
 | COLOR |  | Layers | 20 | NOT_STARTED | equivalent: Properties panel colour |
-| PROPERTIES |  | Layers | 20 | NOT_STARTED | equivalent: Properties panel (Ctrl+1) |
+| PROPERTIES | PR, MO, PROPS | Layers | 20 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | BLOCK | B | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
 | INSERT | I | Blocks | 21 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_phase3c.mjs, e2e_command_sweep.mjs |
 | BEDIT |  | Blocks | 21 | NOT_STARTED |  |
@@ -260,7 +260,8 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | 3DORBIT |  | View | 23 | NOT_STARTED |  |
 | NAVVCUBE |  | View | 23 | NOT_STARTED |  |
 | VPORTS |  | View | 23 | NOT_STARTED |  |
-| CLEANSCREENON |  | View | 5 | NOT_STARTED |  |
+| CLEANSCREENON |  | View | 5 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| CLEANSCREENOFF |  | View | 5 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SETVAR |  | Settings | 24 | NOT_STARTED |  |
 | OPTIONS |  | Settings | 5 | NOT_STARTED |  |
 | NEW |  | File | 25 | NOT_STARTED |  |
@@ -347,7 +348,9 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | CAMERA |  | Rendering | 38 | NOT_STARTED |  |
 | RENDER |  | Rendering | 38 | NOT_STARTED |  |
 | HELP | ? | Help | 6 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| COMMANDLINE |  | Workspace | 7 | NOT_STARTED | equivalent: always-visible command line |
+| COMMANDLINE |  | Workspace | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| COMMANDLINEHIDE |  | Workspace | 7 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| TEXTSCR |  | Workspace | 6 | VERIFIED_WORKING | unit: studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | APPLOAD |  | Excluded |  | NOT_APPLICABLE | loads desktop plug-in binaries; no third-party code runs in the browser workspace |
 | ARX |  | Excluded |  | NOT_APPLICABLE | ObjectARX C++ plug-ins are desktop-only |
 | NETLOAD |  | Excluded |  | NOT_APPLICABLE | .NET assemblies are desktop-only |
@@ -356,7 +359,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | VLISP |  | Excluded |  | NOT_APPLICABLE | AutoLISP editor; arbitrary code is not allowed (spec §7, §42) |
 | SHELL |  | Excluded |  | NOT_APPLICABLE | operating-system shell access is not allowed (spec §7) |
 | SCRIPT |  | Excluded |  | NOT_APPLICABLE | free-form scripts are excluded; a restricted command script is planned under §42 instead |
-| CUI |  | Excluded |  | NOT_APPLICABLE | desktop interface customisation file; replaced by in-app shortcut / alias profiles (§6) |
+| CUI |  | Excluded |  | NOT_APPLICABLE | desktop interface customisation file (ribbon, toolbars, menus, keys); its keyboard part is the Studio's Keyboard shortcuts dialog with profiles (typing CUI opens it, §6) |
 | ACTRECORD |  | Excluded |  | NOT_APPLICABLE | desktop action macro recorder (arbitrary replay); not planned |
 | SHAREVIEW |  | Excluded |  | NOT_APPLICABLE | Autodesk cloud service |
 | TRACE |  | Excluded |  | NOT_APPLICABLE | Autodesk cloud collaboration service |

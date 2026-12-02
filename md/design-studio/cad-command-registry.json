@@ -1,13 +1,13 @@
 {
   "summary": {
-    "generated": "2026-12-01",
-    "referenceCommands": 290,
-    "applicable": 274,
+    "generated": "2026-12-02",
+    "referenceCommands": 293,
+    "applicable": 277,
     "excluded": 16,
-    "verified": 73,
+    "verified": 82,
     "implementedUnverified": 2,
-    "notStarted": 199,
-    "verifiedCoveragePercent": 26.6,
+    "notStarted": 193,
+    "verifiedCoveragePercent": 29.6,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -1377,18 +1377,23 @@
     {
       "command": "COPYBASE",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "COPYBASE",
       "studioAliases": [],
       "category": "Clipboard",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Copy the selection to the clipboard with a base point (Ctrl+Shift+C): pasting places that point.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_shortcuts.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1401,12 +1406,13 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Copy the selection to the clipboard.",
+      "help": "Copy the selection to the clipboard (Ctrl+C).",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
           "tests/studio_blocks.test.mjs",
           "tests/studio_commands.test.mjs",
+          "tests/studio_shortcuts.test.mjs",
           "tests/studio_command_sweep.test.mjs",
           "tests/studio_blocks.test.mjs (clipboard carries block definitions)"
         ],
@@ -1419,18 +1425,23 @@
     {
       "command": "CUTCLIP",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "CUTCLIP",
       "studioAliases": [],
       "category": "Clipboard",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Cut the selection to the clipboard (Ctrl+X): copied, then erased in one undo step.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_shortcuts.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -1443,11 +1454,12 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Paste the clipboard at an insertion point.",
+      "help": "Paste the clipboard at an insertion point (Ctrl+V).",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
           "tests/studio_blocks.test.mjs",
+          "tests/studio_shortcuts.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -1459,18 +1471,23 @@
     {
       "command": "PASTEBLOCK",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "PASTEBLOCK",
       "studioAliases": [],
       "category": "Clipboard",
       "specSection": 9,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Paste the clipboard as one block (Ctrl+Shift+V): a new block named A$C…, placed by its base point.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_shortcuts.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -3450,18 +3467,26 @@
         "MO",
         "CH"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "PROPERTIES",
+      "studioAliases": [
+        "PR",
+        "MO",
+        "PROPS"
+      ],
       "category": "Layers",
       "specSection": 20,
-      "status": "NOT_STARTED",
-      "equivalent": "Properties panel (Ctrl+1)",
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Open the Properties panel (Ctrl+1 shows / hides it).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -3899,18 +3924,43 @@
     {
       "command": "CLEANSCREENON",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "CLEANSCREENON",
       "studioAliases": [],
       "category": "View",
       "specSection": 5,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Clean screen: hide the ribbon and the side panel for more drawing space (Ctrl+0).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CLEANSCREENOFF",
+      "autocadAliases": [],
+      "studioCommand": "CLEANSCREENOFF",
+      "studioAliases": [],
+      "category": "View",
+      "specSection": 5,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Bring back the ribbon and the side panel after clean screen (Ctrl+0).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5517,18 +5567,64 @@
     {
       "command": "COMMANDLINE",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "COMMANDLINE",
       "studioAliases": [],
       "category": "Workspace",
       "specSection": 7,
-      "status": "NOT_STARTED",
-      "equivalent": "always-visible command line",
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Show the command line (Ctrl+9).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "COMMANDLINEHIDE",
+      "autocadAliases": [],
+      "studioCommand": "COMMANDLINEHIDE",
+      "studioAliases": [],
+      "category": "Workspace",
+      "specSection": 7,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Hide the command line: typing still works in a small line at the bottom of the drawing (Ctrl+9).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "TEXTSCR",
+      "autocadAliases": [],
+      "studioCommand": "TEXTSCR",
+      "studioAliases": [],
+      "category": "Workspace",
+      "specSection": 6,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Expanded command history on / off (F2).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5674,15 +5770,15 @@
     {
       "command": "CUI",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "CUI",
       "studioAliases": [],
       "category": "Excluded",
       "specSection": null,
       "status": "NOT_APPLICABLE",
       "equivalent": null,
-      "exclusionReason": "desktop interface customisation file; replaced by in-app shortcut / alias profiles (§6)",
-      "help": null,
-      "undo": null,
+      "exclusionReason": "desktop interface customisation file (ribbon, toolbars, menus, keys); its keyboard part is the Studio's Keyboard shortcuts dialog with profiles (typing CUI opens it, §6)",
+      "help": "Keyboard shortcuts: change keys, keep profiles, see conflicts, reset to defaults.",
+      "undo": "one undo step per committed change",
       "evidence": {
         "unit": [],
         "browser": []

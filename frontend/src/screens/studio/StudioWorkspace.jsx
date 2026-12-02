@@ -16,8 +16,10 @@ import { Modal } from "./panels.jsx";
 import { LayoutPanel, LayoutTabs, PlotDialog, PublishDialog } from "./layouts.jsx";
 import { parseScale } from "../../studio/core/layout.js";
 import { ConfirmDialog, NewDrawingDialog, OpenDrawingDialog, PromptDialog, RevisionsDialog, when } from "./dialogs.jsx";
+import { ShortcutsDialog } from "./shortcuts.jsx";
+import { ACTION_BY_ID, chordFromEvent, decide, exclusivePatch, isAltGrChar, keyLabelFor, keymap, sanitizeShortcutPrefs } from "../../studio/core/shortcuts.js";
 
-const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false };
+const DEFAULT_PREFS = { osnapOn: true, osnap: { ...DEFAULT_OSNAPS }, ortho: false, polar: false, polarInc: 45, otrack: false, cursorSize: 100, grid: true, snap: false, lwt: false, theme: "light", ribbonCollapsed: false, propsCollapsed: false, clean: false, cmdHidden: false, cmdTall: false };
 const AUTOSAVE_MS = 15000;
 const STATUS = {
   saved: ["Saved", "ok"], dirty: ["Unsaved changes", "warn"], saving: ["Saving…", "warn"], offline: ["Offline — kept on this device", "err"],
@@ -32,7 +34,7 @@ export default function StudioWorkspace() {
   const [activeKey, setActiveKey] = useState(null);
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick((t) => (t + 1) % 1e9), []);
-  const [prefs, setPrefs] = useState(() => ({ ...DEFAULT_PREFS, ...api.readPrefs(), osnap: { ...DEFAULT_OSNAPS, ...(api.readPrefs().osnap || {}) } }));
+  const [prefs, setPrefs] = useState(() => { const r = api.readPrefs(); return { ...DEFAULT_PREFS, ...r, osnap: { ...DEFAULT_OSNAPS, ...(r.osnap || {}) }, shortcuts: sanitizeShortcutPrefs(r.shortcuts) }; });
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const [dialog, setDialog] = useState(null);
@@ -43,9 +45,17 @@ export default function StudioWorkspace() {
   const ctl = tabs.find((t) => t.meta.key === activeKey) || null;
 
   const setPref = useCallback((k, v) => {
-    setPrefs((p) => { const n = { ...p, [k]: v }; api.writePrefs(n); prefsRef.current = n; return n; });
+    // ortho and polar tracking never run together: turning one on turns the other off
+    const p = prefsRef.current;
+    const n = { ...p, ...exclusivePatch(p, k, v), [k]: v };
+    prefsRef.current = n; api.writePrefs(n); setPrefs(n);
     for (const t of tabsRef.current) t.redraw();
   }, []);
+  // the keyboard map of the active shortcut profile (Tools › Keyboard shortcuts)
+  const km = useMemo(() => keymap(prefs.shortcuts), [prefs.shortcuts]);
+  const kmRef = useRef(km);
+  kmRef.current = km;
+  const keyFor = (a) => keyLabelFor(prefs.shortcuts, a);
   const togglePref = (k) => { if (k === "dark") setPref("theme", prefsRef.current.theme === "dark" ? "light" : "dark"); else setPref(k, !prefsRef.current[k]); };
 
   // ------------------------------------------------------------------ tabs & URL
@@ -65,6 +75,8 @@ export default function StudioWorkspace() {
       openLayers: () => setDialog({ type: "layers" }), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
+      showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
+      history: () => uiRef.current?.history(), shortcuts: () => uiRef.current?.shortcuts(),
     },
   }), [setPref]);
 
@@ -217,7 +229,45 @@ export default function StudioWorkspace() {
         if (err) throw new Error(err);
         setDialog(null); bump();
       } }),
-    tabsInfo: () => ctl?.engine.log(`${tabs.length} drawing(s) open. Click a tab above the canvas to switch; each keeps its own undo history.`),
+    tabsInfo: () => ctl?.engine.log(`${tabs.length} drawing(s) open. Click a tab above the canvas (or Ctrl+F6 / Ctrl+Shift+F6) to switch; each keeps its own undo history.`),
+    // ---- keyboard-only screens (spec §6)
+    contextHelp: () => setDialog({ type: "help", tab: "commands", query: ctl?.engine.name || "" }),
+    keysRef: () => setDialog({ type: "help", tab: "keys" }),
+    shortcuts: () => setDialog({ type: "shortcuts" }),
+    history: () => { if (prefsRef.current.cmdHidden) { setPref("cmdHidden", false); setPref("cmdTall", true); } else setPref("cmdTall", !prefsRef.current.cmdTall); },
+    commandLine: (on) => setPref("cmdHidden", on === undefined ? !prefsRef.current.cmdHidden : !on),
+    toggleCommandLine: () => setPref("cmdHidden", !prefsRef.current.cmdHidden),
+    cleanScreen: (on) => setPref("clean", on === undefined ? !prefsRef.current.clean : !!on),
+    showProps: (on = true) => { if (on && prefsRef.current.clean) setPref("clean", false); setPref("propsCollapsed", !on); },
+    toggleProps: () => { if (prefsRef.current.clean) { setPref("clean", false); setPref("propsCollapsed", false); } else setPref("propsCollapsed", !prefsRef.current.propsCollapsed); },
+    nextTab: () => cycleTab(1), prevTab: () => cycleTab(-1),
+  };
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+  function cycleTab(d) {
+    const list = tabsRef.current;
+    if (list.length < 2) { ctl?.engine.log("Only one drawing is open."); bump(); return; }
+    const i = Math.max(0, list.findIndex((t) => t.meta.key === activeKey));
+    setActiveKey(list[(i + d + list.length) % list.length].meta.key);
+  }
+  /** Run a shortcut's action; a key kept for a feature that is not built yet says so. */
+  const runShortcut = (id, chord) => {
+    const a = ACTION_BY_ID.get(id);
+    if (!a) return;
+    if (!a.a) {
+      const msg = `${chord}: ${a.label} is not available yet (${a.note}).`;
+      if (ctl) { ctl.engine.log(msg); bump(); } else setNotice({ kind: "info", text: msg });
+      return;
+    }
+    if (a.a.startsWith("pref:")) {
+      const k = a.a.slice(5), before = prefsRef.current, on = !before[k];
+      const patch = exclusivePatch(before, k, on);
+      togglePref(k);
+      ctl?.engine.log(`${chord}: ${a.label.replace(/ on \/ off.*$/, "")} ${on ? "on" : "off"}${patch.polar === false ? " (polar tracking off)" : patch.ortho === false ? " (ortho off)" : ""}`);
+      bump();
+      return;
+    }
+    act(a.a);
   };
   const act = (a) => {
     if (!a) return;
@@ -234,32 +284,42 @@ export default function StudioWorkspace() {
   };
   const actRef = useRef(act);
   actRef.current = act;
+  const runRef = useRef(runShortcut);
+  runRef.current = runShortcut;
 
   // ------------------------------------------------------------------ keyboard
+  // Every configurable key goes through the shortcut engine (studio/core/shortcuts.js): it decides by where the key was pressed,
+  // so typing in a field or in the command line is never taken over. The fixed CAD keys (Esc, Enter, Space, Del, arrows,
+  // typing goes to the command line) follow.
   const cmdInputRef = useRef(null);
   useEffect(() => {
+    const active = () => tabsRef.current.find((x) => x.meta.key === activeKey);
     const onKey = (e) => {
-      if (dialog) return;
-      const t = tabsRef.current.find((x) => x.meta.key === activeKey);
+      if (e.key === "Shift") active()?.setTempOrtho(true);
+      if (dialog || e.defaultPrevented) return;
+      const t = active();
       const tag = e.target?.tagName;
       const inCmd = e.target === cmdInputRef.current;
-      const inField = !inCmd && (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA");
-      const ctrl = e.ctrlKey || e.metaKey;
-      const fkeys = { F3: "osnapOn", F7: "grid", F8: "ortho", F9: "snap", F10: "polar" };
-      if (fkeys[e.key]) { e.preventDefault(); togglePref(fkeys[e.key]); t?.engine.log(`${e.key}: ${fkeys[e.key] === "osnapOn" ? "Object snap" : fkeys[e.key][0].toUpperCase() + fkeys[e.key].slice(1)} ${!prefsRef.current[fkeys[e.key]] ? "on" : "off"}`); bump(); return; }
+      const inField = !inCmd && (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || !!e.target?.isContentEditable);
+      const chord = chordFromEvent(e);
+      const where = inField ? "field" : inCmd ? (cmdInputRef.current.value ? "cmd-text" : "cmd-empty") : "canvas";
+      const id = decide(kmRef.current, chord, where);
+      if (id) { e.preventDefault(); runRef.current(id, chord); return; }
       if (inField) return;
-      if (ctrl) {
-        const k = e.key.toLowerCase();
-        const map = { z: "ui:undo", y: "ui:redo", s: "ui:save", c: "cmd:COPYCLIP", v: "cmd:PASTECLIP", a: "cmd:SELECTALL", n: "ui:new", o: "ui:open", p: "cmd:PLOT" };
-        if (map[k]) { e.preventDefault(); actRef.current(map[k]); }
-        return;
-      }
-      if (!t || inCmd) return; // the command input handles Esc / Enter / Space / typing itself
+      if ((e.ctrlKey || e.metaKey || e.altKey) && !isAltGrChar(e)) return; // a combination with no action: left to the browser
+      if (!t || inCmd) return; // the command input handles Esc / Enter / Space / arrows / typing itself
       if (e.key === "Escape") { e.preventDefault(); t.escape(); bump(); return; }
       if (e.key === "Delete" && t.selection.length && !t.engine.active) { e.preventDefault(); actRef.current("cmd:ERASE"); return; }
       if (e.key === "Enter" || (e.key === " " && t.engine.request?.kind !== "text")) { e.preventDefault(); t.engine.submitEnter(); bump(); return; }
-      if (e.key.length === 1 && !e.altKey && cmdInputRef.current) {
-        // AutoCAD-style: typing anywhere goes to the command line
+      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && cmdInputRef.current) {
+        // the command history from anywhere: the command line takes the key
+        e.preventDefault();
+        cmdInputRef.current.focus();
+        cmdInputRef.current.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, bubbles: true }));
+        return;
+      }
+      if (e.key.length === 1 && cmdInputRef.current) {
+        // AutoCAD-style: typing anywhere goes to the command line (AltGr characters such as @ included)
         e.preventDefault();
         const el = cmdInputRef.current;
         el.focus();
@@ -267,8 +327,12 @@ export default function StudioWorkspace() {
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }
     };
+    const onUp = (e) => { if (e.key === "Shift") active()?.setTempOrtho(false); };
+    const onBlur = () => active()?.setTempOrtho(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
   }); // re-bound each render: reads the latest state through refs / closures
 
   // ------------------------------------------------------------------ render
@@ -276,8 +340,8 @@ export default function StudioWorkspace() {
   return (
     <div className="mds-root" onContextMenu={(e) => e.preventDefault()}>
       <Header ctl={ctl} status={status} online={online} ui={ui} />
-      <MenuBar prefs={prefs} act={act} />
-      <Ribbon ctl={ctl} prefs={prefs} act={act} setPref={setPref} />
+      <MenuBar prefs={prefs} act={act} keyFor={keyFor} />
+      {prefs.clean ? <div className="mds-ribbon" data-testid="clean-screen" /> : <Ribbon ctl={ctl} prefs={prefs} act={act} setPref={setPref} keyFor={keyFor} />}
       <div className="mds-dtabs">
         {tabs.map((t) => (
           <div key={t.meta.key} role="tab" aria-selected={t === ctl} className={`mds-dtab ${t === ctl ? "active" : ""}`} onClick={() => setActiveKey(t.meta.key)} title={`${t.meta.projectLabel ? `${t.meta.projectLabel} · ` : ""}${t.meta.name}`}>
@@ -302,13 +366,13 @@ export default function StudioWorkspace() {
             </div>)}
           {notice && <div className={`mds-banner ${notice.kind || "info"}`} style={{ top: ctl && ["conflict", "error", "offline"].includes(ctl.status) ? 52 : 8 }}><span>{notice.text}</span><button type="button" onClick={() => setNotice(null)}>OK</button></div>}
         </div>
-        {ctl && (ctl.layout
+        {ctl && !prefs.clean && (ctl.layout
           ? <LayoutPanel ctl={ctl} act={act} bump={bump} ui={ui} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />
           : <PropertiesPanel ctl={ctl} collapsed={prefs.propsCollapsed} onToggle={() => setPref("propsCollapsed", !prefs.propsCollapsed)} />)}
       </div>
-      <CommandLine ctl={ctl} inputRef={cmdInputRef} bump={bump} />
+      <CommandLine ctl={ctl} inputRef={cmdInputRef} bump={bump} hidden={prefs.cmdHidden} tall={prefs.cmdTall} setTall={(v) => setPref("cmdTall", v)} />
       <LayoutTabs ctl={ctl} bump={bump} />
-      <StatusBar ctl={ctl} prefs={prefs} togglePref={togglePref} />
+      <StatusBar ctl={ctl} prefs={prefs} togglePref={togglePref} keyFor={keyFor} ui={ui} />
 
       {dialog?.type === "layers" && ctl && <LayerManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "units" && ctl && <UnitsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
@@ -323,7 +387,8 @@ export default function StudioWorkspace() {
         </Modal>
       )}
       {dialog?.type === "osnap" && <OsnapDialog prefs={prefs} setPref={setPref} onClose={() => setDialog(null)} />}
-      {dialog?.type === "help" && <HelpDialog tab={dialog.tab} onClose={() => setDialog(null)} />}
+      {dialog?.type === "help" && <HelpDialog tab={dialog.tab} query={dialog.query} shortcuts={prefs.shortcuts} onClose={() => setDialog(null)} />}
+      {dialog?.type === "shortcuts" && <ShortcutsDialog shortcuts={prefs.shortcuts} onChange={(sp) => setPref("shortcuts", sp)} onClose={() => setDialog(null)} />}
       {dialog?.type === "new" && <NewDrawingDialog defaultProjectId={ctl?.meta.projectId} onClose={() => setDialog(null)} onCreate={(n, p) => createAndOpen(n, p)} />}
       {dialog?.type === "open" && <OpenDrawingDialog openIds={tabs.map((t) => t.meta.drawingId).filter(Boolean)} onClose={() => setDialog(null)} onOpen={(id) => { setDialog(null); openDrawing(id); }} />}
       {dialog?.type === "revisions" && <RevisionsDialog drawingId={dialog.drawingId} onClose={() => setDialog(null)} onOpenRevision={openRevision} />}
@@ -370,7 +435,7 @@ function Header({ ctl, status, online, ui }) {
   );
 }
 
-function MenuBar({ prefs, act }) {
+function MenuBar({ prefs, act, keyFor }) {
   const [open, setOpen] = useState(null);
   useEffect(() => {
     if (!open) return;
@@ -378,7 +443,7 @@ function MenuBar({ prefs, act }) {
     const t = setTimeout(() => window.addEventListener("mousedown", close), 0);
     return () => { clearTimeout(t); window.removeEventListener("mousedown", close); };
   }, [open]);
-  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark", ribbonCollapsed: prefs.ribbonCollapsed };
+  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark", ribbonCollapsed: prefs.ribbonCollapsed, clean: prefs.clean, cmdShown: !prefs.cmdHidden };
   return (
     <div className="mds-menubar">
       {MENUS.map((m) => (
@@ -391,7 +456,7 @@ function MenuBar({ prefs, act }) {
                 <button key={it.label} type="button" className="mds-mi" disabled={!it.a} title={it.phase ? `Planned — Phase ${it.phase}` : undefined}
                   onClick={() => { setOpen(null); act(it.a); }}>
                   {it.toggle && toggled[it.toggle] && <span className="chk">✓</span>}
-                  <span>{it.label}</span><span className="k">{it.phase ? `Phase ${it.phase}` : it.key || ""}</span>
+                  <span>{it.label}</span><span className="k">{it.phase ? `Phase ${it.phase}` : keyFor(it.a) || it.key || ""}</span>
                 </button>))}
             </div>)}
         </div>))}
@@ -399,7 +464,7 @@ function MenuBar({ prefs, act }) {
   );
 }
 
-function Ribbon({ ctl, prefs, act, setPref }) {
+function Ribbon({ ctl, prefs, act, setPref, keyFor }) {
   const [tab, setTab] = useState("Home");
   const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
   const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
@@ -428,7 +493,7 @@ function Ribbon({ ctl, prefs, act, setPref }) {
                     const active = ctl?.engine.name && t.a === `cmd:${ctl.engine.name}`;
                     return (
                       <button key={t.label} type="button" disabled={planned} className={`mds-tool ${t.big ? "big" : ""} ${t.toggle && toggled[t.toggle] ? "on" : ""} ${active ? "active-cmd" : ""}`}
-                        title={planned ? `${t.label} — planned for Phase ${t.phase}` : `${t.label}${t.key ? ` (${t.key})` : ""}`} onClick={() => act(t.a)}>
+                        title={planned ? `${t.label} — planned for Phase ${t.phase}` : `${t.label}${keyFor(t.a) || t.key ? ` (${keyFor(t.a) || t.key})` : ""}`} onClick={() => act(t.a)}>
                         <Icon name={planned ? "planned" : t.icon} size={t.big ? 24 : 16} /><span>{t.label}</span>
                       </button>);
                   })}
@@ -511,9 +576,8 @@ function CadCanvas({ ctl, prefs, act, bump }) {
 }
 
 // ------------------------------------------------------------------------------------------------ command line
-function CommandLine({ ctl, inputRef, bump }) {
+function CommandLine({ ctl, inputRef, bump, hidden, tall, setTall }) {
   const [value, setValue] = useState("");
-  const [tall, setTall] = useState(false);
   const [sug, setSug] = useState(0);
   const histRef = useRef(null);
   const typed = useRef([]);
@@ -532,10 +596,12 @@ function CommandLine({ ctl, inputRef, bump }) {
     ctl.redraw(); bump();
   };
   return (
-    <div className="mds-cmd">
-      <div ref={histRef} className={`mds-cmd-hist ${tall ? "tall" : ""}`} onDoubleClick={() => setTall(!tall)} title="Double-click to make the history taller">
-        {lines.slice(-200).join("\n") || "Type a command (for example LINE or L) and press Enter. Type HELP for the list."}
-      </div>
+    // hidden (Ctrl+9): no history; the input line floats at the bottom of the drawing and shows only while a command runs or
+    // something is typed (typing anywhere still goes to it)
+    <div className={`mds-cmd ${hidden ? "hidden" : ""} ${hidden && !req && !value ? "idle" : ""}`} data-testid="command-line">
+      {!hidden && <div ref={histRef} className={`mds-cmd-hist ${tall ? "tall" : ""}`} onDoubleClick={() => setTall(!tall)} title="Double-click (or F2) to make the history taller" data-testid="command-history">
+        {lines.slice(tall ? -1000 : -200).join("\n") || "Type a command (for example LINE or L) and press Enter. Type HELP for the list."}
+      </div>}
       <div className="mds-cmd-row">
         {suggestions.length > 0 && (
           <div className="mds-suggest">{suggestions.map((s, i) => <div key={s.k} className={i === sug ? "sel" : ""} onMouseDown={(e) => { e.preventDefault(); submit(s.k); }}><strong>{s.k}</strong><small>{s.help}</small></div>)}</div>)}
@@ -564,7 +630,7 @@ function CommandLine({ ctl, inputRef, bump }) {
 }
 
 // ------------------------------------------------------------------------------------------------ status bar
-function StatusBar({ ctl, prefs, togglePref }) {
+function StatusBar({ ctl, prefs, togglePref, keyFor, ui }) {
   const u = ctl?.drawing.doc.settings.units;
   const p = ctl?.cursorWorld;
   const T = ({ k, label, title, disabled }) => (
@@ -573,17 +639,19 @@ function StatusBar({ ctl, prefs, togglePref }) {
     <div className="mds-status">
       <span className="mds-scoords">{p && u ? (ctl.space ? `${p.x.toFixed(1)}, ${p.y.toFixed(1)} mm on paper` : `${formatLength(p.x, u)}, ${formatLength(p.y, u)}, ${formatLength(0, u)}`) : "—"}</span>
       <span className="mds-sitem" title={ctl?.space ? "Paper space: the sheet is in millimetres" : "Model space: the drawing at full size"}>{ctl?.space ? "PAPER" : "MODEL"}</span>
-      <T k="grid" label="GRID" title="Grid (F7)" />
-      <T k="snap" label="SNAP" title="Grid snap (F9)" />
-      <T k="ortho" label="ORTHO" title="Ortho (F8)" />
-      <T k="osnapOn" label="OSNAP" title="Object snap (F3) — right-click the canvas or type OS for settings" />
-      <T k="polar" label="POLAR" title={`Polar tracking (F10): every ${prefs.polarInc || 45}° from the last point — change the angle in Object snap settings (OS)`} />
-      <T k="otrack" label="OTRACK" title="Object snap tracking: pause on a snap point to acquire it, then follow the dotted lines (needs OSNAP on)" />
+      <T k="grid" label="GRID" title={`Grid (${keyFor("pref:grid") || "no key"})`} />
+      <T k="snap" label="SNAP" title={`Grid snap (${keyFor("pref:snap") || "no key"})`} />
+      <T k="ortho" label="ORTHO" title={`Ortho (${keyFor("pref:ortho") || "no key"}; hold Shift for a moment of ortho) — turns polar tracking off`} />
+      <T k="osnapOn" label="OSNAP" title={`Object snap (${keyFor("pref:osnapOn") || "no key"}) — right-click the canvas or type OS for settings`} />
+      <T k="polar" label="POLAR" title={`Polar tracking (${keyFor("pref:polar") || "no key"}): every ${prefs.polarInc || 45}° from the last point — turns ortho off; change the angle in Object snap settings (OS)`} />
+      <T k="otrack" label="OTRACK" title={`Object snap tracking (${keyFor("pref:otrack") || "no key"}): pause on a snap point to acquire it, then follow the dotted lines (needs OSNAP on)`} />
       <T k="lwt" label="LWT" title="Show lineweights" />
       <span className="mds-sitem">{u ? `Units: ${u.format === "ftin" ? "ft-in" : u.format}` : ""}</span>
       <span className="mds-sitem">{ctl ? `Layer: ${ctl.drawing.currentLayer?.name}` : ""}</span>
       <span className="mds-sitem">{ctl ? `${ctl.drawing.count} objects${ctl.selection.length ? ` · ${ctl.selection.length} selected` : ""}` : ""}</span>
       {ctl?.readOnly && <span className="mds-sitem">Read-only</span>}
+      <span className="mds-spacer" />
+      <button type="button" className={`mds-stoggle ${prefs.clean ? "on" : ""}`} title={`Clean screen (${keyFor("ui:cleanScreen") || "no key"}): hide the ribbon and the side panel`} aria-label="Clean screen" onClick={() => ui.cleanScreen()}>⛶</button>
     </div>
   );
 }

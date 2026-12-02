@@ -25,6 +25,7 @@ const PAPER_COMMANDS = new Set(["LAYOUT", "MVIEW", "PLOT", "PUBLISH", "PAGESETUP
 
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
+let CLIP_BASE = null;    // the base point of COPYBASE (null: pasted by the objects' lower-left corner)
 
 export class TabController {
   /**
@@ -55,8 +56,8 @@ export class TabController {
       setSelection: (ids) => this.setSelection(ids),
       units: () => this.drawing.doc.settings.units,
       clipboard: {
-        get: () => CLIPBOARD, blocks: () => CLIP_BLOCKS,
-        set: (items, blocks = []) => { CLIPBOARD = JSON.parse(JSON.stringify(items)); CLIP_BLOCKS = JSON.parse(JSON.stringify(blocks)); },
+        get: () => CLIPBOARD, blocks: () => CLIP_BLOCKS, base: () => CLIP_BASE,
+        set: (items, blocks = [], base = null) => { CLIPBOARD = JSON.parse(JSON.stringify(items)); CLIP_BLOCKS = JSON.parse(JSON.stringify(blocks)); CLIP_BASE = base ? { x: base.x, y: base.y } : null; },
       },
       view: {
         zoomExtents: () => this.zoomExtents(),
@@ -128,6 +129,13 @@ export class TabController {
       case "DXFIN": ui.importFile?.(); break;
       case "PLOT": ui.openPlot?.(); break;
       case "PUBLISH": ui.openPublish?.(); break;
+      case "PROPERTIES": ui.showProps?.(true); break;
+      case "CLEANSCREENON": ui.cleanScreen?.(true); break;
+      case "CLEANSCREENOFF": ui.cleanScreen?.(false); break;
+      case "COMMANDLINE": ui.commandLine?.(true); break;
+      case "COMMANDLINEHIDE": ui.commandLine?.(false); break;
+      case "TEXTSCR": ui.history?.(); break;
+      case "CUI": ui.shortcuts?.(); break;
       case "PAGESETUP":
         if (!this.layout) { const first = (this.drawing.doc.layouts || [])[0]; if (first) this.setSpace(first.id); else { this.engine.log("There is no layout yet. Type LAYOUT N to make one."); break; } }
         ui.openPageSetup?.(); break;
@@ -334,6 +342,12 @@ export class TabController {
   }
 
   // ------------------------------------------------------------------ pointer input
+  /** Shift pressed / released: while a point is wanted, ortho is reversed (the cursor preview follows at once). */
+  setTempOrtho(on) {
+    if (!!this.tempOrtho === !!on) return;
+    this.tempOrtho = !!on;
+    if (this.cursor && this.wantsPoint()) this.pointerMove(this.cursor);
+  }
   wantsPoint() { const r = this.engine.request; return !!r && (r.want === "point" || (r.want === "value" && r.acceptPoint)); }
   /** Snapped / constrained world point for screen point s. */
   resolvePoint(s, { exclude } = {}) {
@@ -346,19 +360,21 @@ export class TabController {
     let snap = null, guides = null;
     if (p.osnapOn) snap = findSnap(this.drawing, raw, { osnap: p.osnap, tol: SNAP_PX / this.view.scale, exclude, base });
     let pt = snap ? snap.point : raw;
+    // Shift held while giving a point reverses ortho for as long as it is held (AutoCAD's temporary override)
+    const ortho = !!p.ortho !== !!(this.tempOrtho && base && !req?.noOrtho);
     // polar tracking (not with ortho, which already locks the angle) and object snap tracking
     if (!snap && (p.polar || p.otrack)) {
-      const polarOn = p.polar && !(p.ortho && !req?.noOrtho);
+      const polarOn = p.polar && !(ortho && !req?.noOrtho);
       const tr = trackPoint({ raw, base: polarOn ? base : null, polarInc: polarOn ? ((p.polarInc || 45) * Math.PI) / 180 : 0,
         acquired: p.otrack && p.osnapOn ? this.acquired : [], tol: TRACK_PX / this.view.scale });
       if (tr) { pt = tr.point; guides = tr.guides; }
     }
     if (!snap && !guides) {
-      if (p.ortho && base && !req?.noOrtho) pt = orthoPoint(base, pt);
+      if (ortho && base && !req?.noOrtho) pt = orthoPoint(base, pt);
       if (p.snap) {
         const g = this.drawing.doc.settings.grid || 100;
         const q = gridSnap(pt, g);
-        pt = p.ortho && base && !req?.noOrtho ? (pt.x === base.x ? { x: base.x, y: q.y } : { x: q.x, y: base.y }) : q;
+        pt = ortho && base && !req?.noOrtho ? (pt.x === base.x ? { x: base.x, y: q.y } : { x: q.x, y: base.y }) : q;
         snap = { point: pt, type: "grid" };
       }
     }

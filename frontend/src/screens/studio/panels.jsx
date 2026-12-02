@@ -14,7 +14,7 @@ import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, 
 import { SNAP_TYPES } from "../../studio/core/snap.js";
 import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
 import { FEATURES, PHASE_NAMES } from "../../studio/features.js";
-import { SHORTCUTS } from "./menus.js";
+import { ShortcutReference } from "./shortcuts.jsx";
 import { documentToDxf, EXPORT_UNITS } from "../../studio/io/dxfExport.js";
 
 export const STD_COLORS = [["#ff0000", "Red"], ["#ffff00", "Yellow"], ["#00ff00", "Green"], ["#00ffff", "Cyan"], ["#0000ff", "Blue"], ["#ff00ff", "Magenta"], ["#000000", "Black / White"], ["#808080", "Grey"], ["#b45309", "Brown"]];
@@ -22,7 +22,8 @@ const VARIES = "*VARIES*";
 
 export function Modal({ title, onClose, children, foot, size }) {
   useEffect(() => {
-    const k = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    // a key being recorded (Keyboard shortcuts › Add key) may be Esc: the recorder has it, not the dialog
+    const k = (e) => { if (e.key === "Escape" && !e.target?.closest?.("[data-keycapture]")) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [onClose]);
@@ -619,20 +620,23 @@ export function OsnapDialog({ prefs, setPref, onClose }) {
 }
 
 // ------------------------------------------------------------------------------------------------ help
-export function HelpDialog({ tab = "commands", onClose }) {
+export function HelpDialog({ tab = "commands", query = "", shortcuts, onClose }) {
   const [t, setT] = useState(tab);
+  const [q, setQ] = useState(query);
+  const ql = q.trim().toLowerCase();
   const aliases = Object.entries(DEFAULT_ALIASES).reduce((m, [a, c]) => ((m[c] = [...(m[c] || []), a]), m), {});
   return (
     <Modal title="Mood Design Studio — help" size="wide" onClose={onClose} foot={<button type="button" className="mds-btn primary" onClick={onClose}>Close</button>}>
       <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-        {[["commands", "Commands"], ["keys", "Mouse & keys"], ["guide", "Getting started"], ["features", "Feature status"]].map(([k, l]) => (
+        {[["commands", "Commands"], ["keys", "Keyboard & mouse"], ["guide", "Getting started"], ["features", "Feature status"]].map(([k, l]) => (
           <button key={k} type="button" className={`mds-btn ${t === k ? "primary" : ""}`} onClick={() => setT(k)}>{l}</button>))}
       </div>
+      {t === "commands" && <input className="mds-search" aria-label="Search commands" placeholder="Search commands (name, alias or what it does)" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />}
       {t === "commands" && (
         <table className="mds-table"><thead><tr><th>Command</th><th>Aliases</th><th>What it does</th></tr></thead>
-          <tbody>{commandList().map((c) => <tr key={c.name}><td><span className="mds-kbd">{c.name}</span></td><td>{(aliases[c.name] || []).map((a) => <span key={a} className="mds-kbd" style={{ marginRight: 4 }}>{a}</span>)}</td><td>{c.help}</td></tr>)}</tbody></table>)}
-      {t === "keys" && (
-        <table className="mds-table"><tbody>{SHORTCUTS.map(([k, v]) => <tr key={k}><td style={{ whiteSpace: "nowrap" }}><span className="mds-kbd">{k}</span></td><td>{v}</td></tr>)}</tbody></table>)}
+          <tbody>{commandList().map((c) => ({ c, r: !ql ? 1 : c.name.toLowerCase() === ql || (aliases[c.name] || []).some((a) => a.toLowerCase() === ql) ? 3 : c.name.toLowerCase().startsWith(ql) ? 2 : c.name.toLowerCase().includes(ql) || c.help.toLowerCase().includes(ql) ? 1 : 0 }))
+            .filter((x) => x.r).sort((a, b) => b.r - a.r).map(({ c }) => <tr key={c.name}><td><span className="mds-kbd">{c.name}</span></td><td>{(aliases[c.name] || []).map((a) => <span key={a} className="mds-kbd" style={{ marginRight: 4 }}>{a}</span>)}</td><td>{c.help}</td></tr>)}</tbody></table>)}
+      {t === "keys" && <ShortcutReference shortcuts={shortcuts} />}
       {t === "guide" && (
         <div style={{ lineHeight: 1.6, maxWidth: 760 }}>
           <p><strong>If you know AutoCAD, you already know most of this.</strong></p>

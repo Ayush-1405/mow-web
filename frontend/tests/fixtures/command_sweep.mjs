@@ -148,5 +148,20 @@ export const SWEEP = [
   { cmd: "PAGESETUP", host: true, seed: [["LINE", "0,0", "5000,0", ""], ["LAYOUT", "N", ""], ["LAYOUT", "S", "Model"]], run: ["PAGESETUP"],
     page: "!!document.querySelector('.mds-pagesetup') && [...document.querySelectorAll('.mds-ltab')].some((b) => b.classList.contains('active') && b.textContent.trim() === 'Layout1')" },
   { cmd: "DXFOUT", host: true, run: ["DXFOUT"], page: "!!document.querySelector('.mds-modal') && /Export DXF/.test(document.querySelector('.mds-modal').innerText)" },
+  // clipboard (spec §6: Ctrl+X, Ctrl+Shift+C, Ctrl+Shift+V)
+  { cmd: "CUTCLIP", seed: [["LINE", "0,0", "1000,0", ""]], run: ["CUTCLIP", "ALL", "PASTECLIP", "0,1000"],
+    check: ({ ents }) => ok(of(ents, "line").length === 1 && at(of(ents, "line")[0].a, 0, 1000), "the line cut, then pasted at 0,1000 (only one line left)") },
+  { cmd: "COPYBASE", seed: [["LINE", "0,0", "1000,0", ""]], run: ["COPYBASE", "1000,0", "ALL", "PASTECLIP", "0,1000"],
+    check: ({ ents }) => ok(of(ents, "line").length === 2 && at(of(ents, "line")[1].a, -1000, 1000) && at(of(ents, "line")[1].b, 0, 1000), "the copy's base point (the right end) placed on 0,1000") },
+  { cmd: "PASTEBLOCK", seed: [["LINE", "0,0", "1000,0", ""], ["COPYCLIP", "ALL"]], run: ["PASTEBLOCK", "0,2000"],
+    check: ({ ents, doc }) => { const i = of(ents, "insert")[0]; const b = i && doc.blocks[i.block]; return ok(b && /^A\$C[0-9A-Z]{8}$/.test(b.name) && b.ents.length === 1 && at(i.p, 0, 2000) && of(ents, "line").length === 1, "one A$C… block copy at 0,2000 next to the original line"); } },
+  // workspace (spec §5 / §6: Ctrl+0, Ctrl+1, Ctrl+9, F2, keyboard profiles); ON / HIDE run first, then OFF / show, so the page ends as it began
+  { cmd: "CLEANSCREENON", host: true, run: ["CLEANSCREENON"], page: "!!document.querySelector('[data-testid=clean-screen]') && !document.querySelector('.mds-rtabs') && !document.querySelector('.mds-props')" },
+  { cmd: "CLEANSCREENOFF", host: true, seed: [["CLEANSCREENON"]], run: ["CLEANSCREENOFF"], page: "!document.querySelector('[data-testid=clean-screen]') && !!document.querySelector('.mds-rtabs') && !!document.querySelector('.mds-props')" },
+  { cmd: "PROPERTIES", host: true, seed: [["CLEANSCREENON"]], run: ["PROPERTIES"], page: "!!document.querySelector('.mds-props-body') && !document.querySelector('[data-testid=clean-screen]')" },
+  { cmd: "COMMANDLINEHIDE", host: true, run: ["COMMANDLINEHIDE"], page: "document.querySelector('[data-testid=command-line]').classList.contains('hidden') && !document.querySelector('[data-testid=command-history]')" },
+  { cmd: "COMMANDLINE", host: true, seed: [["COMMANDLINEHIDE"]], run: ["COMMANDLINE"], page: "!document.querySelector('[data-testid=command-line]').classList.contains('hidden') && !!document.querySelector('[data-testid=command-history]')" },
+  { cmd: "TEXTSCR", host: true, run: ["TEXTSCR"], page: "document.querySelector('[data-testid=command-history]').classList.contains('tall')" },
+  { cmd: "CUI", host: true, run: ["CUI"], page: "!!document.querySelector('.mds-modal') && /Keyboard shortcuts/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[aria-label=\"Shortcut profile\"]')" },
   { cmd: "SAVE", host: true, seed: [["LINE", "0,0", "1000,0", ""]], run: ["SAVE"], page: "/Saved/.test(document.body.innerText)" },
 ];
