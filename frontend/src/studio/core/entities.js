@@ -40,7 +40,7 @@ import * as AR from "./arch.js";
 import * as SO from "./solids.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "solid"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "solid", "tag"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -210,7 +210,7 @@ export function pieces(e) {
     case "insert": return insertChildren(e).flatMap(pieces);
     case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
     case "region": return regionChildren(e).flatMap(pieces);
-    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": case "solid": return archParts(e).flatMap(pieces);
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": case "solid": case "tag": return archParts(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -1123,7 +1123,7 @@ const T = {
     length: () => 0,
     valid: (e) => ["door", "window", "opening"].includes(e.kind) && typeof e.wall === "string" && fin(e.at) && fin(e.w) && e.w > 0 && fin(e.h) && e.h > 0
       && fin(e.sill ?? 0) && (e.sill ?? 0) >= 0 && typeof (e.style ?? "") === "string" && ["start", "end", undefined].includes(e.hinge) && [1, -1, undefined].includes(e.side)
-      && fin(e.frame ?? 0) && (e.frame ?? 0) >= 0
+      && fin(e.frame ?? 0) && (e.frame ?? 0) >= 0 && (e.mark === undefined || (typeof e.mark === "string" && e.mark.trim().length > 0 && e.mark.length <= 16))
       && (e.geom === undefined || (finPt(e.geom.o) && finPt(e.geom.u) && finPt(e.geom.n) && fin(e.geom.ht) && validArcGeom(e.geom.arc))),
   },
   room: {
@@ -1217,6 +1217,19 @@ const T = {
     }),
     length: () => 0,
     valid: (e) => SO.validSolid(e),
+  },
+  // a door or window tag (core/tags.js): its grip moves it (it keeps its new offset from its door); its mark and place are
+  // kept up to date by the edit itself
+  tag: {
+    label: "Tag",
+    ...archShape(),
+    snaps: (e) => [{ type: "insertion", point: e.p }],
+    grips: (e) => [e.p],
+    moveGrip: (e, i, p) => ({ ...e, p: cp(p) }),
+    transform: (e, m) => ({ ...e, p: G.mApply(m, e.p), h: e.h * G.mUniformScale(m) }),
+    length: () => 0,
+    valid: (e) => (e.kind === "door" || e.kind === "window") && typeof e.of === "string" && e.of.length > 0 && e.of.length <= 64 && finPt(e.p) && finPt(e.d)
+      && typeof e.value === "string" && e.value.length <= 32 && fin(e.h) && e.h > 0,
   },
   floor: surfaceType("Floor", (e) => typeof e.finish === "string" && e.finish.length <= 255 && fin(e.ft ?? 0) && (e.ft ?? 0) >= 0 && (e.ft ?? 0) <= 10000
     && fin(e.off ?? 0) && Math.abs(e.off ?? 0) <= 100000),
@@ -1514,7 +1527,7 @@ export function partsOf(e) {
   return null;
 }
 const AKIDS = new WeakMap();
-const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts, section: AR.sectionParts, solid: SO.solidParts };
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts, section: AR.sectionParts, solid: SO.solidParts, tag: AR.tagParts };
 /** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
 export function archParts(e) {
   const hit = AKIDS.get(e);
@@ -1548,7 +1561,7 @@ export function selectShape(e) {
       return { pieces: [dot(e.p), ...kids.flatMap((s) => s.pieces)], ...(areas.length ? { area: (p) => areas.some((s) => s.area(p)) } : {}) };
     }
     case "xline": case "ray": return { pieces: pieces(e), endless: true };
-    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": {
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": case "tag": {
       const kids = archParts(e).map(selectShape), areas = kids.filter((k) => k.area);
       const body = e.type === "wall" ? (e.geom?.body || []) : [];
       return { pieces: kids.flatMap((k) => k.pieces), ...(areas.length || body.length ? { area: (p) => areas.some((k) => k.area(p)) || body.some((pts) => G.pointInPolygon(p, pts)) } : {}) };

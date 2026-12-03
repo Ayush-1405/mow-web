@@ -113,6 +113,7 @@ export const RIBBON = [
     { name: "Floors & ceilings", tools: [{ label: "Floor", a: "cmd:FLOOR", icon: "floor", key: "FLOOR" }, { label: "Ceiling", a: "cmd:CEILING", icon: "ceiling", key: "CEILING" }, { label: "Floor plan", a: "cmd:RCP F", icon: "floorplan", toggle: "floorplan" }, { label: "Ceiling plan", a: "cmd:RCP C", icon: "rcp", toggle: "rcp", key: "RCP" }] },
     { name: "Levels", levels: true, tools: [{ label: "Levels", a: "cmd:LEVELS", icon: "levels", key: "LEVELS" }, { label: "Show all levels", a: "cmd:LEVEL A", icon: "levelsall", toggle: "levelsAll" }, { label: "Current level only", a: "cmd:LEVEL C", icon: "levelone" }] },
     { name: "Styles", tools: [{ label: "Wall styles", a: "cmd:WALLSTYLE", icon: "wallstyle", key: "WALLSTYLE" }, { label: "Materials", a: "cmd:MATERIALS", icon: "materials", key: "MAT" }] },
+    { name: "Tags", tools: [{ label: "Door tag", a: "cmd:DOORTAG", icon: "doortag", key: "DOORTAG" }, { label: "Window tag", a: "cmd:WINDOWTAG", icon: "windowtag", key: "WINDOWTAG" }] },
     { name: "Schedules", tools: [{ label: "Room schedule", a: "cmd:SCHEDULE R", icon: "schedule", key: "SCHEDULE" }, { label: "Door schedule", a: "cmd:SCHEDULE D", icon: "schedule" }, { label: "Window schedule", a: "cmd:SCHEDULE W", icon: "schedule" }] },
     { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] },
   ] },

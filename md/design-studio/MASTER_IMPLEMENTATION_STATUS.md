@@ -447,6 +447,15 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not built:** EXTRUDE's Direction / Path / Taper, surfaces, a 3D UCS, booleans of solids, PRESSPULL and gizmos, the other primitives, 3DSOLID in DWG / DXF. | DESIGN_STUDIO_LIMITATIONS.md |
 | Totals | Node: 639 tests, 634 pass, 5 TODO, 0 fail. Browser: all 34 suites, 875 checks, pass; samples 1–4 pass (TEST_REPORT §43). Verified command coverage 149 / 308 (48.4%). |
 
+## Batch "Door and window marks and tags" (2026-12-03) — IMPLEMENTED, browser tests not yet run
+
+| Item | Evidence |
+|---|---|
+| **Marks** (core/tags.js): one per door type (style, width, height) and window type (style, width, height, sill), D1, D2 … / W1, W2 …, widest first as the schedules list them; a mark given by hand in Properties (the automatic ones skip it; cleared, the automatic one returns). The door and window schedules have a Mark column and group by it. | `tests/studio_tags.test.mjs` (5 tests), `tests/studio_schedules.test.mjs` |
+| **Tags** (DOORTAG, WINDOWTAG; aliases TAGDOOR, TAGWINDOW; Architecture › Tags): pick a door or window (a click anywhere in its footprint), then the tag's place (Enter: a door's in its swing, 0.45 × its width out; a window's on the room side); All tags every one not yet tagged. Drawn as the mark in a circle (doors) or a hexagon (windows). A tag follows its door inside the same edit: slid, its wall moved, resized (marks renumbered), deleted (the tag goes too; one undo brings both). A tag moved by hand keeps its new offset. Tags never bound rooms; DXF writes what they draw; EXPLODE gives a circle and text. | same; a test with the follow rule broken fails |
+| **Not yet:** the browser tests (`dev/e2e_schedules.mjs` expects the Mark column; the browser command sweep has DOORTAG / WINDOWTAG scenarios) have not been run, so the feature is IMPLEMENTED, not VERIFIED, and the command registry was not refreshed. A tag copied with its door stays with the original door. **To confirm with the Owner:** D / W marks by type (or one number per door), circle for doors and hexagon for windows, text 150. | — |
+| Totals | Node: 646 tests, 641 pass, 5 TODO, 0 fail. Browser: not run for this batch. |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -470,7 +479,7 @@ See OFFICE_STYLE_REFERENCE.md.
 7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ and ~~7b curved walls, wall styles,
    materials~~ **done 2026-12-02**; ~~7c floors and ceilings (from rooms), floor / ceiling plans, levels~~ **done 2026-12-03**
    and ~~7d furniture, lighting and electrical symbols~~ ~~7e schedules~~ and ~~7f wiring and circuits~~ **done 2026-12-03** (ARCHITECTURE_OBJECTS.md). Still
-   open in Phase 7: door / window tags; AutoCAD Architecture objects from DWG / DXF is **blocked on a sample**: the reader's object
+   open in Phase 7: door / window tags built (browser tests still to run); AutoCAD Architecture objects from DWG / DXF is **blocked on a sample**: the reader's object
    statistics for samples 1–4 (2026-12-03) show no AEC / AECB / MEP objects at all (sample 2 carries only an
    AEC_PROPERTY_SET_DEFS dictionary), so there is nothing real to build and test against; it needs one drawing with AutoCAD
    Architecture walls / doors from the office.

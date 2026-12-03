@@ -69,7 +69,7 @@ test("room schedule: number, name, area, perimeter, floor and ceiling, total; it
   assert.equal(sch().cells[3][2], "10.44 m²");
 });
 
-test("door and window schedules: the same type and size counted together, largest first; they follow", () => {
+test("door and window schedules: the same type and size counted together under one mark (D1, W1 …), largest first; they follow", () => {
   const t = setup();
   const d = t.drawing;
   t.type(...HOUSE);
@@ -80,14 +80,16 @@ test("door and window schedules: the same type and size counted together, larges
   assert.equal(all(d, "opening").length, 6);
   t.type("SCHEDULE", "D", "8000,4000", "SCHEDULE", "W", "8000,0");
   const [doors, wins] = all(d, "table");
-  assert.deepEqual(rowsOf(doors), ["Type | Width | Height | Number", "Single door | 1000 | 2100 | 1", "Single door | 900 | 2100 | 2", "Total |  |  | 3"]);
-  assert.deepEqual(rowsOf(wins), ["Type | Width | Height | Sill | Number", "Casement window | 1200 | 1200 | 900 | 2", "Fixed window | 600 | 600 | 1500 | 1", "Total |  |  |  | 3"]);
-  // a 900 door made double: its own row; another erased: the count falls
+  // marks (core/tags.js): one for each type and size, widest first: the 1000 door D1, the 900s D2; windows W1, W2
+  assert.deepEqual(rowsOf(doors), ["Mark | Type | Width | Height | Number", "D1 | Single door | 1000 | 2100 | 1", "D2 | Single door | 900 | 2100 | 2", " | Total |  |  | 3"]);
+  assert.deepEqual(rowsOf(wins), ["Mark | Type | Width | Height | Sill | Number", "W1 | Casement window | 1200 | 1200 | 900 | 2", "W2 | Fixed window | 600 | 600 | 1500 | 1", " | Total |  |  |  | 3"]);
+  // a 900 door made double: its own row and mark (single before double at one size: D3); another erased: the count falls,
+  // and the automatic marks close up (the double door becomes D2)
   const nines = all(d, "opening").filter((o) => o.kind === "door" && o.w === 900);
   d.transact("Style", (tx) => tx.update({ ...nines[0], style: "double" }));
-  assert.deepEqual(rowsOf(d.get(doors.id)).slice(1), ["Single door | 1000 | 2100 | 1", "Single door | 900 | 2100 | 1", "Double door | 900 | 2100 | 1", "Total |  |  | 3"]);
+  assert.deepEqual(rowsOf(d.get(doors.id)).slice(1), ["D1 | Single door | 1000 | 2100 | 1", "D2 | Single door | 900 | 2100 | 1", "D3 | Double door | 900 | 2100 | 1", " | Total |  |  | 3"]);
   d.transact("Erase", (tx) => tx.remove(nines[1].id));
-  assert.deepEqual(rowsOf(d.get(doors.id)).slice(1), ["Single door | 1000 | 2100 | 1", "Double door | 900 | 2100 | 1", "Total |  |  | 2"]);
+  assert.deepEqual(rowsOf(d.get(doors.id)).slice(1), ["D1 | Single door | 1000 | 2100 | 1", "D2 | Double door | 900 | 2100 | 1", " | Total |  |  | 2"]);
   // the windows' schedule did not change
   assert.deepEqual(d.get(wins.id), wins);
 });
