@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 302,
+    "applicable": 303,
     "excluded": 16,
-    "verified": 138,
+    "verified": 139,
     "implementedUnverified": 2,
     "notStarted": 162,
-    "verifiedCoveragePercent": 45.7,
+    "verifiedCoveragePercent": 45.9,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -128,6 +128,7 @@
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs",
+          "dev/e2e_schedules.mjs",
           "dev/e2e_studio.mjs",
           "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -2058,6 +2059,7 @@
           "dev/e2e_arch.mjs",
           "dev/e2e_arch2.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6320,10 +6322,12 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
+          "tests/studio_schedules.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_arch3.mjs",
+          "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6348,9 +6352,11 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
+          "tests/studio_schedules.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_schedules.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6373,6 +6379,7 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
+          "tests/studio_schedules.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6425,6 +6432,7 @@
         ],
         "browser": [
           "dev/e2e_arch3.mjs",
+          "dev/e2e_schedules.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6544,6 +6552,7 @@
       "evidence": {
         "unit": [
           "tests/studio_arch3.test.mjs",
+          "tests/studio_schedules.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6590,10 +6599,12 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_schedules.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6614,6 +6625,30 @@
       "evidence": {
         "unit": [
           "tests/studio_symbols.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SCHEDULE",
+      "autocadAliases": [],
+      "studioCommand": "SCHEDULE",
+      "studioAliases": [
+        "SCHEDULEADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted) or Symbols (in each room) on the current level, or on every level; it keeps itself up to date as the drawing changes.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_schedules.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6806,6 +6841,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_schedules.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],

@@ -21,6 +21,7 @@ const P = {
   lighting: <path d="M12 3 V6 M9 14 A3.5 3.5 0 1 1 15 14 L14 17 H10 Z M10 20 H14 M4 10 H6 M18 10 H20" />,
   electrical: <path d="M13 3 L6 13 H11 L10 21 L18 10 H13 Z" />,
   count: <path d="M4 6 H8 M4 12 H8 M4 18 H8 M11 6 H20 M11 12 H20 M11 18 H20" />,
+  schedule: <path d="M3 4 H21 V20 H3 Z M3 8 H21 M3 12 H21 M3 16 H21 M9 8 V20 M15 8 V20" />,
   levelsall: <path d="M4 7 H20 M4 12 H20 M4 17 H20" strokeDasharray="2 2" />,
   levelone: <><path d="M4 12 H20" /><path d="M4 7 H20 M4 17 H20" strokeOpacity="0.3" /></>,
   pline: <path d="M3 18 L9 8 L14 15 L21 5" />,

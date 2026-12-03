@@ -181,7 +181,7 @@ export class Drawing {
     let result;
     try {
       result = fn(tx);
-      if (tx.ent.size || tx.otherChanges.some((c) => c.path === "constraints")) afterEdit(this, tx);        // associative dimensions and constraints follow, in the same undo step
+      if (tx.ent.size || tx.otherChanges.some((c) => ["constraints", "levels", "settings.units"].includes(c.path))) afterEdit(this, tx);        // associative dimensions and constraints follow, in the same undo step
     } catch (err) { tx.rollback(); this._tx = null; throw err; }
     tx.flush();
     this._tx = null;

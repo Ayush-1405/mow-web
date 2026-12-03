@@ -151,6 +151,8 @@ export const SWEEP = [
       return ok(i && b?.name === "Queen bed 1500x1950" && b.sym?.id === "bed-queen" && at(i.p, 1000, 1000) && i.plan === "floor" && i.layer === fl?.id, "a Queen bed 1500 × 1950 block placed at 1000,1000 on FURNITURE, shown in the floor plan"); } },
   { cmd: "SYMCOUNT", seed: [["SYMBOL", "Downlight", "0,0", "1000,0", "2000,0", ""]], run: ["SYMCOUNT", "T", "5000,5000"],
     check: ({ ents, log }) => { const t = of(ents, "table")[0]; return ok(/Downlight 250 × 3/.test(log) && t && t.cells[2][1] === "Downlight 250" && t.cells[2][2] === "3", "three downlights counted, and a table of them"); } },
+  { cmd: "SCHEDULE", seed: [["WALL", "J", "C", "W", "230", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["ROOM", "HALL", "2000,1500"]], run: ["SCHEDULE", "R", "6000,3000"],
+    check: ({ ents }) => { const t = of(ents, "table")[0]; return ok(t && t.schedule?.kind === "rooms" && t.cells[0][0] === "Room schedule" && t.cells[2][1] === "HALL" && t.cells[2][2] === "10.44 m²", "a room schedule: HALL 10.44 m²"); } },
   { cmd: "FURNITURE", host: true, run: ["FURNITURE"], page: "!!document.querySelector('.mds-modal') && /Symbol library/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=sy-item-bed-queen]')" },
   { cmd: "LIGHTING", host: true, run: ["LIGHTING"], page: "!!document.querySelector('[data-testid=sy-item-downlight]') && !document.querySelector('[data-testid=sy-item-bed-queen]')" },
   { cmd: "ELECTRICAL", host: true, run: ["ELECTRICAL"], page: "!!document.querySelector('[data-testid=sy-item-socket-16a]') && !document.querySelector('[data-testid=sy-item-downlight]')" },

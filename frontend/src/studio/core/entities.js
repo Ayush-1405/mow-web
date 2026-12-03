@@ -1257,7 +1257,7 @@ const T = {
       && (e.aligns === undefined || (Array.isArray(e.aligns) && e.aligns.length === e.rows.length
         && e.aligns.every((row) => Array.isArray(row) && row.length === e.cols.length && row.every((a) => a === null || TABLE_ALIGNS.includes(a)))))
       && (e.title === undefined || typeof e.title === "boolean") && (e.header === undefined || typeof e.header === "boolean")
-      && (e.merges === undefined || validMerges(e)),
+      && (e.merges === undefined || validMerges(e)) && validSchedule(e.schedule),
   },
   region: {
     label: "Region",
@@ -1302,6 +1302,18 @@ const T = {
 // { p: top-left corner, rot, h: text height, cols: [widths], rows: [least heights], cells: [[text]], title, header,
 //   merges: [{ r, c, rs, cs }], aligns: [[code | null]], style }. Rows grow to fit their text (wrapped to the column width).
 export const TABLE_LIMITS = { rows: 1000, cols: 100, text: 2000 };
+/** Schedules (core/schedules.js, Phase 7e): a table may list the drawing's rooms, doors, windows or symbols. */
+export const SCHEDULE_KINDS = ["rooms", "doors", "windows", "symbols"];
+export const SCHEDULE_CATS = ["furniture", "lighting", "electrical"];
+/** table.schedule as it may be stored: { kind, cat? (symbols), all?: true, follow?: false } and nothing else. */
+export function validSchedule(s) {
+  if (s === undefined) return true;
+  if (!s || typeof s !== "object" || Array.isArray(s) || !SCHEDULE_KINDS.includes(s.kind)) return false;
+  if (s.cat !== undefined && (s.kind !== "symbols" || !SCHEDULE_CATS.includes(s.cat))) return false;
+  if (s.all !== undefined && s.all !== true) return false;
+  if (s.follow !== undefined && s.follow !== false) return false;
+  return Object.keys(s).every((k) => ["kind", "cat", "all", "follow"].includes(k));
+}
 export const TABLE_ALIGNS = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"];
 export const TABLE_TITLE_SCALE = 1.4;                           // title text is 1.4 × the cell text (AutoCAD's Standard style: 0.25 / 0.18)
 export const tableMargin = (e) => e.h / 3;                     // cell margin (AutoCAD's Standard style: 0.06 for 0.18 text)
