@@ -8,15 +8,24 @@
 //   floors     the finish build-up: from FFL − finish thickness to FFL (level elevation + offset), holes kept
 //   ceilings   at the ceiling height above their level: a false ceiling 12.5 mm thick, a slab soffit 150 mm (the slab)
 //   columns    extruded from 0 to their height; beams: boxes under their underside elevation
+//   symbols    furniture, light fittings and electrical points as simple solids at their real size (core/symbols3d.js),
+//              placed, turned and mirrored as their block is; lights hang from the ceiling of the room they are in (its CH),
+//              else from 2700 (8a)
+// Colours: a wall's outer component's material (or its material), a floor's finish, a ceiling's material (8a).
 // Units: millimetres, z up. Everything is in drawing co-ordinates, so a 3D size equals the 2D model's.
 import * as G from "./geom.js";
 import * as A from "./arch.js";
-import { levelElevation, levelsOn } from "./levels.js";
+import * as E from "./entities.js";
+import * as SY from "./symbols.js";
+import { symbolSolids } from "./symbols3d.js";
+import { materialOf, wallComps } from "./archstyles.js";
+import { roomAt } from "./archupdate.js";
+import { levelElevation, levelKey, levelsOn } from "./levels.js";
 
 export const CEILING_THICKNESS = Object.freeze({ slab: 150, gypsum: 12.5, pop: 12.5, grid: 12.5 });
 const CUT_MARGIN = 2;                     // mm: an opening's cut reaches past the wall's base and top only when it touches them
 /** Colours (sRGB hex) the viewer gives each kind of solid. */
-export const COLOURS = Object.freeze({ wall: 0xe8e2d6, floor: 0xc9b48a, ceiling: 0xf4f4f0, column: 0xb8b8b8, beam: 0xb0b0b0 });
+export const COLOURS = Object.freeze({ wall: 0xe8e2d6, floor: 0xc9b48a, ceiling: 0xf4f4f0, column: 0xb8b8b8, beam: 0xb0b0b0, furniture: 0xa47551, light: 0xfff2c4, point: 0xf7f7f4 });
 
 const shownLayer = (doc, e) => { const l = doc.layers.find((x) => x.id === e.layer); return !l || (l.visible !== false && !l.frozen); };
 const ccw = (pts) => (G.signedArea(pts) < 0 ? [...pts].reverse() : pts);
@@ -48,12 +57,14 @@ export function build3d(doc, M, opts = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const ents = doc.order.map((id) => doc.entities[id]).filter((e) => e && shownLayer(doc, e));
   const parts = [];
-  const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, triangles: 0, ms: 0 };
-  const keep = (id, type, m) => {
+  const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, furniture: 0, lights: 0, points: 0, triangles: 0, ms: 0 };
+  /** A material's colour as a number (0xrrggbb), or undefined. */
+  const colourOf = (name) => { const c = name && materialOf(doc, name)?.color; return /^#[0-9a-f]{6}$/i.test(c || "") ? parseInt(c.slice(1), 16) : undefined; };
+  const keep = (id, type, m, color) => {
     if (m.status() !== "NoError") { m.delete(); return; }
     if (m.isEmpty()) { m.delete(); return; }
     const r = meshOf(m); m.delete();
-    parts.push({ id, type, ...r }); stats.triangles += r.tris;
+    parts.push({ id, type, ...r, ...(color !== undefined ? { color } : {}) }); stats.triangles += r.tris;
   };
   // walls by level: their joined bodies without openings, and each opening's footprint
   const walls = ents.filter((e) => e.type === "wall");
@@ -79,7 +90,8 @@ export function build3d(doc, M, opts = {}) {
         const next = m.subtract(box); m.delete(); box.delete(); m = next;
         stats.openings++;
       }
-      keep(w.id, "wall", m); stats.walls++;
+      const comps = wallComps(doc, w);
+      keep(w.id, "wall", m, colourOf(comps?.[0]?.material || w.material)); stats.walls++;
     }
   }
   for (const e of ents) {
@@ -88,11 +100,11 @@ export function build3d(doc, M, opts = {}) {
       const top = el + (e.off || 0), ft = e.ft ?? A.FLOOR_DEFAULTS.ft;
       if (!(ft > 0)) continue;
       const [outer, ...holes] = e.loops;
-      keep(e.id, "floor", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], top - ft, top)); stats.floors++;
+      keep(e.id, "floor", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], top - ft, top), colourOf(e.finish)); stats.floors++;
     } else if (e.type === "ceiling" && e.loops?.length && opts.ceilings !== false) {
       const z = el + e.ch, th = CEILING_THICKNESS[e.kind] || 12.5;
       const [outer, ...holes] = e.loops;
-      keep(e.id, "ceiling", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], z, z + th)); stats.ceilings++;
+      keep(e.id, "ceiling", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], z, z + th), colourOf(e.material)); stats.ceilings++;
     } else if (e.type === "column") {
       const h = e.h || 3000;
       let pts;
@@ -107,6 +119,35 @@ export function build3d(doc, M, opts = {}) {
       const pts = [G.add(e.a, n), G.add(e.b, n), G.sub(e.b, n), G.sub(e.a, n)];
       const under = el + (e.el ?? 2550);
       keep(e.id, "beam", prism(M, [ccw(pts)], under, under + (e.depth ?? 450))); stats.beams++;
+    }
+  }
+  // library symbols (8a): each solid placed as its block is (base point, turn, mirror, scale in plan)
+  if (opts.symbols !== false) {
+    const ceilingOf = new Map();
+    for (const c of ents) if (c.type === "ceiling" && c.room) ceilingOf.set(c.room, c);
+    for (const e of ents) {
+      if (e.type !== "insert") continue;
+      const s = SY.symbolOfInsert(e, E.getBlock);
+      const solid = s && symbolSolids(s.sym, s.params);
+      if (!solid) continue;
+      const mx = E.insertMatrix(e, s.def);
+      const el = levelElevation(doc, e);
+      let ref = el;
+      if (solid.at === "ceiling") {
+        const room = roomAt(doc, e.p, levelsOn(doc) ? levelKey(doc, e) : "");
+        const cl = room && ceilingOf.get(room.id);
+        ref = el + (cl ? cl.ch : A.CEILING_DEFAULTS.ch);
+      }
+      const type = s.sym.cat === "furniture" ? "furniture" : s.sym.cat === "lighting" ? "light" : "point";
+      solid.parts.forEach((q, i) => {
+        const local = q.k === "box" ? [[q.x0, q.y0], [q.x1, q.y0], [q.x1, q.y1], [q.x0, q.y1]].map(([x, y]) => ({ x, y }))
+          : Array.from({ length: 24 }, (_, j) => G.polar({ x: q.x, y: q.y }, q.r, (j * G.TAU) / 24));
+        const pts = local.map((p) => G.mApply(mx, p));
+        const z0 = solid.at === "ceiling" ? ref - q.z1 : ref + q.z0, z1 = solid.at === "ceiling" ? ref - q.z0 : ref + q.z1;
+        if (!(z1 > z0)) return;
+        keep(`${e.id}/${i}`, type, prism(M, [ccw(pts)], z0, z1), q.c);
+      });
+      stats[type === "furniture" ? "furniture" : type === "light" ? "lights" : "points"]++;
     }
   }
   stats.ms = Math.round(((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) * 10) / 10;

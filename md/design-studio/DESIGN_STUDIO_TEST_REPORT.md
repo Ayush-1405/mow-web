@@ -581,3 +581,16 @@ Installed with the Owner's approval: three@0.187.0 and manifold-3d@3.2.1 (exact 
 | Looked at by eye | The 3D view at 1600 × 1000: walls with both doors and the window cut through, the floor seen through a door, the partition joined cleanly, the information line |
 
 Not verified: first open over the internet; memory; a large real drawing; Firefox and Safari; a computer with a graphics card (the tests use software WebGL); the "no WebGL" message (written, not tested).
+
+## 39. Phase 8a: furniture and fittings in 3D, materials' colours (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_3d.test.mjs` (3 new tests, 7 in all): a Queen bed 1500 × 1950 at 1000,1000 → 3 solids spanning 250 … 1750 × 1000 … 2950 × 0 … 1000, volumes 877,500,000 + 535,680,000 + 90,000,000 mm³; turned 90° at 3000,0 → 1050 … 3000 × −750 … 750; furniture left out on request. Downlights under LIVING's gypsum ceiling (CH 2700) and in a room without a ceiling: 2670 … 2700, 250 across; a fan 900 … 2100 × 2240 … 2700; a switch plate 157 … 243 × 257 … 343 × 1200 … 1286; the ceiling lowered to 2600 → the downlight in LIVING at 2570 … 2600, the other unchanged. Colours: floor #e7e2d9, ceiling #fafafa, a wall styled "Brick 230 plastered" #cfc8b8, another wall none. Every one of the 38 symbols has solids with a size | 7 / 7 pass |
+| All node tests | 601: 596 pass, 5 TODO, 0 fail |
+| `dev/e2e_3d.mjs` (3 new checks, 15 in all): a Queen bed against LIVING's far wall (R 180), a downlight and a switch → the 3D view builds 1 furniture, 1 light, 1 point with the bed at 750 … 2250 × 1935 … 3885 × 0 … 1000, the light at 2670, the switch at 1200; the bed drawn in its wood colour (warm brown pixels on the picture); Furniture and fittings unticked leaves them out | 15 / 15 pass |
+| Other browser suites run again | e2e_studio 26, command sweep 144, symbols 21: all pass. The rest were not run again: this batch changes only the 3D files (core/model3d.js, core/symbols3d.js, screens/studio/view3d.jsx) and the feature list |
+| Found by the browser test | Zoom to fit looked from about 32° above; a bed against the near wall was hidden behind the 3000 wall. The view now looks from about 47° above (a doll's-house view into the rooms) |
+| Looked at by eye | The 3D view: the bed with its dark headboard against the far wall, the mattress, the downlight disc under where the ceiling is, both doors and the window cut |
+
+Not verified: the heights with the Owner; furniture against a curved wall; a computer with a graphics card.

@@ -1,7 +1,7 @@
 // Mood Design Studio — Phase 8 prototype (headless Edge with software WebGL; real mouse and keys): the 3D view. 3D view on the
 // 3D Modeling and View tabs; two rooms with a door, a window, a floor and a ceiling; the 3D view built from them (sizes equal to
 // the plan's, measured times printed); drawn; orbited by a drag; Ceilings; Ctrl+Z / Ctrl+Y while open; closed, a door added in
-// 2D, opened again; Zoom to fit.
+// 2D, opened again; Zoom to fit; (8a) a bed, a downlight and a switch in 3D in their colours, Furniture and fittings off.
 //   npx vite --config vite.harness.config.js --port 5199   (other terminal), then: node dev/e2e_3d.mjs [outDir]
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -308,6 +308,33 @@ try {
   look = await glLook();
   check("Zoom to fit shows the whole model", look && look.frac > 0.03);
   await shot("03-reopened");
+
+  // 8 (8a) furniture, a light and a switch in 3D, in their colours; Furniture and fittings off hides them
+  await clickId("v3d-close"); await sleep(200);
+  await focusCanvas();
+  await cmd("SYMBOL", "Queen bed", "W", "1500", "D", "1950", "R", "180", "1500,3885", "", "SYMBOL", "Queen bed", "R", "0", "");
+  await cmd("SYMBOL", "Downlight", "S", "250", "1500,3000", "", "SYMBOL", "Switch (one way)", "S", "250", "2700,300", "");
+  await save();
+  await evaluate("window.__mds3d = null, true");
+  await tool("3D view");
+  await waitFor("!!window.__mds3d", 15000);
+  s = await stats3d();
+  const bedParts = s.parts.filter((p) => p.type === "furniture");
+  const bedBox = { min: [0, 1, 2].map((k) => Math.min(...bedParts.map((p) => p.bbox.min[k]))), max: [0, 1, 2].map((k) => Math.max(...bedParts.map((p) => p.bbox.max[k]))) };
+  check("3D view with a Queen bed against the far wall (750 … 2250 × 1935 … 3885 × 0 … 1000), a downlight under LIVING's ceiling (2670 … 2700) and a switch at 1200",
+    s.stats.furniture === 1 && s.stats.lights === 1 && s.stats.points === 1
+    && [bedBox.min[0], bedBox.min[1], bedBox.min[2], bedBox.max[0], bedBox.max[1], bedBox.max[2]].map((v) => Math.round(v)).join(",") === "750,1935,0,2250,3885,1000"
+    && s.parts.some((p) => p.type === "light" && Math.abs(p.bbox.min[2] - 2670) < 1e-6) && s.parts.some((p) => p.type === "point" && Math.abs(p.bbox.min[2] - 1200) < 1e-6), JSON.stringify(s.stats));
+  // the bed's wood (#a47551) is drawn: pixels near that hue (shaded) are on the picture
+  await clickId("v3d-fit"); await sleep(300);
+  const woodPx = await evaluate(`(() => { const c = document.querySelector('[data-testid=v3d-canvas]'); const gl = c.getContext('webgl2') || c.getContext('webgl');
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let n = 0; for (let i = 0; i < px.length; i += 4) { const r = px[i], g = px[i + 1], b = px[i + 2]; if (r > g + 25 && g > b + 15 && r > 90) n++; } return n; })()`);
+  check("the bed is drawn in its wood colour (warm brown pixels on the picture)", woodPx > 500, `${woodPx} pixels`);
+  await shot("04-furniture");
+  await clickEl('[data-testid="v3d-symbols"]'); await sleep(300);
+  await waitFor("window.__mds3d && window.__mds3d.stats.furniture === 0", 5000);
+  check("Furniture and fittings unticked: the bed, light and switch are left out", (await stats3d()).stats.furniture === 0 && (await stats3d()).stats.lights === 0);
 } catch (err) {
   check("test run completed without a crash", false, err.stack || String(err));
 } finally {
