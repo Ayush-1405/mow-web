@@ -40,13 +40,13 @@ function setup({ readOnly = false } = {}) {
   return { drawing, env, eng, type, log, ents, prefs: () => prefs };
 }
 
-test("the registry holds the 55 variables of §24 (and the 15 that came with points, wipeouts, groups, PEDIT, SELECTSIMILAR, tolerances and alternate units), each typed, scoped and explained", () => {
+test("the registry holds the 55 variables of §24 (and the 16 that came with points, wipeouts, groups, PEDIT, SELECTSIMILAR, tolerances, alternate units and 3D solids), each typed, scoped and explained", () => {
   const names = Object.values(SPEC).join(" ").split(" ");
   assert.equal(names.length, 55);
   assert.deepEqual(SYSVARS.filter((v) => SPEC_24.has(v.name)).map((v) => v.name).sort(), [...names].sort());
   assert.deepEqual([...SPEC_24].sort(), [...names].sort());
   assert.deepEqual(SYSVARS.filter((v) => !SPEC_24.has(v.name)).map((v) => v.name), ["PICKSTYLE", "SELECTSIMILARMODE",
-    "DIMTOL", "DIMLIM", "DIMTP", "DIMTM", "DIMTDEC", "DIMTFAC", "DIMALT", "DIMALTF", "DIMALTD", "PEDITACCEPT", "PDMODE", "PDSIZE", "WIPEOUTFRAME"]);
+    "DIMTOL", "DIMLIM", "DIMTP", "DIMTM", "DIMTDEC", "DIMTFAC", "DIMALT", "DIMALTF", "DIMALTD", "PEDITACCEPT", "PDMODE", "PDSIZE", "WIPEOUTFRAME", "DELOBJ"]);
   for (const [group, list] of Object.entries(SPEC)) for (const n of list.split(" ")) assert.equal(SYSVARS.find((v) => v.name === n).group, group, n);
   for (const v of SYSVARS) {
     assert.ok(["working", "fixed", "readonly"].includes(v.status), v.name);
@@ -56,7 +56,7 @@ test("the registry holds the 55 variables of §24 (and the 15 that came with poi
     else assert.ok(v.why, `${v.name} says why it is ${v.status}`);
   }
   const working = SYSVARS.filter((v) => v.status === "working").length;
-  assert.equal(working, 50);
+  assert.equal(working, 51);                                       // 50 + DELOBJ (8e)
   assert.equal(SYSVARS.filter((v) => SPEC_24.has(v.name) && v.status === "working").length, 35, "35 of the §24 variables work");
   assert.equal(SYSVARS.filter((v) => v.status === "fixed").length, 19);
   assert.equal(SYSVARS.filter((v) => v.status === "readonly").length, 1);

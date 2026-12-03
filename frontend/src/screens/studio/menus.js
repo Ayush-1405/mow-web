@@ -25,7 +25,7 @@ export const MENUS = [
     { label: "Grid", a: "pref:grid", key: "F7", toggle: "grid" }, { label: "Lineweight display", a: "pref:lwt", toggle: "lwt" },
     { label: "Dark drafting canvas", a: "pref:dark", toggle: "dark" }, { label: "Collapse ribbon", a: "pref:ribbonCollapsed", toggle: "ribbonCollapsed" },
     { label: "Clean screen", a: "ui:cleanScreen", toggle: "clean" }, { label: "Command line", a: "ui:toggleCommandLine", toggle: "cmdShown" },
-    { label: "Command history (expanded)", a: "ui:history" }, { label: "Properties panel", a: "ui:toggleProps" }, { label: "Full screen", a: "ui:fullscreen" }, "-", P("Named views", 4), P("3D views / orbit", 6),
+    { label: "Command history (expanded)", a: "ui:history" }, { label: "Properties panel", a: "ui:toggleProps" }, { label: "Full screen", a: "ui:fullscreen" }, "-", P("Named views", 4), { label: "3D view", a: "cmd:3DORBIT", key: "3DO" },
   ] },
   { label: "Insert", items: [{ label: "Block…", a: "cmd:INSERT", key: "I" }, { label: "Create block…", a: "cmd:BLOCK", key: "B" }, { label: "Attribute definition…", a: "cmd:ATTDEF", key: "ATT" }, { label: "Edit attributes…", a: "cmd:ATTEDIT", key: "ATE" }, "-", P("Reference image…", 4), P("DXF underlay…", 4)] },
   { label: "Format", items: [{ label: "Layers…", a: "cmd:LAYER", key: "LA" }, { label: "Units…", a: "cmd:UNITS", key: "UN" }, { label: "Text style…", a: "cmd:STYLE", key: "ST" }, { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }, "-", { label: "Wall styles…", a: "cmd:WALLSTYLE", key: "WALLSTYLE" }, { label: "Materials…", a: "cmd:MATERIALS", key: "MAT" }] },
@@ -39,7 +39,8 @@ export const MENUS = [
     { label: "Point", a: "cmd:POINT", key: "PO" }, { label: "Divide", a: "cmd:DIVIDE", key: "DIV" }, { label: "Measure", a: "cmd:MEASURE", key: "ME" },
     { label: "Construction line", a: "cmd:XLINE", key: "XL" }, { label: "Ray", a: "cmd:RAY", key: "RAY" }, { label: "Donut", a: "cmd:DONUT", key: "DO" },
     { label: "Revision cloud", a: "cmd:REVCLOUD", key: "REVCLOUD" }, { label: "Boundary", a: "cmd:BOUNDARY", key: "BO" }, { label: "Wipeout", a: "cmd:WIPEOUT", key: "WIPEOUT" }, "-",
-    { label: "Table", a: "cmd:TABLE", key: "TB" }, { label: "Region", a: "cmd:REGION", key: "REG" },
+    { label: "Table", a: "cmd:TABLE", key: "TB" }, { label: "Region", a: "cmd:REGION", key: "REG" }, "-",
+    { label: "Box (3D solid)", a: "cmd:BOX", key: "BOX" }, { label: "Extrude (3D solid)", a: "cmd:EXTRUDE", key: "EXT" }, { label: "Revolve (3D solid)", a: "cmd:REVOLVE", key: "REV" },
   ] },
   { label: "Dimension", items: [{ label: "Linear", a: "cmd:DIMLINEAR", key: "DLI" }, { label: "Aligned", a: "cmd:DIMALIGNED", key: "DAL" }, "-", { label: "Dimension style…", a: "cmd:DIMSTYLE", key: "D" }, "-", { label: "Angular", a: "cmd:DIMANGULAR", key: "DAN" }, { label: "Radius", a: "cmd:DIMRADIUS", key: "DRA" }, { label: "Diameter", a: "cmd:DIMDIAMETER", key: "DDI" }, { label: "Leader", a: "cmd:LEADER", key: "LE" }] },
   { label: "Modify", items: [
@@ -116,7 +117,7 @@ export const RIBBON = [
     { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] },
   ] },
   { tab: "3D Modeling", groups: [{ name: "View", tools: [{ label: "3D view", a: "cmd:3DORBIT", icon: "view3d", key: "3DO", big: true }, { label: "Export glTF", a: "cmd:GLTFOUT", icon: "gltf", key: "GLTFOUT" }] },
-    { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] }, { name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
+    { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] }, { name: "Create", tools: [{ label: "Box", a: "cmd:BOX", icon: "box3d", key: "BOX", big: true }, { label: "Extrude", a: "cmd:EXTRUDE", icon: "extrude", key: "EXT" }, { label: "Revolve", a: "cmd:REVOLVE", icon: "revolve", key: "REV" }] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
   { tab: "Interior", groups: [
     { name: "Place", tools: [{ label: "Furniture", a: "cmd:FURNITURE", icon: "furniture", key: "FURNITURE", big: true }, { label: "Lighting", a: "cmd:LIGHTING", icon: "lighting", key: "LIGHTING" }, { label: "Electrical", a: "cmd:ELECTRICAL", icon: "electrical", key: "ELECTRICAL" }] },
     { name: "Plans", tools: [{ label: "Floor plan", a: "cmd:RCP F", icon: "floorplan", toggle: "floorplan" }, { label: "Ceiling plan", a: "cmd:RCP C", icon: "rcp", toggle: "rcp" }] },

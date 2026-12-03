@@ -12,7 +12,7 @@ import { levelKey, levelsOn, levelElevation } from "./levels.js";
 import { formatLength } from "./units.js";
 
 const BOUNDS = ["line", "polyline", "circle", "arc", "ellipse", "spline"];
-const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling", "table", "wire", "section"];
+const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling", "table", "wire", "section", "solid"];
 /** Furniture, light fittings and electrical points (library symbols, 7d) stand in a room: they never bound it. */
 // library symbols, and section / elevation drawings (8b), never bound a room
 const isSymbol = (doc, e) => e.type === "insert" && (!!doc.blocks?.[e.block]?.sym || !!doc.blocks?.[e.block]?.secview);

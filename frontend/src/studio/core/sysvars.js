@@ -579,6 +579,14 @@ V("WIPEOUTFRAME", "Objects", {
   parse: (t) => parseInt_(t, 0, 2),
   set: (env, v, tx) => tx.set("settings.wipeoutFrame", v),
 });
+V("DELOBJ", "Objects", {
+  type: "int", scope: "drawing", def: 3, range: "0 = kept, 1 to 3 = deleted",
+  desc: "What happens to the objects a 3D solid is made from", effect: "EXTRUDE and REVOLVE: 0 keeps the profiles; 1, 2 and 3 delete them (in the same undo step). 3 is AutoCAD's default.",
+  compat: "AutoCAD's -1 to -3 (ask each time) are not built.",
+  get: (env) => { const v = env.drawing.doc.settings.delobj; return [0, 1, 2, 3].includes(v) ? v : 3; },
+  parse: (t) => { const r = parseInt_(t, -3, 3); return !r.ok ? r : r.value < 0 ? err("Asking each time (-1 to -3) is not built. Use 0 to keep the profiles or 3 to delete them.") : r; },
+  set: (env, v, tx) => tx.set("settings.delobj", v),
+});
 
 export const SYSVARS = Object.freeze(LIST);
 export const isSysvar = (name) => BY_NAME.has(String(name || "").trim().toUpperCase());

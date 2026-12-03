@@ -11,7 +11,9 @@
 //   symbols    furniture, light fittings and electrical points as simple solids at their real size (core/symbols3d.js),
 //              placed, turned and mirrored as their block is; lights hang from the ceiling of the room they are in (its CH),
 //              else from 2700 (8a)
-// Colours: a wall's outer component's material (or its material), a floor's finish, a ceiling's material (8a).
+//   solids     drawn by hand (BOX, EXTRUDE, REVOLVE: core/solids.js), on their level (8e)
+// Colours: a wall's outer component's material (or its material), a floor's finish, a ceiling's material (8a); a solid's
+// material, else its own colour, else its layer's (white and black layers: the plain solid colour) (8e).
 // Units: millimetres, z up. Everything is in drawing co-ordinates, so a 3D size equals the 2D model's.
 import * as G from "./geom.js";
 import * as A from "./arch.js";
@@ -21,11 +23,12 @@ import { symbolSolids } from "./symbols3d.js";
 import { materialOf, wallComps } from "./archstyles.js";
 import { roomAt } from "./archupdate.js";
 import { levelElevation, levelKey, levelsOn } from "./levels.js";
+import { KIND_LABEL as SOLID_LABEL, solidManifold } from "./solids.js";
 
 export const CEILING_THICKNESS = Object.freeze({ slab: 150, gypsum: 12.5, pop: 12.5, grid: 12.5 });
 const CUT_MARGIN = 2;                     // mm: an opening's cut reaches past the wall's base and top only when it touches them
 /** Colours (sRGB hex) the viewer gives each kind of solid. */
-export const COLOURS = Object.freeze({ wall: 0xe8e2d6, floor: 0xc9b48a, ceiling: 0xf4f4f0, column: 0xb8b8b8, beam: 0xb0b0b0, furniture: 0xa47551, light: 0xfff2c4, point: 0xf7f7f4 });
+export const COLOURS = Object.freeze({ wall: 0xe8e2d6, floor: 0xc9b48a, ceiling: 0xf4f4f0, column: 0xb8b8b8, beam: 0xb0b0b0, furniture: 0xa47551, light: 0xfff2c4, point: 0xf7f7f4, solid: 0xc9c3b8 });
 
 const shownLayer = (doc, e) => { const l = doc.layers.find((x) => x.id === e.layer); return !l || (l.visible !== false && !l.frozen); };
 const ccw = (pts) => (G.signedArea(pts) < 0 ? [...pts].reverse() : pts);
@@ -59,7 +62,7 @@ export function build3d(doc, M, opts = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const ents = doc.order.map((id) => doc.entities[id]).filter((e) => e && shownLayer(doc, e) && (!opts.filter || opts.filter(e)));
   const parts = [];
-  const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, furniture: 0, lights: 0, points: 0, triangles: 0, ms: 0 };
+  const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, furniture: 0, lights: 0, points: 0, solids: 0, triangles: 0, ms: 0 };
   /** A material's colour as a number (0xrrggbb), or undefined. */
   const colourOf = (name) => { const c = name && materialOf(doc, name)?.color; return /^#[0-9a-f]{6}$/i.test(c || "") ? parseInt(c.slice(1), 16) : undefined; };
   // meta: { mat (the material's name), name (what it is: a symbol's name) } — for export to rendering (core/gltf.js)
@@ -126,6 +129,12 @@ export function build3d(doc, M, opts = {}) {
       const pts = [G.add(e.a, n), G.add(e.b, n), G.sub(e.b, n), G.sub(e.a, n)];
       const under = el + (e.el ?? 2550);
       keep(e.id, "beam", prism(M, [ccw(pts)], under, under + (e.depth ?? 450))); stats.beams++;
+    } else if (e.type === "solid") {
+      const m = solidManifold(M, e, el);
+      if (!m) continue;
+      const own = e.color || doc.layers.find((l) => l.id === e.layer)?.color;
+      const plain = !/^#[0-9a-f]{6}$/i.test(own || "") || /^#(ffffff|000000)$/i.test(own);
+      keep(e.id, "solid", m, colourOf(e.mat) ?? (plain ? undefined : parseInt(own.slice(1), 16)), { mat: e.mat, name: SOLID_LABEL[e.kind] }); stats.solids++;
     }
   }
   // library symbols (8a): each solid placed as its block is (base point, turn, mirror, scale in plan)

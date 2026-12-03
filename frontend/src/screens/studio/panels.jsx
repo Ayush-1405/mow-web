@@ -12,12 +12,13 @@ import * as SY from "../../studio/core/symbols.js";
 import * as SC from "../../studio/core/schedules.js";
 import * as WR from "../../studio/core/wiring.js";
 import * as S3 from "../../studio/core/section3d.js";
+import * as SO from "../../studio/core/solids.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
 import { MM_PER_UNIT } from "../../studio/core/dimformat.js";
 import * as TB from "../../studio/core/table.js";
-import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, parseAngle, parseLength } from "../../studio/core/units.js";
+import { UNIT_FORMATS, defaultInputUnit, formatAngle, formatArea, formatLength, formatVolume, parseAngle, parseLength } from "../../studio/core/units.js";
 import { SNAP_TYPES } from "../../studio/core/snap.js";
 import { commandList, DEFAULT_ALIASES } from "../../studio/core/commands.js";
 import { FEATURES, PHASE_NAMES } from "../../studio/features.js";
@@ -548,6 +549,36 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <RO label="From" testid="pr-wire-from" text={nameOf(e.from)} />
         <RO label="To" testid="pr-wire-to" text={nameOf(e.to)} />
         <RO label="Length" testid="pr-wire-length" text={fl(AR.wireLength(e))} />
+      </>);
+    } else if (e.type === "solid") {
+      // a 3D solid (8e): the numbers it is made from; its volume worked out from them
+      const mats = AS.materialsOf(d.doc);
+      const pos = (msg) => (v) => (v > 0 ? upd({ [msg[0]]: v }) : (setErr(msg[1]), "x"));
+      const deg = (rad) => `${Number(((rad * 180) / Math.PI).toFixed(4))}°`;
+      const [zLo, zHi] = SO.solidHeights(e);
+      geom = (<>
+        <RO label="Kind" testid="pr-solid-kind" text={SO.KIND_LABEL[e.kind]} />
+        {e.kind === "box" && <>
+          <Row label="Length"><EditField readOnly={ro} testid="pr-solid-length" text={fl(e.w)} parse={pl} onCommit={pos(["w", "The length must be greater than zero."])} /></Row>
+          <Row label="Width"><EditField readOnly={ro} testid="pr-solid-width" text={fl(e.d)} parse={pl} onCommit={pos(["d", "The width must be greater than zero."])} /></Row>
+          <Row label="Rotation"><EditField readOnly={ro} text={fa(e.rot || 0)} parse={pa} onCommit={(v) => upd({ rot: G.normAngle(v) })} /></Row>
+        </>}
+        {e.kind !== "revolve" && <Row label="Height"><EditField readOnly={ro} testid="pr-solid-height" text={fl(e.h)} parse={pl} onCommit={pos(["h", "The height must be greater than zero."])} /></Row>}
+        {e.kind === "revolve" && <>
+          <Row label="Angle"><EditField readOnly={ro} testid="pr-solid-angle" text={deg(e.ang)} parse={pa}
+            onCommit={(v) => (Math.abs(v) > 1e-9 && Math.abs(v) <= 2 * Math.PI + 1e-9 ? upd({ ang: v }) : (setErr("The angle must not be zero, and at most 360° either way."), "x"))} /></Row>
+          <Row label="Start angle"><EditField readOnly={ro} text={deg(e.a0 || 0)} parse={pa} onCommit={(v) => { const { a0: _a, ...rest } = e; return upd(Math.abs(v) > 1e-12 ? { ...rest, a0: v } : rest, true); }} /></Row>
+          <Row label="Upright"><span className="v"><input type="checkbox" disabled={ro} data-testid="pr-solid-up" checked={!!e.up}
+            onChange={(ev) => { const { up: _u, ...rest } = e; upd(ev.target.checked ? { ...rest, up: true } : rest, true); }} /></span></Row>
+          <RO label="Axis" text={`${fl(G.dist(e.a, e.b))} long, at ${fa(G.angleOf(e.a, e.b))}`} />
+        </>}
+        <Row label={e.kind === "revolve" && !e.up ? "Profile elevation" : "Base elevation"}><EditField readOnly={ro} testid="pr-solid-z0" text={fl(e.z0 || 0)} parse={pl} onCommit={(v) => upd({ z0: v })} /></Row>
+        <Row label="Material"><span className="v"><select disabled={ro} data-testid="pr-solid-material" value={e.mat || ""} onChange={(ev) => { const { mat: _m, ...rest } = e; upd(ev.target.value ? { ...rest, mat: ev.target.value } : rest, true); }}>
+          <option value="">(its colour)</option>{e.mat && !mats.some((m) => m.name.toLowerCase() === e.mat.toLowerCase()) && <option value={e.mat}>{e.mat}</option>}
+          {mats.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></span></Row>
+        {e.kind !== "box" && <RO label="Profile area" text={formatArea(SO.profileArea(e.loops), units)} />}
+        <RO label="Bottom / top" testid="pr-solid-heights" text={`${fl(zLo)} / ${fl(zHi)}`} />
+        <RO label="Volume" testid="pr-solid-volume" text={formatVolume(SO.solidVolume(e), units)} />
       </>);
     } else if (e.type === "section") {
       // a section or elevation mark (8b): its drawing is made from the 3D model; a change to the mark or the model makes it

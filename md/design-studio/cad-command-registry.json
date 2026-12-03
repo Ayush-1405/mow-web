@@ -4,10 +4,10 @@
     "referenceCommands": 296,
     "applicable": 308,
     "excluded": 16,
-    "verified": 146,
+    "verified": 149,
     "implementedUnverified": 2,
-    "notStarted": 160,
-    "verifiedCoveragePercent": 47.4,
+    "notStarted": 157,
+    "verifiedCoveragePercent": 48.4,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -34,6 +34,7 @@
           "tests/studio_dxf.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -78,12 +79,14 @@
           "tests/studio_dxf.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_dblclk.mjs",
           "dev/e2e_edit2.mjs",
           "dev/e2e_phase3d.mjs",
+          "dev/e2e_solids.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -115,6 +118,7 @@
           "tests/studio_edit_more.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_phase3_final.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -158,6 +162,7 @@
           "tests/studio_draw_more.test.mjs",
           "tests/studio_dxf.test.mjs",
           "tests/studio_select.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_sysvars.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -168,6 +173,7 @@
           "dev/e2e_edit2.mjs",
           "dev/e2e_layout.mjs",
           "dev/e2e_select.mjs",
+          "dev/e2e_solids.mjs",
           "dev/e2e_table_region.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -767,6 +773,7 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -832,6 +839,7 @@
           "tests/studio_arch3.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_math_dataset.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -858,6 +866,7 @@
       "evidence": {
         "unit": [
           "tests/studio_commands.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -885,6 +894,7 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_commands.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -4105,6 +4115,7 @@
           "dev/e2e_phase3c.mjs",
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs",
+          "dev/e2e_solids.mjs",
           "dev/e2e_textstyle.mjs"
         ]
       }
@@ -5069,18 +5080,23 @@
     {
       "command": "BOX",
       "autocadAliases": [],
-      "studioCommand": null,
+      "studioCommand": "BOX",
       "studioAliases": [],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Draw a box, a 3D solid: its first corner and the opposite corner in plan, then its height. Center: from its middle; Cube: all sides one length; Length: its length (a point also gives its direction), then width. 2Point: the height as the distance between two points. A negative height goes down.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_solids.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5198,18 +5214,25 @@
       "autocadAliases": [
         "EXT"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "EXTRUDE",
+      "studioAliases": [
+        "EXT"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Make 3D solids by extruding closed objects up (a negative height: down): closed polylines, circles, ellipses, closed splines, regions (with their holes), or lines and arcs that close a loop; each becomes one solid. 2Point: the height as the distance between two points. The objects are used up (DELOBJ).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_solids.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5234,18 +5257,25 @@
       "autocadAliases": [
         "REV"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "REVOLVE",
+      "studioAliases": [
+        "REV"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Make 3D solids by turning closed objects about an axis: pick the axis's two points (or Object: a line; X / Y: the drawing's axes), then the angle (360 for a full turn; a positive angle turns by the right-hand rule about the axis). STart angle, Reverse; Upright (the Studio's own): the profile and axis are read as an elevation and the solid stands at the axis start (a turned leg, a vase). The objects are used up (DELOBJ).",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_solids.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -5405,6 +5435,7 @@
         ],
         "browser": [
           "dev/e2e_flat_perf.mjs",
+          "dev/e2e_solids.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6350,6 +6381,7 @@
           "tests/studio_gltf.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_sections.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6609,6 +6641,7 @@
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_sections.test.mjs",
+          "tests/studio_solids.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -7012,6 +7045,7 @@
         ],
         "browser": [
           "dev/e2e_gltf.mjs",
+          "dev/e2e_solids.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }

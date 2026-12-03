@@ -24,7 +24,7 @@ const Z_TOL = 0.05;                     // mm: an edge hides behind a face only 
 const MIN_PIECE = 0.5;                  // mm: shorter visible pieces are dropped
 const STRUCTURE = new Set(["wall", "column", "beam"]);
 /** The kinds of lines and cuts a view holds, and the line weights (mm) its drawing gives them. */
-export const VIEW_WEIGHTS = Object.freeze({ cut: 0.35, structure: 0.18, floor: 0.18, ceiling: 0.13, furniture: 0.13, light: 0.13, point: 0.13 });
+export const VIEW_WEIGHTS = Object.freeze({ cut: 0.35, structure: 0.18, floor: 0.18, ceiling: 0.13, furniture: 0.13, light: 0.13, point: 0.13, solid: 0.18 });
 export const POCHE_COLOUR = "#808080";
 /** A mark's label and a drawing's title, as multiples of the drawing's text size (TEXTSIZE, 100 mm: 250 and 200 mm, 5 and 4 mm
  * on paper at 1:50). */
@@ -49,7 +49,7 @@ function viewMatrix(f) {
   return [f.r.x, 0, -f.n.x, 0, f.r.y, 0, -f.n.y, 0, 0, 1, 0, 0, -rs, 0, ns, 1];
 }
 
-/** Every solid of the model in the groups a view draws as one: structure, floors, ceilings, and each library symbol. */
+/** Every solid of the model in the groups a view draws as one: structure, floors, ceilings, each library symbol, each solid drawn by hand. */
 function groupSolids(M, parts) {
   const groups = new Map();
   for (const p of parts) {
@@ -360,7 +360,7 @@ export const viewOf = (doc, M, mark) => sectionView(doc, M, mark, { filter: view
 
 /** A short fingerprint of everything a view is made from (the model and the mark): a view whose fingerprint differs is out of date. */
 export function viewSource(doc, mark) {
-  const MODEL = new Set(["wall", "opening", "floor", "ceiling", "column", "beam", "room"]);
+  const MODEL = new Set(["wall", "opening", "floor", "ceiling", "column", "beam", "room", "solid"]);
   const parts = [JSON.stringify([mark.a, mark.b, mark.side, mark.depth ?? null, mark.z0 ?? null, mark.z1 ?? null, mark.lvl ?? null])];      // not the name: a new name changes only the title, at once
   for (const id of doc.order) {
     const e = doc.entities[id];

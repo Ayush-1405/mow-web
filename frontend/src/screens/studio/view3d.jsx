@@ -106,8 +106,8 @@ export default function View3D({ ctl, onClose }) {
         for (const o of [...model.children]) { model.remove(o); dispose(o); }
         for (const p of r.parts) model.add(meshOf(p));
         const s = r.stats;
-        setInfo(r.parts.length ? `${s.walls} walls, ${s.openings} openings, ${s.floors} floors, ${s.ceilings} ceilings, ${s.columns} columns, ${s.beams} beams, ${s.furniture} furniture, ${s.lights} lights, ${s.points} points · ${s.triangles.toLocaleString()} triangles · built in ${s.ms} ms`
-          : "Nothing to show in 3D: draw walls, floors or ceilings (Architecture tab).");
+        setInfo(r.parts.length ? `${s.walls} walls, ${s.openings} openings, ${s.floors} floors, ${s.ceilings} ceilings, ${s.columns} columns, ${s.beams} beams, ${s.furniture} furniture, ${s.lights} lights, ${s.points} points${s.solids ? `, ${s.solids} solids` : ""} · ${s.triangles.toLocaleString()} triangles · built in ${s.ms} ms`
+          : "Nothing to show in 3D: draw walls, floors or ceilings (Architecture tab), or solids (3D Modeling tab).");
         window.__mds3d = { stats: s, parts: r.parts.map((p) => ({ id: p.id, type: p.type, volume: p.volume, bbox: p.bbox })) };
         if (!st.current.fitted && r.parts.length) { fit(); st.current.fitted = true; } else draw();
         setErr(null);

@@ -33,6 +33,7 @@ import * as SC from "./schedules.js";
 import * as WR from "./wiring.js";
 import * as S3 from "./section3d.js";
 import * as AS from "./archstyles.js";
+import * as SO from "./solids.js";
 import { rectSelect } from "./snap.js";
 
 export const DEFAULT_ALIASES = Object.freeze({
@@ -48,7 +49,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", EXPORTGLTF: "GLTFOUT", GLBOUT: "GLTFOUT", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", EXPORTGLTF: "GLTFOUT", GLBOUT: "GLTFOUT", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", EXT: "EXTRUDE", REV: "REVOLVE", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2424,6 +2425,200 @@ def("SECTIONUPDATE", "Make section and elevation drawings again from the 3D mode
     });
   } catch (err) { ctx.message(err.message); return; }
   ctx.message(`Updated ${out.length} drawing${out.length === 1 ? "" : "s"}: ${viewSummary(out)}.`);
+});
+
+// ------------------------------------------------------------------ 3D solids drawn by hand (Phase 8e): BOX, EXTRUDE, REVOLVE
+// They are made in plan, as AutoCAD makes them in the world XY plane seen from above, and appear in the 3D view, sections and
+// glTF export with everything else. Profiles are used up as AutoCAD's DELOBJ says (3, its default: they are deleted).
+const SOLID = { h: 1000 };
+/** DELOBJ: 0 keeps the objects a solid is made from; 1 to 3 delete them (in the same undo step). */
+const delobj = (doc) => { const v = doc.settings?.delobj; return [0, 1, 2, 3].includes(v) ? v : 3; };
+/** A height from a typed value (negative: downwards) or from two points (2Point). null when given none. */
+function* askHeight(ctx, prompt) {
+  for (;;) {
+    const r = yield { want: "value", kind: "length", prompt, defaultText: formatLength(SOLID.h, ctx.units()), options: [opt("2P", "2Point")], allowNone: true };
+    if (r.option?.key === "2P") {
+      const a = yield { want: "point", prompt: "Specify first point" }; if (!a.point) return null;
+      const b = yield { want: "point", prompt: "Specify second point", base: a.point }; if (!b.point) return null;
+      const h = G.dist(a.point, b.point);
+      if (!(h > 1e-9)) { ctx.message("The two points are the same: the height must not be zero."); continue; }
+      SOLID.h = h; return h;
+    }
+    if (r.none) return SOLID.h;
+    if (!(Math.abs(r.value) > 1e-9)) { ctx.message("The height must not be zero."); continue; }
+    SOLID.h = Math.abs(r.value);
+    return r.value;
+  }
+}
+/** z0 and h (> 0) from a height that may point down. */
+const upright = (h) => (h < 0 ? { z0: h, h: -h } : { z0: 0, h });
+
+def("BOX", "Draw a box, a 3D solid: its first corner and the opposite corner in plan, then its height. Center: from its middle; Cube: all sides one length; Length: its length (a point also gives its direction), then width. 2Point: the height as the distance between two points. A negative height goes down.", function* (ctx) {
+  const rect = (a, b) => ({ type: "polyline", pts: [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], closed: true });
+  let first = yield { want: "point", prompt: "Specify first corner", options: [opt("C", "Center")], allowNone: true };
+  if (first.none) return;
+  let centre = null;
+  if (first.option?.key === "C") {
+    const c = yield { want: "point", prompt: "Specify center", allowNone: true };
+    if (!c.point) return;
+    centre = c.point;
+  } else if (!first.point) return;
+  const base = centre || first.point;
+  let box = null;                                                 // { p, w, d, rot }
+  while (!box) {
+    const r = yield { want: "point", prompt: centre ? "Specify corner" : "Specify other corner", base, options: [opt("C", "Cube"), opt("L", "Length")], allowNone: true,
+      preview: (q) => { const a = centre ? G.sub(G.mul(centre, 2), q) : base; return G.dist(a, q) > 1e-9 ? [rect(a, q)] : []; } };
+    if (r.none) return;
+    const k = r.option?.key;
+    if (k === "C" || k === "L") {
+      const L = yield { want: "value", kind: "length", acceptPoint: true, base, prompt: "Specify length", preview: (q) => [{ type: "line", a: base, b: q }] };
+      if (L.none || L.option) return;
+      const len = L.point ? G.dist(base, L.point) : Math.abs(L.value);
+      if (!(len > 1e-9)) { ctx.message("The length must be greater than zero."); continue; }
+      const rot = L.point ? G.angleOf(base, L.point) : 0;
+      const u = { x: Math.cos(rot), y: Math.sin(rot) }, v = { x: -u.y, y: u.x };
+      if (k === "C") {
+        const p = centre ? G.sub(centre, G.add(G.mul(u, len / 2), G.mul(v, len / 2))) : base;
+        addEntity(ctx, "Box", { type: "solid", kind: "box", p, w: len, d: len, h: len, rot: G.normAngle(rot), z0: centre ? -len / 2 : 0 });
+        return;
+      }
+      const W = yield { want: "value", kind: "length", acceptPoint: true, base, prompt: "Specify width", preview: (q) => {
+        const t = G.dot(G.sub(q, base), v); return Math.abs(t) > 1e-9 ? [{ type: "polyline", pts: [base, G.add(base, G.mul(u, len)), G.add(G.add(base, G.mul(u, len)), G.mul(v, t)), G.add(base, G.mul(v, t))], closed: true }] : [];
+      } };
+      if (W.none || W.option) return;
+      const wid = W.point ? G.dot(G.sub(W.point, base), v) : W.value;      // a point on the right gives a box on the right
+      if (!(Math.abs(wid) > 1e-9)) { ctx.message("The width must not be zero."); continue; }
+      let p = wid > 0 ? base : G.add(base, G.mul(v, wid));
+      if (centre) p = G.sub(centre, G.add(G.mul(u, len / 2), G.mul(v, Math.abs(wid) / 2)));
+      box = { p, w: len, d: Math.abs(wid), rot: G.normAngle(rot) };
+      break;
+    }
+    const q = r.point, a = centre ? G.sub(G.mul(centre, 2), q) : base;
+    if (Math.abs(q.x - a.x) < 1e-9 || Math.abs(q.y - a.y) < 1e-9) { ctx.message("The corners must not be in line: a box needs a length and a width."); continue; }
+    box = { p: { x: Math.min(a.x, q.x), y: Math.min(a.y, q.y) }, w: Math.abs(q.x - a.x), d: Math.abs(q.y - a.y), rot: 0 };
+  }
+  const h = yield* askHeight(ctx, "Specify height");
+  if (h === null) return;
+  // from its centre, the box is centred on the plane too (AutoCAD's Center: the centre is the middle of the solid)
+  const z = centre ? { z0: -Math.abs(h) / 2, h: Math.abs(h) } : upright(h);
+  addEntity(ctx, "Box", { type: "solid", kind: "box", ...box, ...z });
+  ctx.message(`Box ${formatLength(box.w, ctx.units())} × ${formatLength(box.d, ctx.units())} × ${formatLength(z.h, ctx.units())}.`);
+});
+
+/**
+ * The profiles in a selection (EXTRUDE, REVOLVE), as REGION finds them: closed polylines, circles, full ellipses, closed
+ * splines, regions (one profile with its holes), and lines and arcs that close a loop. { profiles: [{ loops, src, used }],
+ * open, crossing }.
+ */
+function solidProfiles(ctx, ids) {
+  const ents = ids.map((id) => ctx.drawing.get(id)).filter(Boolean);
+  const profiles = [], used = new Set();
+  let crossing = 0, other = 0;
+  for (const e of ents) {
+    if (e.type === "region") { profiles.push({ loops: e.loops.map((L) => ({ pts: L.pts.map((p) => ({ ...p })), ...(L.b ? { b: [...L.b] } : {}) })), src: e, used: [e.id] }); used.add(e.id); continue; }
+    const L = e.type === "polyline" && !e.closed && e.pts.length > 2 && G.samePoint(e.pts[0], e.pts[e.pts.length - 1], 1e-6)
+      ? RG.loopOf({ ...e, closed: true, pts: e.pts.slice(0, -1), ...(e.b ? { b: e.b.slice(0, -1) } : {}) }) : RG.loopOf(e);
+    if (!L) continue;
+    if (RG.loopSelfIntersects(L)) { crossing++; used.add(e.id); continue; }
+    profiles.push({ loops: [L], src: e, used: [e.id] }); used.add(e.id);
+  }
+  const loose = ents.filter((e) => !used.has(e.id) && (e.type === "line" || e.type === "arc" || (e.type === "polyline" && !e.closed)));
+  if (loose.length >= 2) {
+    const j = M.join(loose);
+    if (!j.error) j.add.forEach((p, i) => {
+      if (!p.closed) return;
+      const L = RG.cleanLoop(p);
+      if (!L) return;
+      const from = j.chains[i];
+      if (RG.loopSelfIntersects(L)) { crossing++; from.forEach((id) => used.add(id)); return; }
+      profiles.push({ loops: [L], src: ctx.drawing.get(from[0]), used: from }); from.forEach((id) => used.add(id));
+    });
+  }
+  for (const e of ents) if (!used.has(e.id)) other++;
+  return { profiles, other, crossing };
+}
+/** What was left out of a selection, said once. */
+function profileNotes(r) {
+  return [r.other ? `${r.other} object(s) left out: only closed objects (or lines and arcs that close a loop) and regions make solids.` : "",
+    r.crossing ? `${r.crossing} loop(s) cross themselves and were left out.` : ""].filter(Boolean).join(" ");
+}
+/** The new solids added and their profiles used up (DELOBJ), in one undo step. */
+function addSolids(ctx, label, made) {
+  const gone = delobj(ctx.drawing.doc) ? [...new Set(made.flatMap((m) => m.used))] : [];
+  const props = (e) => ({ layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null, ...(e.level ? { level: e.level } : {}) });
+  try {
+    ctx.drawing.transact(label, (tx) => {
+      for (const id of gone) tx.remove(id);
+      for (const m of made) tx.add({ ...props(m.src), type: "solid", ...m.solid });
+    });
+  } catch (err) { ctx.message(err.message); return false; }
+  ctx.setSelection([]);
+  return true;
+}
+
+def("EXTRUDE", "Make 3D solids by extruding closed objects up (a negative height: down): closed polylines, circles, ellipses, closed splines, regions (with their holes), or lines and arcs that close a loop; each becomes one solid. 2Point: the height as the distance between two points. The objects are used up (DELOBJ).", function* (ctx) {
+  const ids = yield* selectObjects(ctx, "Select objects to extrude"); if (!ids) return;
+  const r = solidProfiles(ctx, ids);
+  const note = profileNotes(r);
+  if (!r.profiles.length) { ctx.message(note || "Nothing to extrude. Select closed objects or regions."); return; }
+  const h = yield* askHeight(ctx, "Specify height of extrusion");
+  if (h === null) return;
+  const made = r.profiles.map((p) => ({ ...p, solid: { kind: "extrude", loops: p.loops, ...upright(h) } }));
+  if (!addSolids(ctx, "Extrude", made)) return;
+  ctx.message(`${made.length} solid(s) made, ${formatLength(Math.abs(h), ctx.units())} ${h < 0 ? "down" : "high"}.${note ? ` ${note}` : ""}`);
+});
+
+def("REVOLVE", "Make 3D solids by turning closed objects about an axis: pick the axis's two points (or Object: a line; X / Y: the drawing's axes), then the angle (360 for a full turn; a positive angle turns by the right-hand rule about the axis). STart angle, Reverse; Upright (the Studio's own): the profile and axis are read as an elevation and the solid stands at the axis start (a turned leg, a vase). The objects are used up (DELOBJ).", function* (ctx) {
+  const ids = yield* selectObjects(ctx, "Select objects to revolve"); if (!ids) return;
+  const r = solidProfiles(ctx, ids);
+  const note = profileNotes(r);
+  if (!r.profiles.length) { ctx.message(note || "Nothing to revolve. Select closed objects or regions."); return; }
+  let axis = null;
+  const ax = yield { want: "point", prompt: "Specify axis start point or define axis by", options: [opt("O", "Object"), opt("X", "X"), opt("Y", "Y")], allowNone: true };
+  const k = ax.option?.key || (ax.none ? "O" : null);
+  if (k === "X") axis = { a: { x: 0, y: 0 }, b: { x: 1, y: 0 } };
+  else if (k === "Y") axis = { a: { x: 0, y: 0 }, b: { x: 0, y: 1 } };
+  else if (k === "O") {
+    const s = yield* pickObject(ctx, "Select an object", { types: ["line", "polyline"], what: "a line (or a straight polyline segment)" });
+    if (!s.e) return;
+    if (s.e.type === "line") axis = { a: s.e.a, b: s.e.b };
+    else {
+      const segs = E.pieces(s.e).filter((q) => q.k === "seg");
+      const near = segs.sort((p, q) => G.pointSegmentDistance(s.point, p.a, p.b) - G.pointSegmentDistance(s.point, q.a, q.b))[0];
+      if (!near) { ctx.message("That polyline has no straight segment to use as the axis."); return; }
+      axis = { a: near.a, b: near.b };
+    }
+    // the axis line itself is not a profile: it stays
+  } else {
+    const b = yield { want: "point", prompt: "Specify axis endpoint", base: ax.point, allowNone: true, preview: (q) => [{ type: "line", a: ax.point, b: q }] };
+    if (!b.point) return;
+    if (G.dist(ax.point, b.point) < 1e-9) { ctx.message("The axis needs two different points."); return; }
+    axis = { a: ax.point, b: b.point };
+  }
+  if (G.dist(axis.a, axis.b) < 1e-9) { ctx.message("The axis has no length."); return; }
+  let a0 = 0, rev = false, up = false, ang = null;
+  while (ang === null) {
+    const v = yield { want: "value", kind: "angle", prompt: `Specify angle of revolution${up ? " (upright)" : ""}`, defaultText: "360",
+      options: [opt("ST", "STart angle"), opt("R", "Reverse"), opt("U", "Upright")], allowNone: true };
+    const o = v.option?.key;
+    if (o === "ST") { const s = yield { want: "value", kind: "angle", prompt: "Specify start angle", defaultText: "0", allowNone: true }; if (!s.none) a0 = s.value; continue; }
+    if (o === "R") { rev = !rev; ctx.message(rev ? "The turn is reversed." : "The turn goes the right-hand way about the axis again."); continue; }
+    if (o === "U") { up = !up; ctx.message(up ? "Upright: the solid will stand at the axis start, the axis vertical." : "The solid will lie in plan, about the axis as drawn."); continue; }
+    const t = v.none ? G.TAU : v.value;
+    if (!(Math.abs(t) > 1e-9)) { ctx.message("The angle must not be zero."); continue; }
+    if (Math.abs(t) > G.TAU + 1e-9) { ctx.message("The angle can be at most 360 degrees either way."); continue; }
+    ang = rev ? -t : t;
+  }
+  const made = [], bad = [];
+  for (const p of r.profiles) {
+    const solid = { kind: "revolve", loops: p.loops, a: { ...axis.a }, b: { ...axis.b }, ang, ...(a0 ? { a0 } : {}), z0: 0, ...(up ? { up: true } : {}) };
+    const f = SO.revolveFrame(solid);
+    if (f.error) { bad.push(f.error); continue; }
+    made.push({ ...p, solid });
+  }
+  if (!made.length) { ctx.message(`Nothing was revolved: ${bad[0]}`); return; }
+  if (!addSolids(ctx, "Revolve", made)) return;
+  ctx.message(`${made.length} solid(s) made.${bad.length ? ` ${bad.length} profile(s) left: ${bad[0]}` : ""}${note ? ` ${note}` : ""}`);
 });
 
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes

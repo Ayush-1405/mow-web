@@ -38,7 +38,7 @@
 import * as G from "./geom.js";
 import * as R from "./region.js";
 
-export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "section"];
+export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "section", "solid"];
 export const WALL_DEFAULTS = Object.freeze({ t: 230, h: 3000, base: 0, just: "center" });     // a 9-inch brick wall, 3 m high
 export const OPENING_DEFAULTS = Object.freeze({
   door: { w: 900, h: 2100, sill: 0, style: "single", frame: 40 },

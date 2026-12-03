@@ -22,6 +22,7 @@
 //             ao?: { TAG: { p, h, rot, hAlign, vAlign, style, wf, layer, color, linetype, lineweight } } this copy's own attribute settings (attribs.js)
 //   attdef    { p, h, rot, tag, prompt, value (default), hAlign, vAlign } — an attribute field inside a block definition
 //   wall, opening (door / window / opening), room, column, beam — architectural objects, see core/arch.js
+//   solid     a 3D solid drawn by hand (BOX, EXTRUDE, REVOLVE), see core/solids.js
 //   point     { p }                                   (drawn in the drawing's point style: settings.pdmode / pdsize)
 //   xline     { p, d (unit direction) }              construction line, infinite both ways
 //   ray       { p, d (unit direction) }              infinite from p in direction d
@@ -36,9 +37,10 @@ import * as C from "./curves.js";
 import * as H from "./hatch.js";
 import { localAttdef, validAo } from "./attribs.js";
 import * as AR from "./arch.js";
+import * as SO from "./solids.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "solid"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -208,7 +210,7 @@ export function pieces(e) {
     case "insert": return insertChildren(e).flatMap(pieces);
     case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
     case "region": return regionChildren(e).flatMap(pieces);
-    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": return archParts(e).flatMap(pieces);
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": case "solid": return archParts(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -1200,6 +1202,22 @@ const T = {
       && (e.m === undefined || finPt(e.m)) && [e.blk, e.lvl].every((x) => x === undefined || (typeof x === "string" && x.length <= 64))
       && (e.room === undefined || (typeof e.room === "string" && e.room.length <= 255)),
   },
+  // a 3D solid (8e, core/solids.js): one grip that moves it; MOVE / ROTATE / MIRROR / SCALE carry its profile and axis, and
+  // SCALE its heights too (as AutoCAD's SCALE of a solid)
+  solid: {
+    label: "3D solid",
+    ...archShape(),
+    snaps: (e) => archParts(e).flatMap((c) => T[c.type].snaps(c)),
+    grips: (e) => [SO.solidGrip(e)],
+    moveGrip: (e, i, p) => SO.moveSolid(e, G.sub(p, SO.solidGrip(e))),
+    transform: (e, m) => SO.transformSolid(e, m, (L, mm) => {
+      const t = T.polyline.transform({ type: "polyline", pts: L.pts, ...(L.b ? { b: L.b } : {}), closed: true }, mm);
+      const out = { pts: t.pts, ...(t.b ? { b: t.b } : {}) };
+      return G.mDet(mm) < 0 ? reverseLoop(out) : out;
+    }),
+    length: () => 0,
+    valid: (e) => SO.validSolid(e),
+  },
   floor: surfaceType("Floor", (e) => typeof e.finish === "string" && e.finish.length <= 255 && fin(e.ft ?? 0) && (e.ft ?? 0) >= 0 && (e.ft ?? 0) <= 10000
     && fin(e.off ?? 0) && Math.abs(e.off ?? 0) <= 100000),
   ceiling: surfaceType("Ceiling", (e) => AR.CEILING_TYPES.includes(e.kind) && fin(e.ch) && e.ch > 0 && e.ch <= 100000
@@ -1496,7 +1514,7 @@ export function partsOf(e) {
   return null;
 }
 const AKIDS = new WeakMap();
-const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts, section: AR.sectionParts };
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts, section: AR.sectionParts, solid: SO.solidParts };
 /** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
 export function archParts(e) {
   const hit = AKIDS.get(e);
@@ -1535,6 +1553,8 @@ export function selectShape(e) {
       const body = e.type === "wall" ? (e.geom?.body || []) : [];
       return { pieces: kids.flatMap((k) => k.pieces), ...(areas.length || body.length ? { area: (p) => areas.some((k) => k.area(p)) || body.some((pts) => G.pointInPolygon(p, pts)) } : {}) };
     }
+    // a box or an extrusion counts as touched anywhere inside its outline (it is solid there), as a hatch does
+    case "solid": return { pieces: archParts(e).flatMap((k) => selectShape(k).pieces), ...(e.kind !== "revolve" ? { area: (p) => SO.insideSolidPlan(e, p) } : {}) };
     default: return { pieces: pieces(e) };
   }
 }
@@ -1602,6 +1622,8 @@ export function hitDistance(e, p, tol = 0) {
     // inside a wall's body: a near-direct hit (0.15 × the pick box), so a click in a wall picks the wall, not the edge of the
     // floor, ceiling or room along its face half a wall away (found on a full flat, 8d); a line drawn on the wall since still wins
     if (e.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts))) return tol * 0.15;
+    // inside a solid's outline: hit, a little less strongly than a line under the cursor (as a hatch)
+    if (e.type === "solid" && SO.insideSolidPlan(e, p)) return Math.min(tol * 0.9, ...archParts(e).map((k) => hitDistance(k, p, tol)));
     let d = Infinity;
     for (const k of archParts(e)) d = Math.min(d, hitDistance(k, p, tol));
     if (d === Infinity && e.type === "wall") d = G.dist(p, AR.wallStation(e, p).point || e.a);
