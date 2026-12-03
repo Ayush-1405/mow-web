@@ -139,7 +139,7 @@ const QS_TYPE_LABELS = {
   line: "Line", polyline: "Polyline", circle: "Circle", arc: "Arc", text: "Text", mtext: "MText", dim: "Dimension", ellipse: "Ellipse",
   spline: "Spline", hatch: "Hatch", leader: "Leader", insert: "Block reference", attdef: "Attribute definition", point: "Point",
   xline: "Construction line", ray: "Ray", wipeout: "Wipeout", table: "Table", region: "Region",
-  wall: "Wall", opening: "Door / window / opening", room: "Room", column: "Column", beam: "Beam",
+  wall: "Wall", opening: "Door / window / opening", room: "Room", column: "Column", beam: "Beam", floor: "Floor", ceiling: "Ceiling",
 };
 /** The object type Quick Select lists an object under (single-line and multiline text are separate, as in AutoCAD). */
 export const qsType = (e) => (e.type === "text" && e.width > 0 ? "mtext" : e.type);

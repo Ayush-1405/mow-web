@@ -150,7 +150,7 @@ function drawHatch(ctx, view, e, ink) {
   // pattern spacing below ~1.5 px on screen (or too dense to compute) is shown as a light tint
   const fams = H.patternLines(e);
   const spacing = Math.min(...(fams.length ? fams : [[0, 0, 0, 0, 1]]).map((l) => Math.abs(l[4]))) * e.scale * view.scale;
-  if (r.tooDense || spacing < 1.5) { tracePath(ctx, view, e); ctx.globalAlpha = 0.25; ctx.fillStyle = ink; ctx.fill("evenodd"); ctx.globalAlpha = 1; return; }
+  if (r.tooDense || spacing < 1.5) { tracePath(ctx, view, e); ctx.globalAlpha = 0.25 * baseAlpha; ctx.fillStyle = ink; ctx.fill("evenodd"); ctx.globalAlpha = baseAlpha; return; }
   ctx.beginPath();
   for (const [a, b] of r.segments) {
     const p = view.toScreen(a), q = view.toScreen(b);
@@ -159,6 +159,9 @@ function drawHatch(ctx, view, e, ink) {
   ctx.stroke();
 }
 const V_BASE = { top: "top", middle: "middle", bottom: "bottom", baseline: "alphabetic" };
+/** The opacity objects are drawn at: 1, or less for another level's objects shown for reference (core/levels.js). */
+let baseAlpha = 1;
+const FADED = 0.3;
 /** The text styles of the drawing being drawn (set at the start of each redraw). */
 let textStyles = null;
 /** Draw a text entity. Very small text is drawn as a light bar (unreadable at that zoom anyway, and much faster). */
@@ -168,7 +171,7 @@ function drawText(ctx, view, e, color) {
   ctx.fillStyle = color;
   const lines = E.textLines(e);
   if (px < 4) {
-    ctx.globalAlpha = 0.35; tracePath(ctx, view, e); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.35 * baseAlpha; tracePath(ctx, view, e); ctx.fill(); ctx.globalAlpha = baseAlpha;
     return;
   }
   const s = view.toScreen(e.p);
@@ -307,8 +310,12 @@ export function drawBase(canvas, { drawing, view, selection, themeName = "light"
     const b = drawing.bbox(e.id);
     if (b.maxX < wr.minX - pad || b.minX > wr.maxX + pad || b.maxY < wr.minY - pad || b.minY > wr.maxY + pad) continue;
     drawn++;
+    // another level's objects (shown for reference) are drawn faded
+    const fade = drawing.isFaded(e) ? FADED : 1;
+    if (fade !== baseAlpha) { baseAlpha = fade; ctx.globalAlpha = fade; }
     drawEnt(e);
   }
+  baseAlpha = 1; ctx.globalAlpha = 1;
   ctx.setLineDash([]);
   // constraint marks: a small label beside each constrained line (H, V, //, ⊥, =, •, F)
   const cons = drawing.doc.constraints || [];

@@ -1,23 +1,27 @@
-# Mood Design Studio — architectural objects (Phase 7, batches 7a and 7b)
+# Mood Design Studio — architectural objects (Phase 7, batches 7a, 7b and 7c)
 
-**Date:** 2026-12-02. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
+**Date:** 2026-12-03. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
 their own properties, drawn on the same precision core as everything else (7a); curved walls, wall styles made of components,
-and materials (7b). The commands and the way they ask follow AutoCAD Architecture.
+and materials (7b); floors and ceilings taken from rooms, the floor plan and the ceiling plan, and levels (storeys) (7c). The
+commands and the way they ask follow AutoCAD Architecture.
 
 **Code:**
 - `frontend/src/studio/core/arch.js`: the objects, the wall joins, what each one draws.
 - `core/archupdate.js`: kept right inside every edit.
 - `core/archstyles.js`: wall styles and materials (7b).
 - `screens/studio/archstyles.jsx`: the Wall Styles and Materials dialogs (7b).
+- `core/levels.js`: levels, what each level and plan shows (7c).
+- `screens/studio/levels.jsx`: the Levels dialog and the level box on the ribbon (7c).
 - `core/entities.js`: the object types.
-- `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM.
+- `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM; FLOOR, CEILING, LEVEL, RCP (7c).
 - `screens/studio/panels.jsx`: Properties.
 - `screens/studio/menus.js`: the Architecture ribbon tab.
 
 **Tests:**
-- `tests/studio_arch.test.mjs` (7 tests, values by hand) and `tests/studio_arch2.test.mjs` (7 tests, 7b).
-- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks) and `dev/e2e_arch2.mjs` (43 checks, 7b).
-- The command sweep: 9 new commands (WALLSTYLE and MATERIALS in 7b).
+- `tests/studio_arch.test.mjs` (7 tests, values by hand), `tests/studio_arch2.test.mjs` (7 tests, 7b) and
+  `tests/studio_arch3.test.mjs` (10 tests, 7c).
+- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks), `dev/e2e_arch2.mjs` (43 checks, 7b) and `dev/e2e_arch3.mjs` (44 checks, 7c).
+- The command sweep: 14 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c).
 
 ## The objects
 
@@ -28,13 +32,16 @@ and materials (7b). The commands and the way they ask follow AutoCAD Architectur
 | **Room** (ROOM, SPACEADD) | **Name**, **number**, **label height**, and a point inside it. Shown: **area** (net: islands such as columns taken out), **perimeter**, islands. |
 | **Column** (COLUMN, COLUMNADD) | Centre, **width × depth** (230 × 450) or **round** (a diameter), rotation, height, fill (solid). |
 | **Beam** (BEAM, BEAMADD) | Start and end, **width** (230), **depth** (450), underside elevation. Drawn dashed in plan (it is above the cut). |
+| **Floor** (FLOOR, SLABADD, FLOORADD) (7c) | Its outline (from a room it **follows**, a closed polyline or circle, or points), **finish** (a material: its hatch is drawn), **finish thickness** (50), **floor level offset** (0; −20 for a toilet), pattern angle, pattern from the lower left corner or the centre, label (finish and FFL), text height. Shown: finished floor level, area, finish volume. |
+| **Ceiling** (CEILING, CEILINGADD) (7c) | Its outline (as a floor's), **type** (slab soffit, gypsum false ceiling, POP false ceiling, grid ceiling), **height above the floor** (2700), **material**, **grid** size (600 × 600), pattern angle and start, label (type and CH), text height. Shown: area. |
 
 New objects go on the office's layer for them when the drawing has it, otherwise on the current layer:
 - walls on WALL;
 - doors and windows on DOOR / WINDOW, or the office's DOOR WINDOW;
 - columns on COLUMN or WALL;
 - beams on BEAM, CEILING or WALL;
-- rooms on ROOM or TEXT.
+- rooms on ROOM or TEXT;
+- floors on FLOORING (or FLOOR), ceilings on CEILING (7c).
 
 ## Walls join, they do not overlap
 
@@ -162,15 +169,88 @@ The result is kept with the wall and worked out again in the same edit (one undo
 - **Saved with the drawing:** styles and materials are kept in the drawing file. A damaged entry is dropped when it is read
   (names must be unique and valid).
 
+## Floors and ceilings (7c)
+
+- **FLOOR:** click inside a room; the floor takes the room's boundary (its outline, columns left out as islands) and
+  **follows the room**: when the walls move and the room finds a new boundary, the floor changes with it in the same undo step.
+  A click on a closed polyline or circle takes that outline instead; Points picks one corner by corner. A room has one floor:
+  a second click in it is refused.
+- **Its finish** is a material from the drawing's list (Vitrified tile 600 × 600 to start). The floor is hatched with the
+  material's pattern, set out from the lower left corner of the room (or its centre), at the angle set; the tiles of a
+  600 × 600 pattern are 600 apart on the drawing.
+- **Its label** sits under the room's name and area: the finish, and **FFL** (finished floor level): the level's elevation plus
+  the floor's own offset, written in metres to three places (±0.000, +3.150, −0.020) or in feet and inches.
+- **FLOOR options:** Finish (? lists the materials), Thickness (the finish build-up, 50 to start: tile and bedding), Offset (a
+  toilet 20 below the rest). They are kept for the next floor.
+- **CEILING:** the same way to choose its outline; Type (Slab: the bare slab; Gypsum or POP false ceiling; gRid: a lay-in grid,
+  600 × 600 to start, Grid sets it), Height above the floor (2700), Material. Labelled with its type and **CH** (ceiling height
+  above the floor, +2.700). A grid ceiling draws its grid from the corner (or centre) of the room.
+- **Properties:** Follows room (untick to keep the outline and stop following), Finish / Type, thickness, offset, height,
+  material, grid, pattern angle and start, label on or off, text height; the area (and a floor's finish volume).
+- **Materials:** a floor's finish and a ceiling's material count as uses: renaming the material renames them, changing its
+  hatch redraws them, deleting it is refused while they use it.
+- **Copying:** a floor or ceiling copied together with its room follows the copy; copied alone, it keeps the outline it was
+  given and follows nothing. A floor from its own outline has a grip on every corner; one that follows a room only its label grip.
+- **Erasing the room:** its floor and ceiling stay, with the last outline, and no longer follow anything.
+
+**Checked by hand** (unit and browser tests):
+- the 4000 × 3000 box (230 walls): floor 3770 × 2770 = 10.44 m², tiles from the corner 115,115 (lines at 715, 1315 …);
+- the box stretched 1000 to the right: room and floor 4770 × 2770 = 13.21 m², one undo back;
+- a 1200 × 600 grid ceiling: lines 600 apart along y, 1200 along x, from the corner (x = 1315 drawn, 715 not);
+- a polyline floor 3000 × 2000 with a corner raised 500: plus 3000 × 500 / 2; rotated 90°, its pattern turns 90°.
+
+## The floor plan and the ceiling plan (7c)
+
+- **Floor plan** (Architecture tab › Floor plan; RCP F): floors are shown, ceilings hidden.
+- **Ceiling plan** (Architecture tab › Ceiling plan; RCP C), the reflected ceiling plan: ceilings are shown, floors hidden.
+- **RCP** and Enter switches between them. The plan is kept in the drawing, and changing it is an undo step.
+- What a plan hides cannot be picked, snapped to or plotted, like a layer that is off. Walls, doors, rooms and everything
+  else show in both.
+
+## Levels (7c)
+
+- **A drawing starts with one level**, and levels stay out of the way until there is a second.
+- **Making levels:** the **Levels** dialog (LEVELS; Architecture tab › Levels): a row per level, its name, the elevation of its
+  floor and its height to the next floor, how many objects are on it, and which is current. **Add level** puts one above the
+  top one (its elevation is the top's plus its height). **Delete** is refused for a level with objects on it. OK and Apply save
+  it all as one undo step. At the command line: **LEVEL › New** (name, elevation, height).
+- **The second level:** everything drawn so far goes on the first level (Ground), and the new level is current. From then on
+  every new object goes on the current level. Undo gives the drawing back as it was.
+- **The current level:** the level box on the Architecture tab, Levels › Current, or LEVEL and its name.
+- **What is shown:** only the current level's objects (and those on every level). **Show all levels** (LEVEL › All) shows the
+  others faded, for reference: they cannot be selected, changed or plotted until their level is current. **Current level
+  only** (LEVEL › Current) hides them again.
+- **Walls join only on their own level:** a wall on First drawn right across Ground's walls does not cut or join them. Rooms
+  find their boundaries among their own level's walls, lines and columns; doors and windows are on their wall's level; floors
+  and ceilings on their room's.
+- **Properties › Level** moves objects to another level. Lines, text and other drawing can be put on **All levels** (a north
+  arrow, a grid); architectural objects stand on one level.
+- **Elevations:** moving a level up or down (its elevation in the dialog) changes its floors' FFL. Heights of walls and the
+  3D that uses the elevations come with Phase 8.
+- **One level left:** when levels are deleted down to one, objects lose their level again.
+- **Saved with the drawing:** the levels, the current level, what is shown, the plan. A damaged entry is repaired when it is
+  read (a level twice dropped; an object on a level that is gone goes on every level).
+
+**Checked by hand:** Ground's box and LIVING (3770 × 2770); on First the same box divided by a wall at x = 2000: BED is
+1885 − 115 = 1770 wide, 1770 × 2770 = 4.90 m², and LIVING on Ground is unchanged; BED's floor FFL +3.000, then +3.150 with
+First raised to 3150.
+
 ## DXF, explode, plot
 
 - **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
+- **Floors and ceilings in DXF** (7c): both go out, whichever plan is shown, on FLOORING and CEILING: freezing one of those layers
+  in AutoCAD gives the other plan. A grid ceiling's hatch goes out with its own pattern lines.
+- **Levels in DXF** (7c): a DXF holds one plan, so the current level goes out (with what is on every level). The report counts
+  the objects of the other levels that were left out; make a level current to export it.
+- **Plot / PDF** (7c): the current level and the plan shown (a faded level is not plotted).
 - **EXPLODE:** gives the same plain objects.
 - **Screen and PDF:** both draw them through the same parts as any block.
 
 ## Not built yet (next Phase 7 batches)
 
-- floors, ceilings and multiple levels (7c);
+- floor and ceiling details: skirting, ceiling coves, drops and bulkheads, light coves, slab edges and thickness in section,
+  sloped floors, tile layouts with cut tiles counted (these need 3D or the product library);
+- a level's walls standing on its elevation in 3D, sections and elevations from levels (Phase 8);
 - where walls of different styles meet, their components are not cleaned up against each other (each wall's lines stop at
   the join); AutoCAD Architecture's component priorities are not copied;
 - the product library (boards, laminates, hardware with suppliers and prices: spec §8) is a later phase; the materials here
@@ -196,3 +276,9 @@ The result is kept with the wall and worked out again in the same edit (one undo
 
   The office may build with other thicknesses and want other names.
 - **Rooms:** areas in m² with 2 decimals; the office may want sq ft (as its dimensions are in inches) or carpet / built-up area rules.
+- **Floors and ceilings (7c):**
+  - floor finish build-up 50 mm, tiles 600 × 600 set out from the room's lower left corner;
+  - ceiling height 2700 for a false ceiling, grid 600 × 600;
+  - levels written in metres to three places (±0.000), FFL and CH;
+  - the label under the room's name: the office may want floors and ceilings unlabelled, or a schedule instead.
+- **Levels (7c):** a new level 3000 above the top one; Ground at ±0.000. The office's own storey heights.

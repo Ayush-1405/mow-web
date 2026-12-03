@@ -13,6 +13,14 @@
 //   room     { seed (a point inside), name, num?, p (label point), h (label height), geom { loops, area, perimeter } }
 //   column   { p, w, d (rectangle) or r (round), rot, h, fill? }
 //   beam     { a, b, w, depth, el (underside elevation) }
+//   floor    { loops (outline first, then holes), room? (the room it follows), finish (material name), ft (finish thickness),
+//              off (finished floor level above its level), angle (pattern angle), from: corner|centre (where the pattern
+//              starts), p (label point), h (label height), label (false: no label) — worked out (core/archupdate.js):
+//              geom { pattern, scale, def?, area, text: [label lines] } }  (7c)
+//   ceiling  { loops, room?, kind: slab|gypsum|pop|grid, ch (ceiling height above its level), material, gx, gy (grid size),
+//              angle, from, p, h, label — geom as a floor's }  (7c)
+// Any of them may be on a level (entity.level, core/levels.js): walls join, and rooms find their boundaries, on their own
+// level only.
 //
 // Walls join as AutoCAD Architecture cleans them up: where walls meet (L, T, X, straight on, any angle, straight or curved),
 // each wall is trimmed or extended to the meeting point and the corners are mitred where the faces cross, so the walls'
@@ -23,7 +31,7 @@
 import * as G from "./geom.js";
 import * as R from "./region.js";
 
-export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam"];
+export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling"];
 export const WALL_DEFAULTS = Object.freeze({ t: 230, h: 3000, base: 0, just: "center" });     // a 9-inch brick wall, 3 m high
 export const OPENING_DEFAULTS = Object.freeze({
   door: { w: 900, h: 2100, sill: 0, style: "single", frame: 40 },
@@ -35,7 +43,16 @@ export const WINDOW_STYLES = ["casement", "sliding", "fixed"];
 export const JUSTIFY = ["center", "left", "right"];
 /** Layers new objects go on: the first of these the drawing has (office standard, then the default set), else the current one. */
 export const LAYER_FOR = { wall: ["WALL"], door: ["DOOR", "DOOR WINDOW"], window: ["WINDOW", "DOOR WINDOW"], opening: ["WALL"],
-  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"] };
+  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"] };
+/** A new floor: vitrified tiles 600 × 600 on a 50 mm build-up (tile and bedding), at its level's floor. */
+export const FLOOR_DEFAULTS = Object.freeze({ finish: "Vitrified tile 600 × 600", ft: 50, off: 0, angle: 0, from: "corner", h: 150 });
+/** Ceiling types: the bare slab, false ceilings (gypsum board or plaster of Paris), and a lay-in grid. */
+export const CEILING_TYPES = ["slab", "gypsum", "pop", "grid"];
+export const CEILING_LABELS = Object.freeze({ slab: "Slab soffit", gypsum: "Gypsum false ceiling", pop: "POP false ceiling", grid: "Grid ceiling" });
+/** The material each type starts with (from the drawing's materials). */
+export const CEILING_MATERIAL = Object.freeze({ slab: "Concrete (RCC)", gypsum: "Gypsum false ceiling", pop: "Gypsum plaster", grid: "Gypsum false ceiling" });
+export const CEILING_DEFAULTS = Object.freeze({ kind: "gypsum", ch: 2700, gx: 600, gy: 600, angle: 0, from: "corner", h: 150 });
+export const PATTERN_FROM = ["corner", "centre"];
 /** A curved wall turns at most this much (a polyline bulge of 10: 337°); more would close on itself. */
 export const MAX_BULGE = 10;
 
@@ -597,3 +614,30 @@ export function roomMeasure(loops) {
   });
   return { area: Math.max(0, area), perimeter };
 }
+
+/**
+ * Where a floor's or ceiling's pattern starts: the lower left corner of its outline's box, or its centre (so the tiles or the
+ * grid are set out from the middle of the room).
+ */
+export function patternOrigin(e) {
+  const b = G.bboxOf(e.loops?.[0] || []);
+  if (!b) return { x: 0, y: 0 };
+  return e.from === "centre" ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: b.minX, y: b.minY };
+}
+/** A floor or ceiling: its pattern (a floor's finish, a ceiling's grid or material), its outline and its label. */
+function surfaceParts(e) {
+  const props = { layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
+  const loops = e.loops || [], g = e.geom || {};
+  const out = [];
+  const pattern = g.def ? "_USER" : g.pattern;
+  if (loops.length && pattern && pattern !== "none") {
+    out.push({ ...props, type: "hatch", loops, pattern, ...(g.def ? { def: g.def } : {}), scale: g.scale || 1, angle: e.angle || 0, o: patternOrigin(e) });
+  }
+  for (const pts of loops) out.push({ ...props, type: "polyline", pts, closed: true });
+  if (e.label !== false && e.p && g.text?.length) out.push({ ...props, type: "text", p: { ...e.p }, h: e.h, rot: 0, value: g.text.join("\n"), hAlign: "center", vAlign: "middle", ...(e.style ? { style: e.style } : {}) });
+  return out;
+}
+export const floorParts = surfaceParts;
+export const ceilingParts = surfaceParts;
+/** The lines a grid ceiling draws: gx along x, gy along y (a hatch pattern of its own, mm at scale 1). */
+export const gridDef = (gx, gy) => [[0, 0, 0, 0, gy], [90, 0, 0, 0, gx]];

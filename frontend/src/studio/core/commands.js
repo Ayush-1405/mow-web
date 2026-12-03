@@ -25,7 +25,8 @@ import * as SL from "./select.js";
 import * as TE from "./textedit.js";
 import * as HE from "./hatchedit.js";
 import * as AR from "./arch.js";
-import { archLayer, roomGeom, wallFaces } from "./archupdate.js";
+import { archLayer, roomGeom, wallFaces, roomAt, surfaceGeom, levelText } from "./archupdate.js";
+import * as LV from "./levels.js";
 import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
@@ -42,7 +43,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -1900,8 +1901,9 @@ def("ROOM", "Mark a room (AutoCAD Architecture's SPACEADD): its name, then a poi
     if (r.none) return;
     if (r.option?.key === "H") { ARCH.room.h = yield* askLength(ctx, "Label height", ARCH.room.h); continue; }
     const doc = ctx.drawing.doc;
-    const ent = { type: "room", layer, seed: r.point, p: r.point, name, h: ARCH.room.h };
-    const geom = roomGeom(doc, ent, wallFaces(doc));
+    const key = curLevelKey(doc);
+    const ent = { type: "room", layer, seed: r.point, p: r.point, name, h: ARCH.room.h, ...(key ? { level: key } : {}) };
+    const geom = roomGeom(doc, ent, wallFaces(doc, key));
     if (!geom) { ctx.message("No closed room was found around that point (walls, doors and windows, lines and polylines bound a room)."); continue; }
     const made = addEntity(ctx, "Room", { ...ent, geom });
     if (made) ctx.message(`${name}: ${geom.areaText}, perimeter ${formatLength(geom.perimeter, ctx.units())}.`);
@@ -1942,6 +1944,150 @@ def("BEAM", "Draw a beam in plan (BEAMADD): its start and end; Width, Depth. Dra
     if (!b.point || G.dist(a, b.point) < 1e-6) return;
     addEntity(ctx, "Beam", { type: "beam", layer, a, b: b.point, w: st.w, depth: st.depth, el: 3000 - st.depth });
   }
+});
+
+// ------------------------------------------------------------------ floors, ceilings, levels (Phase 7c)
+/** The level new objects go on now ("" when the drawing has one level). */
+const curLevelKey = (doc) => (LV.levelsOn(doc) ? LV.currentLevel(doc).id : "");
+const SURF = { floor: { ...AR.FLOOR_DEFAULTS }, ceiling: { ...AR.CEILING_DEFAULTS, material: AR.CEILING_MATERIAL[AR.CEILING_DEFAULTS.kind] } };
+/** A closed outline from points picked one by one (Enter or Close after three). */
+function* pickOutline(ctx) {
+  const first = yield { want: "point", prompt: "Specify first point", allowNone: true };
+  if (!first.point) return null;
+  const pts = [first.point];
+  for (;;) {
+    const last = pts[pts.length - 1];
+    const r = yield { want: "point", prompt: "Specify next point", base: last, allowNone: true, options: pts.length >= 3 ? [opt("C", "Close")] : [],
+      preview: (p) => [{ type: "polyline", pts: [...pts, p], closed: pts.length >= 2 }] };
+    if (r.none || r.option?.key === "C") break;
+    if (r.point && G.dist(r.point, last) > 1e-6) pts.push(r.point);
+  }
+  if (pts.length < 3 || !(Math.abs(G.signedArea(pts)) > 1e-6)) { ctx.message("An outline needs at least three points round an area."); return null; }
+  return G.signedArea(pts) < 0 ? pts.reverse() : pts;
+}
+/** A closed polyline's or a circle's outline as points (arcs in short straight pieces), or null. */
+function outlineOf(e) {
+  if (!(e.type === "circle" || (e.type === "polyline" && (e.closed || (e.pts.length > 3 && G.samePoint(e.pts[0], e.pts[e.pts.length - 1], 1e-9)))))) return null;
+  const pts = H.boundarySegments(e, E.curvePoints).map(([a]) => ({ x: a.x, y: a.y }));
+  if (pts.length >= 2 && G.samePoint(pts[0], pts[pts.length - 1], 1e-9)) pts.pop();
+  if (pts.length < 3 || !(Math.abs(G.signedArea(pts)) > 1e-6)) return null;
+  return G.signedArea(pts) < 0 ? pts.reverse() : pts;
+}
+/** FLOOR and CEILING: click inside a room (it follows the room), on a closed polyline or circle, or pick its outline. */
+function* placeSurface(ctx, type) {
+  const st = SURF[type];
+  const doc = ctx.drawing.doc;
+  const u = () => ctx.units();
+  const layer = archLayer(doc, type);
+  const Name = type === "floor" ? "Floor" : "Ceiling";
+  for (;;) {
+    if (st.material !== undefined && type === "ceiling" && !AS.materialOf(doc, st.material)) st.material = AR.CEILING_MATERIAL[st.kind];
+    if (type === "floor" && !AS.materialOf(doc, st.finish)) st.finish = AS.materialsOf(doc).find((m) => m.cat === "Flooring")?.name || AS.materialsOf(doc)[0]?.name || "";
+    ctx.message(type === "floor" ? `Finish = ${st.finish}, ${formatLength(st.ft, u())} thick, finished floor ${levelText(st.off, u())} from its level`
+      : `Type = ${AR.CEILING_LABELS[st.kind]}, Height = ${formatLength(st.ch, u())} above the floor${st.kind === "grid" ? `, Grid = ${formatLength(st.gx, u())} × ${formatLength(st.gy, u())}` : ""}`);
+    const options = type === "floor" ? [opt("P", "Points"), opt("F", "Finish"), opt("T", "Thickness"), opt("O", "Offset")]
+      : [opt("P", "Points"), opt("T", "Type"), opt("H", "Height"), opt("M", "Material"), ...(st.kind === "grid" ? [opt("G", "Grid")] : [])];
+    const r = yield { want: "point", pick: true, prompt: `Click inside a room, or on a closed polyline or circle, for the ${type}`, options, allowNone: true };
+    if (r.none) return;
+    const k = r.option?.key;
+    if (k === "F" || k === "M") {
+      const what = k === "F" ? "Floor finish (a material)" : "Ceiling material";
+      const v = yield { want: "value", kind: "text", prompt: `${what} or [?]`, defaultText: k === "F" ? st.finish : st.material, allowNone: true };
+      const name = v.none ? "" : String(v.value || "").trim();
+      if (name === "?") { ctx.message(AS.materialsOf(doc).map((m) => `${m.name} (${m.cat})`).join(", ")); continue; }
+      if (!name) continue;
+      const m = AS.materialOf(doc, name);
+      if (!m) { ctx.message(`There is no material "${name}". Type ? to list them, or add it in Materials.`); continue; }
+      if (k === "F") st.finish = m.name; else st.material = m.name;
+      continue;
+    }
+    if (k === "T" && type === "floor") { st.ft = yield* askLength(ctx, "Finish thickness", st.ft, { min: -1e-9 }); continue; }
+    if (k === "O") {
+      const v = yield { want: "value", kind: "length", prompt: "Finished floor level above the level (negative: below, as in a toilet)", defaultText: formatLength(st.off, u()), allowNone: true };
+      if (!v.none && Number.isFinite(v.value)) st.off = v.value;
+      continue;
+    }
+    if (k === "T") {
+      const v = yield { want: "value", kind: "option", prompt: "Ceiling type", options: [opt("S", "Slab"), opt("G", "Gypsum"), opt("P", "POP"), opt("R", "gRid")],
+        defaultText: { slab: "S", gypsum: "G", pop: "P", grid: "R" }[st.kind], allowNone: true };
+      if (!v.none) { st.kind = { S: "slab", G: "gypsum", P: "pop", R: "grid" }[v.option.key]; st.material = AR.CEILING_MATERIAL[st.kind]; }
+      continue;
+    }
+    if (k === "H") { st.ch = yield* askLength(ctx, "Ceiling height above the floor", st.ch); continue; }
+    if (k === "G") { st.gx = yield* askLength(ctx, "Grid along X", st.gx, { min: 9.999 }); st.gy = yield* askLength(ctx, "Grid along Y", st.gy, { min: 9.999 }); continue; }
+    const key = curLevelKey(doc);
+    let loops = null, room = null, p = null, h = st.h;
+    if (k === "P") {
+      const pts = yield* pickOutline(ctx);
+      if (!pts) continue;
+      loops = [pts.map((q) => ({ x: q.x, y: q.y }))];
+    } else {
+      const rm = roomAt(doc, r.point, key, (e) => ctx.drawing.isEditable(e));
+      if (rm) {
+        const has = doc.order.map((id) => doc.entities[id]).find((e) => e?.type === type && e.room === rm.id);
+        if (has) { ctx.message(`${rm.name || "That room"} already has a ${type}.`); continue; }
+        room = rm.id; loops = rm.geom.loops; h = rm.h;
+        p = { x: rm.p.x, y: rm.p.y - 3.2 * rm.h };            // under the room's name and area (two lines)
+      } else {
+        const o = nearestEditable(ctx, r.point, ["polyline", "circle"]);
+        const pts = o && outlineOf(o);
+        if (!pts) { ctx.message(`Click inside a room (ROOM), on a closed polyline or circle, or type P to pick the ${type}'s outline.`); continue; }
+        loops = [pts];
+      }
+    }
+    if (!p) { const c = G.polygonCentroid(loops[0]); p = c && G.pointInPolygon(c, loops[0]) ? c : loops[0][0]; }
+    const base = { type, layer, loops, ...(room ? { room } : {}), ...(key ? { level: key } : {}), p: { x: p.x, y: p.y }, h, angle: st.angle || 0, from: st.from || "corner" };
+    const ent = type === "floor" ? { ...base, finish: st.finish, ft: st.ft, off: st.off } : { ...base, kind: st.kind, ch: st.ch, material: st.material, gx: st.gx, gy: st.gy };
+    const geom = surfaceGeom(doc, ent);
+    const made = addEntity(ctx, Name, { ...ent, geom });
+    if (made) ctx.message(`${Name}: ${geom.text.join(", ")}, ${formatArea(geom.area, u())}${room ? " (it follows its room)" : ""}.`);
+  }
+}
+def("FLOOR", "Floors (AutoCAD Architecture's SLABADD, as a finish): click inside a room (the floor follows the room), on a closed polyline or circle, or Points; Finish (a material: its pattern is drawn), Thickness, Offset (finished floor level above the level). Shown in the floor plan.", function* (ctx) { yield* placeSurface(ctx, "floor"); });
+def("CEILING", "Ceilings: click inside a room (the ceiling follows it), on a closed polyline or circle, or Points; Type (Slab, Gypsum, POP false ceiling, gRid 600 × 600), Height above the floor, Material, Grid size. Shown in the ceiling plan (RCP).", function* (ctx) { yield* placeSurface(ctx, "ceiling"); });
+
+def("LEVEL", "Levels at the command line: type a level's name to make it current; New makes a level (name, elevation, height) and makes it current; ? lists them; All shows the other levels faded for reference, Current shows only the current one. The Levels dialog is LEVELS.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  const u = () => ctx.units();
+  /** New: a level above the top one (or at the elevation typed), made current. */
+  function* newLevel() {
+    const base = LV.levelsForEdit(doc);
+    const n = LV.nextLevel(base);
+    const v = yield { want: "value", kind: "text", prompt: "New level name", defaultText: n.name, allowNone: true };
+    const name = v.none || !String(v.value || "").trim() ? n.name : String(v.value).trim();
+    const el = yield { want: "value", kind: "length", prompt: "Elevation of its floor", defaultText: formatLength(n.el, u()), allowNone: true };
+    const h = yield* askLength(ctx, "Height to the next floor", n.h);
+    const lv = { ...n, name, el: el.none || !Number.isFinite(el.value) ? n.el : el.value, h };
+    const first = !LV.levelsOn(doc);
+    const err = LV.saveLevels(ctx.drawing, [...base, lv], lv.id);
+    ctx.message(err || `Level ${name} at ${levelText(lv.el, u())}, ${formatLength(h, u())} high: it is current.${first ? ` What was drawn so far is on ${base[0].name}.` : ""}`);
+  }
+  if (!LV.levelsOn(doc)) {
+    const r = yield { want: "value", kind: "option", prompt: "The drawing has one level. Make a new one", options: [opt("N", "New")], defaultText: "N", allowNone: true };
+    if (!r.none && r.option?.key === "N") yield* newLevel();
+    return;
+  }
+  const list = () => LV.levelsOf(doc).map((l) => `${l.id === LV.currentLevel(doc).id ? "* " : ""}${l.name} (${levelText(l.el, ctx.units())}, ${formatLength(l.h, ctx.units())} high)`).join("; ");
+  for (;;) {
+    const r = yield { want: "value", kind: "text", prompt: `Current level <${LV.currentLevel(doc).name}>: enter a level name, or [?/New/All shown/Current only]`, allowNone: true };
+    if (r.none || !String(r.value || "").trim()) return;
+    const text = String(r.value).trim();
+    const lv = LV.levelByName(doc, text);
+    if (lv) { const err = LV.setCurrentLevel(ctx.drawing, lv.id); ctx.message(err || `Current level: ${lv.name}.`); return; }
+    if (/^n(ew)?$/i.test(text)) { yield* newLevel(); return; }
+    if (text === "?") { ctx.message(list()); continue; }
+    if (/^a(ll( shown)?)?$/i.test(text)) { LV.setLevelShow(ctx.drawing, "all"); ctx.message("The other levels are shown faded (for reference; make a level current to change it)."); return; }
+    if (/^c(urrent( only)?)?$/i.test(text)) { LV.setLevelShow(ctx.drawing, "current"); ctx.message("Only the current level is shown."); return; }
+    ctx.message(`There is no level "${text}". Type ? to list them.`);
+  }
+});
+def("RCP", "The reflected ceiling plan (ceilings shown, floors hidden) or the floor plan (floors shown, ceilings hidden): Floor or Ceiling; Enter switches between them.", function* (ctx) {
+  const now = ctx.drawing.doc.planView === "ceiling" ? "ceiling" : "floor";
+  const r = yield { want: "value", kind: "option", prompt: "Show", options: [opt("F", "Floor plan"), opt("C", "Ceiling plan")], defaultText: now === "ceiling" ? "F" : "C", allowNone: true };
+  const key = r.none ? (now === "ceiling" ? "F" : "C") : r.option.key;
+  const view = key === "C" ? "ceiling" : "floor";
+  LV.setPlanView(ctx.drawing, view);
+  ctx.message(view === "ceiling" ? "Ceiling plan: ceilings are shown, floors hidden." : "Floor plan: floors are shown, ceilings hidden.");
 });
 
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
@@ -2098,6 +2244,7 @@ for (const [name, help] of [
   ["DIMSTYLE", "Dimension Style Manager: named styles (Set Current, New, Modify, Override, Compare) with AutoCAD's tabs: Lines, Symbols and Arrows, Text, Fit, Primary Units."],
   ["WALLSTYLE", "Wall styles: named walls made of components (for example plaster, brick, plaster), each a material and a thickness; a wall with a style takes its width from it and draws each component."],
   ["MATERIALS", "Materials: name, category, the hatch they show where cut in plan, and colour (for 3D); wall styles are made of them."],
+  ["LEVELS", "Levels (storeys): name, elevation and floor-to-floor height; set the current level and whether the other levels are shown faded. Walls join, and rooms find their boundaries, on their own level."],
   ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
@@ -2128,6 +2275,12 @@ const editableIds = (ctx) => ctx.selection().filter((id) => { const e = ctx.draw
 function rehost(tx, pairs) {
   const made = new Map(pairs.map(([src, add]) => [src.id, add]));
   for (const [src, add] of pairs) {
+    // floors and ceilings (7c) copied with their room follow the copy; copied alone, they keep the outline they were given
+    if ((src.type === "floor" || src.type === "ceiling") && src.room) {
+      if (made.has(src.room)) tx.update({ ...add, room: made.get(src.room).id });
+      else { const { room: _r, ...rest } = add; tx.update(rest); }
+      continue;
+    }
     if (src.type !== "opening" || !made.has(src.wall)) continue;
     tx.update({ ...add, wall: made.get(src.wall).id, at: src.at });
   }

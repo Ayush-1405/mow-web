@@ -218,7 +218,7 @@ export function MaterialsManager({ ctl, onClose }) {
     if (rest[0]) pick(rest[0].name); else { setSel(""); setF(null); }
   };
   const shown = cat === "all" ? materials : materials.filter((m) => m.cat === cat);
-  const use = saved ? S.materialUse(d.doc, saved.name) : { styles: [], walls: 0 };
+  const use = saved ? S.materialUse(d.doc, saved.name) : { styles: [], walls: 0, floors: 0, ceilings: 0 };
 
   if (creating !== null) return <NewName title="New Material" value={creating} onChange={setCreating} onOk={create} err={err} onCancel={() => { setCreating(null); setErr(null); }} />;
   if (askBox) return askBox;
@@ -258,7 +258,7 @@ export function MaterialsManager({ ctl, onClose }) {
               <label className="mds-dsrow"><span>Hatch scale:</span><span className="mds-dsctl">
                 <input aria-label="Hatch scale" data-testid="mt-scale" value={f.scale} disabled={ro || f.pattern === "none"} onChange={(e) => setF({ ...f, scale: e.target.value })} onKeyDown={(e) => e.stopPropagation()} style={{ width: 80 }} /></span></label>
             </fieldset>
-            <div className="mds-pnote" data-testid="mt-use">{use.styles.length ? `Used by the wall style${use.styles.length === 1 ? "" : "s"} ${use.styles.join(", ")}` : "Not used by a wall style"}{use.walls ? `, and as the material of ${use.walls} wall${use.walls === 1 ? "" : "s"}` : ""}.</div>
+            <div className="mds-pnote" data-testid="mt-use">{use.styles.length ? `Used by the wall style${use.styles.length === 1 ? "" : "s"} ${use.styles.join(", ")}` : "Not used by a wall style"}{use.walls ? `, and as the material of ${use.walls} wall${use.walls === 1 ? "" : "s"}` : ""}{use.floors ? `; the finish of ${use.floors} floor${use.floors === 1 ? "" : "s"}` : ""}{use.ceilings ? `; the material of ${use.ceilings} ceiling${use.ceilings === 1 ? "" : "s"}` : ""}.</div>
           </> : <p className="mds-note">There are no materials. Press New... to make one.</p>}
         </div>
         <div className="mds-dsm-right">

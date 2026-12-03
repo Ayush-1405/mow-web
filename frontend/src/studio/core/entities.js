@@ -38,7 +38,7 @@ import { localAttdef, validAo } from "./attribs.js";
 import * as AR from "./arch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -137,6 +137,37 @@ const validGeomLoops = (loops) => loops === undefined || (Array.isArray(loops) &
 const validEdges = (edges) => edges === undefined || (Array.isArray(edges) && edges.length <= 50000 && edges.every((x) => Array.isArray(x) && (x.length === 2 || x.length === 3) && x.every(finPt)));
 const validComps = (cs) => cs === undefined || (Array.isArray(cs) && cs.length <= 20 && cs.every((c) => c && fin(c.o0) && fin(c.o1) && typeof c.pattern === "string" && c.pattern.length <= 64 && fin(c.scale ?? 1) && (c.scale ?? 1) > 0));
 const validArcGeom = (a) => a === undefined || (a && finPt(a.c) && fin(a.r) && a.r > 0 && fin(a.rd) && a.rd > 0 && (a.sg === 1 || a.sg === -1));
+/**
+ * A floor or a ceiling (7c): its outline (loops, the first the outside), its pattern and its label. Grips: the label, then
+ * (when it does not follow a room) the outline's corners. A transform carries outline, label and pattern angle.
+ */
+function surfaceType(label, validMore) {
+  return {
+    label,
+    ...archShape(),
+    snaps: (e) => [...(e.p ? [{ type: "insertion", point: e.p }] : []), ...(e.loops || []).flatMap((pts) => pts.map((q) => ({ type: "endpoint", point: q })))],
+    grips: (e) => [e.p, ...(e.room ? [] : e.loops?.[0] || [])],
+    moveGrip: (e, i, p) => {
+      if (i === 0) return { ...e, p: cp(p) };
+      if (e.room || !e.loops?.[0]?.[i - 1]) return e;
+      return { ...e, loops: e.loops.map((pts, k) => (k ? pts : pts.map((q, j) => (j === i - 1 ? cp(p) : q)))) };
+    },
+    transform: (e, m) => {
+      const k = G.mUniformScale(m) || 1, o = G.mApply(m, { x: 0, y: 0 }), u = G.sub(G.mApply(m, { x: 1, y: 0 }), o);
+      const flipped = G.mDet(m) < 0, turn = Math.atan2(u.y, u.x);
+      const loops = (e.loops || []).map((pts) => { const q = pts.map((x) => G.mApply(m, x)); return flipped ? q.reverse() : q; });
+      return { ...e, loops, ...(e.p ? { p: G.mApply(m, e.p) } : {}), h: (e.h || 150) * k, angle: G.normAngle((flipped ? -(e.angle || 0) : (e.angle || 0)) + turn) };
+    },
+    length: (e) => (e.loops || []).reduce((t, pts) => t + pts.reduce((s, q, i) => s + G.dist(q, pts[(i + 1) % pts.length]), 0), 0),
+    area: (e) => AR.roomMeasure(e.loops || []).area,
+    valid: (e) => Array.isArray(e.loops) && e.loops.length >= 1 && validGeomLoops(e.loops) && finPt(e.p) && fin(e.h ?? 150) && (e.h ?? 150) > 0
+      && (e.room === undefined || (typeof e.room === "string" && e.room.length <= 64)) && fin(e.angle ?? 0) && AR.PATTERN_FROM.includes(e.from ?? "corner")
+      && (e.label === undefined || typeof e.label === "boolean") && validSurfaceGeom(e.geom) && validMore(e),
+  };
+}
+const validSurfaceGeom = (g) => g === undefined || (!!g && typeof g === "object" && typeof (g.pattern ?? "none") === "string" && (g.pattern ?? "").length <= 64
+  && fin(g.scale ?? 1) && (g.scale ?? 1) > 0 && (g.def === undefined || H.validPatternDef(g.def)) && fin(g.area ?? 0)
+  && (g.text === undefined || (Array.isArray(g.text) && g.text.length <= 10 && g.text.every((t) => typeof t === "string" && t.length <= 500))));
 /** A curved wall's drawn line as an arc ({ c, r, a0, a1 } counter-clockwise), for its extents without worked-out geometry. */
 const wallArcBBox = (e) => { const k = G.bulgeArc(e.a, e.b, e.bulge); return G.arcBBox(k.c, k.r, k.a0, k.a1); };
 const cp = (p) => ({ x: p.x, y: p.y });
@@ -174,7 +205,7 @@ export function pieces(e) {
     case "insert": return insertChildren(e).flatMap(pieces);
     case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
     case "region": return regionChildren(e).flatMap(pieces);
-    case "wall": case "opening": case "room": case "column": case "beam": return archParts(e).flatMap(pieces);
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": return archParts(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -1126,6 +1157,11 @@ const T = {
     length: (e) => G.dist(e.a, e.b),
     valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.w) && e.w > 0 && fin(e.depth ?? 450) && (e.depth ?? 450) > 0 && fin(e.el ?? 2700),
   },
+  floor: surfaceType("Floor", (e) => typeof e.finish === "string" && e.finish.length <= 255 && fin(e.ft ?? 0) && (e.ft ?? 0) >= 0 && (e.ft ?? 0) <= 10000
+    && fin(e.off ?? 0) && Math.abs(e.off ?? 0) <= 100000),
+  ceiling: surfaceType("Ceiling", (e) => AR.CEILING_TYPES.includes(e.kind) && fin(e.ch) && e.ch > 0 && e.ch <= 100000
+    && (e.material === undefined || (typeof e.material === "string" && e.material.length <= 255))
+    && fin(e.gx ?? 600) && (e.gx ?? 600) >= 10 && fin(e.gy ?? 600) && (e.gy ?? 600) >= 10),
   attdef: {
     label: "Attribute definition",
     bbox: (e) => T.text.bbox(asTag(e)),
@@ -1405,7 +1441,7 @@ export function partsOf(e) {
   return null;
 }
 const AKIDS = new WeakMap();
-const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts };
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts };
 /** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
 export function archParts(e) {
   const hit = AKIDS.get(e);
@@ -1439,7 +1475,7 @@ export function selectShape(e) {
       return { pieces: [dot(e.p), ...kids.flatMap((s) => s.pieces)], ...(areas.length ? { area: (p) => areas.some((s) => s.area(p)) } : {}) };
     }
     case "xline": case "ray": return { pieces: pieces(e), endless: true };
-    case "wall": case "opening": case "room": case "column": case "beam": {
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": {
       const kids = archParts(e).map(selectShape), areas = kids.filter((k) => k.area);
       const body = e.type === "wall" ? (e.geom?.body || []) : [];
       return { pieces: kids.flatMap((k) => k.pieces), ...(areas.length || body.length ? { area: (p) => areas.some((k) => k.area(p)) || body.some((pts) => G.pointInPolygon(p, pts)) } : {}) };
@@ -1471,6 +1507,7 @@ export function isValid(e) {
   if (!e || typeof e !== "object" || typeof e.id !== "string" || !T[e.type] || typeof e.layer !== "string") return false;
   if (e.color !== null && e.color !== undefined && !/^#[0-9a-f]{6}$/i.test(e.color)) return false;
   if (e.style !== undefined && (typeof e.style !== "string" || e.style.length > 255)) return false;      // text style name
+  if (e.level !== undefined && (typeof e.level !== "string" || !e.level || e.level.length > 64)) return false;   // its level (core/levels.js)
   return T[e.type].valid(e);
 }
 /**
