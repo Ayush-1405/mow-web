@@ -146,6 +146,14 @@ export const SWEEP = [
     check: ({ ents, doc }) => { const L = doc.levels || [], f = L.find((l) => l.name === "First"), g = L.find((l) => l.name === "Ground");
       return ok(L.length === 2 && f && g && f.el === 3000 && f.h === 3200 && doc.currentLevel === f.id && of(ents, "wall")[0]?.level === g.id, "two levels: the wall on Ground, First at 3000 (3200 high) current"); } },
   { cmd: "LEVELS", host: true, run: ["LEVELS"], page: "!!document.querySelector('.mds-modal') && /Levels/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=lv-list]')" },
+  { cmd: "SYMBOL", run: ["SYMBOL", "Queen bed", "1000,1000", ""],
+    check: ({ ents, doc }) => { const i = of(ents, "insert")[0], b = i && doc.blocks[i.block], fl = doc.layers.find((l) => l.name === "FURNITURE");
+      return ok(i && b?.name === "Queen bed 1500x1950" && b.sym?.id === "bed-queen" && at(i.p, 1000, 1000) && i.plan === "floor" && i.layer === fl?.id, "a Queen bed 1500 × 1950 block placed at 1000,1000 on FURNITURE, shown in the floor plan"); } },
+  { cmd: "SYMCOUNT", seed: [["SYMBOL", "Downlight", "0,0", "1000,0", "2000,0", ""]], run: ["SYMCOUNT", "T", "5000,5000"],
+    check: ({ ents, log }) => { const t = of(ents, "table")[0]; return ok(/Downlight 250 × 3/.test(log) && t && t.cells[2][1] === "Downlight 250" && t.cells[2][2] === "3", "three downlights counted, and a table of them"); } },
+  { cmd: "FURNITURE", host: true, run: ["FURNITURE"], page: "!!document.querySelector('.mds-modal') && /Symbol library/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=sy-item-bed-queen]')" },
+  { cmd: "LIGHTING", host: true, run: ["LIGHTING"], page: "!!document.querySelector('[data-testid=sy-item-downlight]') && !document.querySelector('[data-testid=sy-item-bed-queen]')" },
+  { cmd: "ELECTRICAL", host: true, run: ["ELECTRICAL"], page: "!!document.querySelector('[data-testid=sy-item-socket-16a]') && !document.querySelector('[data-testid=sy-item-downlight]')" },
   { cmd: "CAL", run: ["CAL", "(1800 - 3 * 18) / 2", ""],
     check: ({ log }) => ok(/= 873\b/.test(log), "873 shown") },
   { cmd: "DIST", run: ["DIST", "0,0", "3000,4000"],

@@ -15,6 +15,7 @@ import { DxfExportDialog, HelpDialog, OsnapDialog, PropertiesPanel, UnitsDialog 
 import { TextStyleManager } from "./textstyle.jsx";
 import { MaterialsManager, WallStyleManager } from "./archstyles.jsx";
 import { LevelSelect, LevelsDialog } from "./levels.jsx";
+import { SymbolLibrary } from "./symbols.jsx";
 import { AttdefEditor, AttributeEditor } from "./attedit.jsx";
 import { HatchEditorTab } from "./hatchedit.jsx";
 import { LayerPalette } from "./layers.jsx";
@@ -86,7 +87,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openLevels: () => setDialog({ type: "levels" }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openLevels: () => setDialog({ type: "levels" }), openSymbols: (cat) => setDialog({ type: "symbols", cat }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
@@ -400,6 +401,19 @@ export default function StudioWorkspace() {
       {dialog?.type === "textstyle" && ctl && <TextStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "wallstyles" && ctl && <WallStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "levels" && ctl && <LevelsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "symbols" && ctl && <SymbolLibrary ctl={ctl} cat={dialog.cat} onClose={() => { setDialog(null); bump(); }}
+        onPlace={({ sym, params, deg }) => {
+          // Place: SYMBOL with the chosen symbol, its size and rotation typed in, then each click places one
+          setDialog(null);
+          ctl.run("SYMBOL");
+          const say = (t) => { if (ctl.engine.active) ctl.engine.submitText(String(t)); };
+          say(sym.name);
+          if (params.w !== undefined) { say(sym.linear ? "L" : "W"); say(params.w); }
+          if (params.d !== undefined) { say("D"); say(params.d); }
+          if (params.sz !== undefined) { say("S"); say(params.sz); }
+          say("R"); say(Math.round(deg * 1e6) / 1e6);
+          bump();
+        }} />}
       {dialog?.type === "materials" && ctl && <MaterialsManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "attedit" && ctl && <AttributeEditor key={dialog.id} ctl={ctl} id={dialog.id} onClose={() => { setDialog(null); bump(); }}
         onSelectBlock={() => { setDialog(null); ctl.engine.start("EATTEDIT"); ctl.redraw(); bump(); }} />}

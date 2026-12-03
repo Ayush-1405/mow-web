@@ -95,7 +95,10 @@ export function insertChildren(e) {
       if (k.bb?.linetype) child.linetype = e.linetype ?? null;
       if (k.bb?.lineweight) child.lineweight = e.lineweight ?? null;
       delete child.layer0; delete child.bb;
-    } else if (child.color == null && e.color) child.color = e.color;      // Studio blocks: uncoloured parts take the insert's colour
+    } else {
+      if (def.sym) child.layer = e.layer;                                   // library symbols (core/symbols.js): drawn on the copy's layer, as layer 0 in AutoCAD
+      if (child.color == null && e.color) child.color = e.color;            // Studio blocks: uncoloured parts take the insert's colour
+    }
     if (child.type === "attdef") {
       if (child.hidden) continue;
       const v = e.attrs?.[k.tag] ?? k.value ?? "";
@@ -1508,6 +1511,7 @@ export function isValid(e) {
   if (e.color !== null && e.color !== undefined && !/^#[0-9a-f]{6}$/i.test(e.color)) return false;
   if (e.style !== undefined && (typeof e.style !== "string" || e.style.length > 255)) return false;      // text style name
   if (e.level !== undefined && (typeof e.level !== "string" || !e.level || e.level.length > 64)) return false;   // its level (core/levels.js)
+  if (e.plan !== undefined && e.plan !== "floor" && e.plan !== "ceiling") return false;                     // shown in one plan only (furniture, lighting)
   return T[e.type].valid(e);
 }
 /**

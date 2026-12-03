@@ -27,6 +27,7 @@ import * as HE from "./hatchedit.js";
 import * as AR from "./arch.js";
 import { archLayer, roomGeom, wallFaces, roomAt, surfaceGeom, levelText } from "./archupdate.js";
 import * as LV from "./levels.js";
+import * as SY from "./symbols.js";
 import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
@@ -2090,6 +2091,85 @@ def("RCP", "The reflected ceiling plan (ceilings shown, floors hidden) or the fl
   ctx.message(view === "ceiling" ? "Ceiling plan: ceilings are shown, floors hidden." : "Floor plan: floors are shown, ceilings hidden.");
 });
 
+// ------------------------------------------------------------------ furniture, lighting, electrical symbols (Phase 7d)
+const SYM = { last: null, sizes: {}, rot: {} };
+/** The symbol's parts placed at p, turned by rot (for the preview). */
+function symbolPreview(sym, params, p, rot) {
+  const m = G.mMultiply(G.mTranslate(p.x, p.y), G.mRotate(rot));
+  return SY.symbolParts(sym, params).map((k) => E.transform(k, m));
+}
+const sizeText = (sym, p, u) => (sym.cat === "furniture" ? `${formatLength(p.w, u)} × ${formatLength(p.d, u)}` : sym.linear ? `${formatLength(p.w, u)} long` : `size ${formatLength(p.sz, u)}`);
+def("SYMBOL", "Place furniture, a light fitting or an electrical point from the library: its name (? lists them), then each insertion point; Width / Depth (furniture), Length (strip lights), Size (symbols), Rotation. Each size is a block named after it.", function* (ctx) {
+  const doc = ctx.drawing.doc, u = () => ctx.units();
+  let sym = null;
+  while (!sym) {
+    const v = yield { want: "value", kind: "text", prompt: "Symbol name or [?]", defaultText: SYM.last ? SY.symbolById(SYM.last).name : undefined, allowNone: true };
+    const text = v.none || !String(v.value || "").trim() ? (SYM.last ? SY.symbolById(SYM.last).name : "") : String(v.value).trim();
+    if (!text) return;
+    if (text === "?") { for (const c of SY.CATEGORIES) ctx.message(`${c.label}: ${SY.SYMBOLS.filter((s) => s.cat === c.id).map((s) => s.name).join(", ")}`); continue; }
+    sym = SY.findSymbol(text);
+    if (!sym) ctx.message(`There is no symbol "${text}" (or more than one starts so). Type ? to list them.`);
+  }
+  SYM.last = sym.id;
+  const layer = SY.symbolLayer(doc, sym);
+  let made = 0;
+  for (;;) {
+    const params = SY.symbolParams(sym, SYM.sizes[sym.id]);
+    const rot = SYM.rot[sym.id] || 0;
+    ctx.message(`${sym.name}: ${sizeText(sym, params, u())}, rotation ${formatAngle(rot, u())}`);
+    const options = [...(sym.cat === "furniture" ? [opt("W", "Width"), opt("D", "Depth")] : sym.linear ? [opt("L", "Length")] : [opt("S", "Size")]), opt("R", "Rotation")];
+    const r = yield { want: "point", prompt: "Specify insertion point", options, allowNone: true, preview: (p) => symbolPreview(sym, params, p, rot) };
+    if (r.none) break;
+    const k = r.option?.key;
+    if (k === "W" || k === "L") { SYM.sizes[sym.id] = { ...params, w: yield* askLength(ctx, k === "W" ? "Width" : "Length", params.w) }; continue; }
+    if (k === "D") { SYM.sizes[sym.id] = { ...params, d: yield* askLength(ctx, "Depth", params.d) }; continue; }
+    if (k === "S") { SYM.sizes[sym.id] = { ...params, sz: yield* askLength(ctx, "Symbol size", params.sz) }; continue; }
+    if (k === "R") {
+      const a = yield { want: "value", kind: "angle", prompt: "Rotation", defaultText: formatAngle(rot, u()), allowNone: true };
+      if (!a.none) SYM.rot[sym.id] = G.normAngle(a.value);
+      continue;
+    }
+    if (!r.point) break;
+    const p = SY.symbolParams(sym, SYM.sizes[sym.id]);
+    if (Object.values(p).some((v) => !(v > 0 && v <= SY.MAX_SIZE))) { ctx.message(`Sizes go from more than 0 to ${SY.MAX_SIZE} mm.`); continue; }
+    try {
+      ctx.drawing.transact(sym.name, (tx) => { const id = SY.ensureSymbolBlock(tx, ctx.drawing.doc, E.newBlockId, sym, p); tx.add(SY.symbolInsert(id, r.point, rot, sym, layer)); });
+      made++;
+    } catch (err) { ctx.message(err.message); }
+  }
+  if (made) ctx.message(`${made} × ${sym.name} placed.`);
+});
+
+/** The symbols on the current level (and on every level), whichever plan is shown. */
+function symbolsHere(doc) {
+  const cur = LV.currentLevel(doc);
+  return doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "insert" && (!cur || !e.level || e.level === cur.id));
+}
+def("SYMCOUNT", "Count the furniture, light fittings and electrical points on the current level (as AutoCAD's COUNT): listed by symbol and size; Table places the list as a table (category, symbol, number).", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  const rows = SY.countSymbols(symbolsHere(doc), E.getBlock);
+  const cur = LV.currentLevel(doc);
+  if (!rows.length) { ctx.message(`There are no library symbols${cur ? ` on ${cur.name}` : ""}.`); return; }
+  for (const c of SY.CATEGORIES) {
+    const list = rows.filter((r) => r.cat === c.id);
+    if (list.length) ctx.message(`${c.label}: ${list.map((r) => `${r.name} × ${r.count}`).join(", ")} (${list.reduce((t, r) => t + r.count, 0)})`);
+  }
+  const t = yield { want: "value", kind: "option", prompt: "Place them as a table", options: [opt("T", "Table")], allowNone: true };
+  if (t.none || t.option?.key !== "T") return;
+  const tp = newTextProps(doc), h = tp.h > 0 ? tp.h : textSizeOf(doc);
+  const make = (p) => {
+    let e = TB.newTable({ p, cols: 3, rows: rows.length, h, colW: niceHeight(14 * h), style: tp.style });
+    e = TB.setColWidth(e, 1, niceHeight(28 * h));
+    e = TB.setCell(e, 0, 0, `Symbols${cur ? ` — ${cur.name}` : ""}`);
+    ["Category", "Symbol", "Number"].forEach((x, c) => { e = TB.setCell(e, 1, c, x); });
+    rows.forEach((r, i) => { e = TB.setCell(e, 2 + i, 0, SY.CATEGORIES.find((c) => c.id === r.cat).label); e = TB.setCell(e, 2 + i, 1, r.name); e = TB.setCell(e, 2 + i, 2, String(r.count)); });
+    return e;
+  };
+  const p = yield { want: "point", prompt: "Specify insertion point (top-left corner)", allowNone: true, preview: (q) => [make(q)] };
+  if (!p.point) return;
+  addEntity(ctx, "Symbol table", make(p.point));
+});
+
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
 const hatchesIn = (ctx, ids) => ids.filter((id) => { const e = ctx.drawing.get(id); return e?.type === "hatch" && ctx.drawing.isEditable(e); });
 /** The hatches to change: the selected ones, or one picked. */
@@ -2244,6 +2324,9 @@ for (const [name, help] of [
   ["DIMSTYLE", "Dimension Style Manager: named styles (Set Current, New, Modify, Override, Compare) with AutoCAD's tabs: Lines, Symbols and Arrows, Text, Fit, Primary Units."],
   ["WALLSTYLE", "Wall styles: named walls made of components (for example plaster, brick, plaster), each a material and a thickness; a wall with a style takes its width from it and draws each component."],
   ["MATERIALS", "Materials: name, category, the hatch they show where cut in plan, and colour (for 3D); wall styles are made of them."],
+  ["FURNITURE", "The symbol library at Furniture: beds, wardrobes, sofas, tables, kitchen and bath fittings, each at the size you give, with a drawing of it; Place starts SYMBOL."],
+  ["LIGHTING", "The symbol library at Lighting: downlights, spotlights, pendants, chandeliers, wall lights, strip / cove lights, fans; shown in the ceiling plan."],
+  ["ELECTRICAL", "The symbol library at Electrical: switches, sockets (6 A, 16 A), TV, data and AC points, switchboards, distribution boards."],
   ["LEVELS", "Levels (storeys): name, elevation and floor-to-floor height; set the current level and whether the other levels are shown faded. Walls join, and rooms find their boundaries, on their own level."],
   ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],

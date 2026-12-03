@@ -6,6 +6,7 @@
 //                     reference: they cannot be selected or changed until their level is made current)
 //   doc.planView      "floor" (floors shown, ceilings hidden) | "ceiling" (the reflected ceiling plan: ceilings shown, floors
 //                     hidden)
+//   entity.plan       "floor" | "ceiling": shown in that plan only (furniture, lighting fixtures; 7d); without it, in both.
 //   entity.level      the id of the level it is on. Without one an object is on every level (a north arrow, a site
 //                     boundary). With one level only, nothing needs a level.
 //
@@ -70,6 +71,9 @@ export const levelElevation = (doc, e) => (levelsOn(doc) && e?.level ? levelById
 export function levelState(doc, e) {
   if (e.type === "floor" && doc.planView === "ceiling") return 0;
   if (e.type === "ceiling" && doc.planView !== "ceiling") return 0;
+  // objects shown in one plan only (7d: furniture in the floor plan, lighting in the ceiling plan)
+  if (e.plan === "floor" && doc.planView === "ceiling") return 0;
+  if (e.plan === "ceiling" && doc.planView !== "ceiling") return 0;
   if (!e.level || !levelsOn(doc)) return 1;
   const cur = currentLevel(doc);
   if (!cur || e.level === cur.id) return 1;
