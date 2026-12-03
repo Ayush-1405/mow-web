@@ -8,7 +8,7 @@ export const MENUS = [
     { label: "Save", a: "ui:save", key: "Ctrl+S" }, { label: "Save revision…", a: "ui:revision" }, { label: "Revisions…", a: "ui:revisions" },
     { label: "Save as copy…", a: "ui:saveCopy", key: "Ctrl+Shift+S" }, { label: "Rename…", a: "ui:rename" }, "-",
     { label: "Close drawing", a: "ui:closeTab" }, { label: "Return to Staff Pilot", a: "ui:exit" }, "-",
-    { label: "Import DWG / DXF…", a: "cmd:DXFIN", key: "DXFIN" }, { label: "Export DXF…", a: "cmd:DXFOUT", key: "DXFOUT" }, "-",
+    { label: "Import DWG / DXF…", a: "cmd:DXFIN", key: "DXFIN" }, { label: "Export DXF…", a: "cmd:DXFOUT", key: "DXFOUT" }, { label: "Export glTF (3D, for rendering)", a: "cmd:GLTFOUT", key: "GLTFOUT" }, "-",
     { label: "Plot to PDF…", a: "cmd:PLOT", key: "Ctrl+P" }, { label: "Publish (batch plot)…", a: "cmd:PUBLISH", key: "PUBLISH" },
   ] },
   { label: "Edit", items: [
@@ -104,7 +104,7 @@ export const RIBBON = [
   { tab: "Output", groups: [
     { name: "Plot", tools: [{ label: "Plot PDF", a: "cmd:PLOT", icon: "plot", big: true, key: "Ctrl+P" }, { label: "Publish", a: "cmd:PUBLISH", icon: "publish" }] },
     { name: "Layout", tools: [{ label: "New layout", a: "cmd:LAYOUT N", icon: "layout", key: "LO" }, { label: "Page setup", a: "cmd:PAGESETUP", icon: "pagesetup" }, { label: "Viewport", a: "cmd:MVIEW", icon: "viewport", key: "MV" }] },
-    { name: "Export", tools: [{ label: "DXF", a: "cmd:DXFOUT", icon: "dxf" }] }] },
+    { name: "Export", tools: [{ label: "DXF", a: "cmd:DXFOUT", icon: "dxf" }, { label: "glTF (3D)", a: "cmd:GLTFOUT", icon: "gltf", key: "GLTFOUT" }] }] },
   { tab: "Architecture", groups: [
     { name: "Build", tools: [{ label: "Wall", a: "cmd:WALL", icon: "wall", key: "WALL", big: true }, { label: "Door", a: "cmd:DOOR", icon: "door", key: "DOOR" }, { label: "Window", a: "cmd:WINDOW", icon: "window", key: "WINDOW" }, { label: "Opening", a: "cmd:OPENING", icon: "opening", key: "OPENING" }] },
     { name: "Spaces", tools: [{ label: "Room", a: "cmd:ROOM", icon: "room", key: "ROOM", big: true }] },
@@ -115,7 +115,7 @@ export const RIBBON = [
     { name: "Schedules", tools: [{ label: "Room schedule", a: "cmd:SCHEDULE R", icon: "schedule", key: "SCHEDULE" }, { label: "Door schedule", a: "cmd:SCHEDULE D", icon: "schedule" }, { label: "Window schedule", a: "cmd:SCHEDULE W", icon: "schedule" }] },
     { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] },
   ] },
-  { tab: "3D Modeling", groups: [{ name: "View", tools: [{ label: "3D view", a: "cmd:3DORBIT", icon: "view3d", key: "3DO", big: true }] },
+  { tab: "3D Modeling", groups: [{ name: "View", tools: [{ label: "3D view", a: "cmd:3DORBIT", icon: "view3d", key: "3DO", big: true }, { label: "Export glTF", a: "cmd:GLTFOUT", icon: "gltf", key: "GLTFOUT" }] },
     { name: "Sections", tools: [{ label: "Section", a: "cmd:SECTION", icon: "section", key: "SECTION" }, { label: "Elevations", a: "cmd:ELEVATION", icon: "elevation", key: "ELEVATION" }, { label: "Update drawings", a: "cmd:SECTIONUPDATE", icon: "secupdate", key: "SECTIONUPDATE" }] }, { name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
   { tab: "Interior", groups: [
     { name: "Place", tools: [{ label: "Furniture", a: "cmd:FURNITURE", icon: "furniture", key: "FURNITURE", big: true }, { label: "Lighting", a: "cmd:LIGHTING", icon: "lighting", key: "LIGHTING" }, { label: "Electrical", a: "cmd:ELECTRICAL", icon: "electrical", key: "ELECTRICAL" }] },

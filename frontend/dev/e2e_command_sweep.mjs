@@ -103,7 +103,11 @@ try {
       const r = s.check({ ents: d.order.map((k) => d.entities[k]), log, doc: d });
       if (r !== true) problems.push(`expected ${r}`);
     }
-    if (s.page) { const ok = await evaluate(s.page); if (!ok) problems.push(`screen check failed: ${s.page.slice(0, 80)}`); }
+    if (s.page) {
+      let ok = await evaluate(s.page);
+      for (let i = 0; !ok && s.settle && i < 100; i++) { await sleep(150); ok = await evaluate(s.page); }     // an export still being made
+      if (!ok) problems.push(`screen check failed: ${s.page.slice(0, 80)}`);
+    }
     check(`${s.cmd}${s.weakPage ? " (runs without error; effect not visible to the test)" : ""}`, !problems.length, problems.join("; ") || (s.run.join(" ⏎ ").slice(0, 90)));
     if (problems.length) await shot(`sweep-fail-${s.cmd}`);
     await key("Escape"); await key("Escape");

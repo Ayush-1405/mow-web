@@ -233,3 +233,39 @@ download and set-up included. After that, a section of the test house is made in
 - the grey cut;
 - the line weights (cut 0.35, beyond 0.18 and 0.13);
 - interior elevations seen from the clicked point (as Revit's) rather than from the room's middle.
+
+## Phase 8c: export for rendering (glTF) (2026-12-03)
+
+**What it does.** The 3D model is saved as a glTF 2.0 binary file (.glb) named after the drawing. Blender, D5 Render,
+Twinmotion, Enscape, Unreal and three.js open this format. The file is written by the Studio's own code
+(`core/gltf.js`), so no library was added.
+- **Where:** GLTFOUT (aliases EXPORTGLTF, GLBOUT), File › Export glTF (3D, for rendering), Output › Export › glTF (3D),
+  3D Modeling › View › Export glTF.
+- **What goes in:** everything: walls with their openings, floors, ceilings, columns, beams, furniture and fittings. The 3D
+  view's Export glTF button saves what the view shows (its Ceilings and Furniture and fittings switches).
+- **Axes and units:** metres, Y up. Drawing x → x, height → y, drawing y → −z: a turn, not a mirror, so the faces still
+  point outwards. The middle of the plan goes to 0, 0, and the ground floor's finished level stays at height 0. The move is
+  kept in the scene's extras (originMm), so the model can be put back in place.
+- **Objects:** one node per object, under a node for each kind (Walls, Floors, Ceilings, Columns, Beams, Furniture, Light
+  fittings, Electrical points). Walls are named "Wall e12"; a symbol is named after its block ("Queen bed 1500 × 1950"),
+  with each of its solids as one primitive.
+- **Materials:** one per material name and colour, named as the drawing's (Cement plaster, Vitrified tile 600 × 600,
+  Gypsum false ceiling …), so a renderer's own materials can be put on by name. Each has its colour, not metal, rough 0.85.
+  Colours are converted from sRGB to linear, as glTF requires. Light fittings glow.
+- **Faces:** flat (each triangle has its own corners and normal), so walls look flat-faced.
+
+**By hand** (`tests/studio_gltf.test.mjs`):
+- the house of walls 6230 × 4230 × 3000 → x ±3.115, y 0 … 3, z ±2.115 m;
+- its walls' volume from the file's triangles is 16.4013 m³ (the plan area 5,467,100 mm² × 3000);
+- a Queen bed at 1000,1000 → x −2.75 … −1.25, z −0.95 … 1.0, 1 m high, three primitives;
+- #cfc8b8 (cement plaster) → linear 0.6240, 0.5776, 0.4793;
+- three.js's own glTF loader opens every file with the same objects and size;
+- an empty model gives a valid empty file;
+- 100 walls with 50 doors: 2000 triangles, 189 KB, written in a few ms (72 bytes a triangle).
+
+**Not checked:**
+- the file opened in Blender, D5, Twinmotion or Enscape (needs the office's software and a person);
+- textures, doors' leaves and windows' glass (not in the model yet).
+
+**To confirm with the Owner:** which renderer the office uses, and whether its importer wants anything else (for example
+Z up, or millimetres).

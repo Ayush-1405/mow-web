@@ -62,13 +62,15 @@ export function build3d(doc, M, opts = {}) {
   const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, furniture: 0, lights: 0, points: 0, triangles: 0, ms: 0 };
   /** A material's colour as a number (0xrrggbb), or undefined. */
   const colourOf = (name) => { const c = name && materialOf(doc, name)?.color; return /^#[0-9a-f]{6}$/i.test(c || "") ? parseInt(c.slice(1), 16) : undefined; };
-  const keep = (id, type, m, color) => {
+  // meta: { mat (the material's name), name (what it is: a symbol's name) } — for export to rendering (core/gltf.js)
+  const keep = (id, type, m, color, meta = {}) => {
     if (m.status() !== "NoError") { m.delete(); return; }
     if (m.isEmpty()) { m.delete(); return; }
     // the solids themselves (sections and elevations, core/section3d.js): the caller deletes them
-    if (opts.solids) { parts.push({ id, type, solid: m, ...(color !== undefined ? { color } : {}) }); stats.triangles += m.numTri(); return; }
+    const extra = { ...(color !== undefined ? { color } : {}), ...(meta.mat ? { mat: meta.mat } : {}), ...(meta.name ? { name: meta.name } : {}) };
+    if (opts.solids) { parts.push({ id, type, solid: m, ...extra }); stats.triangles += m.numTri(); return; }
     const r = meshOf(m); m.delete();
-    parts.push({ id, type, ...r, ...(color !== undefined ? { color } : {}) }); stats.triangles += r.tris;
+    parts.push({ id, type, ...r, ...extra }); stats.triangles += r.tris;
   };
   // walls by level: their joined bodies without openings, and each opening's footprint
   const walls = ents.filter((e) => e.type === "wall");
@@ -95,7 +97,8 @@ export function build3d(doc, M, opts = {}) {
         stats.openings++;
       }
       const comps = wallComps(doc, w);
-      keep(w.id, "wall", m, colourOf(comps?.[0]?.material || w.material)); stats.walls++;
+      const wm = comps?.[0]?.material || w.material;
+      keep(w.id, "wall", m, colourOf(wm), { mat: wm }); stats.walls++;
     }
   }
   for (const e of ents) {
@@ -104,11 +107,11 @@ export function build3d(doc, M, opts = {}) {
       const top = el + (e.off || 0), ft = e.ft ?? A.FLOOR_DEFAULTS.ft;
       if (!(ft > 0)) continue;
       const [outer, ...holes] = e.loops;
-      keep(e.id, "floor", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], top - ft, top), colourOf(e.finish)); stats.floors++;
+      keep(e.id, "floor", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], top - ft, top), colourOf(e.finish), { mat: e.finish }); stats.floors++;
     } else if (e.type === "ceiling" && e.loops?.length && opts.ceilings !== false) {
       const z = el + e.ch, th = CEILING_THICKNESS[e.kind] || 12.5;
       const [outer, ...holes] = e.loops;
-      keep(e.id, "ceiling", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], z, z + th), colourOf(e.material)); stats.ceilings++;
+      keep(e.id, "ceiling", prism(M, [ccw(outer), ...holes.map((h) => ccw(h).reverse())], z, z + th), colourOf(e.material), { mat: e.material }); stats.ceilings++;
     } else if (e.type === "column") {
       const h = e.h || 3000;
       let pts;
@@ -149,7 +152,7 @@ export function build3d(doc, M, opts = {}) {
         const pts = local.map((p) => G.mApply(mx, p));
         const z0 = solid.at === "ceiling" ? ref - q.z1 : ref + q.z0, z1 = solid.at === "ceiling" ? ref - q.z0 : ref + q.z1;
         if (!(z1 > z0)) return;
-        keep(`${e.id}/${i}`, type, prism(M, [ccw(pts)], z0, z1), q.c);
+        keep(`${e.id}/${i}`, type, prism(M, [ccw(pts)], z0, z1), q.c, { name: s.def?.name || s.sym.name });
       });
       stats[type === "furniture" ? "furniture" : type === "light" ? "lights" : "points"]++;
     }

@@ -13,6 +13,8 @@ import { drawPaperView, viewportAt } from "./render/plot.js";
 import * as L from "./core/layout.js";
 import * as api from "./api.js";
 import { VAR_PREF_DEFAULTS, isSysvar } from "./core/sysvars.js";
+import { build3d, COLOURS } from "./core/model3d.js";
+import { modelToGlb } from "./core/gltf.js";
 
 // pick box (PICKBOX), object snap aperture (APERTURE) and grips (GRIPS, GRIPSIZE) are user preferences, in screen pixels
 const DRAG_PX = 4;       // movement before a press becomes a drag
@@ -29,6 +31,13 @@ let KERNEL = null, KERNEL_P = null;
 function loadKernel3d() {
   if (!KERNEL_P) KERNEL_P = import("./kernel3d.js").then((m) => m.loadKernel()).then((M) => { KERNEL = M; return M; }, (err) => { KERNEL_P = null; throw err; });
   return KERNEL_P;
+}
+/** Hand a file to the browser to save (downloads). */
+function saveBytes(name, bytes, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
@@ -146,6 +155,7 @@ export class TabController {
       case "SELECTALL": this.setSelection(this.allEditable()); break;
       case "HELP": ui.openHelp(); break;
       case "DXFOUT": ui.openDxfExport?.(); break;
+      case "GLTFOUT": this.exportGltf(); break;
       case "DXFIN": ui.importFile?.(); break;
       case "PLOT": ui.openPlot?.(); break;
       case "PUBLISH": ui.openPublish?.(); break;
@@ -163,6 +173,25 @@ export class TabController {
         ui.openPageSetup?.(); break;
       default: break;
     }
+  }
+  /**
+   * Export the 3D model for rendering (8c, core/gltf.js): a .glb named after the drawing, saved by the browser. opts: the 3D
+   * view's choices ({ ceilings, symbols }; everything when not given). Returns the export's stats, or null.
+   */
+  async exportGltf(opts = {}) {
+    const say = (m) => { this.engine.log(m); this.emit(); };
+    try {
+      if (!KERNEL) say("Loading the 3D kernel …");
+      const M = await loadKernel3d();
+      const { parts } = build3d(this.drawing.doc, M, { ceilings: opts.ceilings !== false, symbols: opts.symbols !== false });
+      if (!parts.length) { say("There is nothing in 3D to export: draw walls, floors or ceilings (Architecture tab)."); return null; }
+      const base = String(this.meta.name || "drawing").replace(/[\\/:*?"<>|]+/g, " ").trim() || "drawing";
+      const r = modelToGlb(parts, { colours: COLOURS, name: base });
+      saveBytes(`${base}.glb`, r.bytes, "model/gltf-binary");
+      if (typeof window !== "undefined") window.__mdsGltf = { name: `${base}.glb`, stats: r.stats };
+      say(`Exported ${base}.glb for rendering: ${r.stats.meshes} objects, ${r.stats.materials} materials, ${r.stats.triangles.toLocaleString()} triangles, ${Math.max(1, Math.round(r.stats.bytes / 1024))} KB (glTF binary, metres, Y up).`);
+      return r.stats;
+    } catch (err) { say(`The 3D export failed: ${err.message || err}`); return null; }
   }
   undo() {
     if (this.engine.active) this.engine.cancel(true);

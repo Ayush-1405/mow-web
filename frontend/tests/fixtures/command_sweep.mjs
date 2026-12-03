@@ -9,7 +9,7 @@
 //             page?: JS expression evaluated in the browser that must be true,
 //             weakPage?: true → the browser check cannot see the effect, so it does not count as browser evidence,
 //             settle?: true → the command may still be working after its last input (it waits for the 3D kernel): the browser
-//             waits for the command line to be free after each seed and after the run }
+//             waits for the command line to be free after each seed and after the run, and tries the page check for up to 15 s }
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const at = (p, x, y, eps = 1e-6) => !!p && near(p.x, x, eps) && near(p.y, y, eps);
 const of = (ents, t) => ents.filter((e) => e.type === t);
@@ -169,6 +169,9 @@ export const SWEEP = [
     check: ({ ents }) => ok(of(ents, "section").map((m) => m.kind + m.name).join() === "elevation1,elevation2,elevation3,elevation4" && of(ents, "insert").length === 4, "four interior elevations 1 … 4 and their drawings") },
   { cmd: "SECTIONUPDATE", settle: true, seed: [["WALL", "J", "C", "W", "230", "H", "3000", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["SECTION", "-500,1500", "4500,1500", "2000,2500", "", "", "0,-6000"]], run: ["SECTIONUPDATE", ""],
     check: ({ ents, doc, log }) => { const m = of(ents, "section")[0]; return ok(m && doc.blocks[m.blk]?.rev === 2 && /Updated 1 drawing/.test(log), "the drawing made again (revision 2)"); } },
+  // export for rendering (8c): one wall → a .glb with one object (the screen saves it; the browser check reads what was written)
+  { cmd: "GLTFOUT", host: true, settle: true, seed: [["WALL", "0,0", "4000,0", ""]], run: ["GLTFOUT"],
+    page: "!!window.__mdsGltf && window.__mdsGltf.stats.meshes === 1 && window.__mdsGltf.stats.triangles === 12 && /\.glb$/.test(window.__mdsGltf.name)" },
   { cmd: "3DORBIT", host: true, run: ["3DORBIT"], page: "[...document.querySelectorAll('.mds-modal-head')].some((h) => h.textContent.startsWith('3D view')) && !!document.querySelector('[data-testid=v3d-info]')" },
   { cmd: "FURNITURE", host: true, run: ["FURNITURE"], page: "!!document.querySelector('.mds-modal') && /Symbol library/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=sy-item-bed-queen]')" },
   { cmd: "LIGHTING", host: true, run: ["LIGHTING"], page: "!!document.querySelector('[data-testid=sy-item-downlight]') && !document.querySelector('[data-testid=sy-item-bed-queen]')" },
