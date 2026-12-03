@@ -51,11 +51,13 @@ function prism(M, loops, z0, z1) {
 
 /**
  * The 3D model of a drawing: { parts: [{ id, type, pos, idx, volume, tris, bbox }], stats: { walls, openings, floors,
- * ceilings, columns, beams, triangles, ms } }. opts.ceilings false leaves the ceilings out (a view from above).
+ * ceilings, columns, beams, triangles, ms } }. opts.ceilings false leaves the ceilings out (a view from above); opts.symbols
+ * false the library symbols; opts.filter(entity) keeps only the objects it passes; opts.solids gives each part's Manifold solid
+ * (part.solid, for the caller to delete) instead of its mesh.
  */
 export function build3d(doc, M, opts = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
-  const ents = doc.order.map((id) => doc.entities[id]).filter((e) => e && shownLayer(doc, e));
+  const ents = doc.order.map((id) => doc.entities[id]).filter((e) => e && shownLayer(doc, e) && (!opts.filter || opts.filter(e)));
   const parts = [];
   const stats = { walls: 0, openings: 0, floors: 0, ceilings: 0, columns: 0, beams: 0, furniture: 0, lights: 0, points: 0, triangles: 0, ms: 0 };
   /** A material's colour as a number (0xrrggbb), or undefined. */
@@ -63,6 +65,8 @@ export function build3d(doc, M, opts = {}) {
   const keep = (id, type, m, color) => {
     if (m.status() !== "NoError") { m.delete(); return; }
     if (m.isEmpty()) { m.delete(); return; }
+    // the solids themselves (sections and elevations, core/section3d.js): the caller deletes them
+    if (opts.solids) { parts.push({ id, type, solid: m, ...(color !== undefined ? { color } : {}) }); stats.triangles += m.numTri(); return; }
     const r = meshOf(m); m.delete();
     parts.push({ id, type, ...r, ...(color !== undefined ? { color } : {}) }); stats.triangles += r.tris;
   };

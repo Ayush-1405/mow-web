@@ -12,9 +12,10 @@ import { levelKey, levelsOn, levelElevation } from "./levels.js";
 import { formatLength } from "./units.js";
 
 const BOUNDS = ["line", "polyline", "circle", "arc", "ellipse", "spline"];
-const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling", "table", "wire"];
+const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling", "table", "wire", "section"];
 /** Furniture, light fittings and electrical points (library symbols, 7d) stand in a room: they never bound it. */
-const isSymbol = (doc, e) => e.type === "insert" && !!doc.blocks?.[e.block]?.sym;
+// library symbols, and section / elevation drawings (8b), never bound a room
+const isSymbol = (doc, e) => e.type === "insert" && (!!doc.blocks?.[e.block]?.sym || !!doc.blocks?.[e.block]?.secview);
 /** On the level key (or on every level). */
 const onLevel = (doc, e, key) => !levelsOn(doc) || !e.level || e.level === key;
 const r6 = (v) => Math.round(v * 1e6) / 1e6;

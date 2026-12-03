@@ -5,17 +5,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import Module from "manifold-3d";
-import wasmUrl from "manifold-3d/manifold.wasm?url";
+import { loadKernel } from "../../studio/kernel3d.js";
 import { build3d, COLOURS } from "../../studio/core/model3d.js";
 import { Modal } from "./panels.jsx";
-
-let kernel = null;
-/** Manifold, set up once per page. */
-function loadKernel() {
-  if (!kernel) kernel = Module({ locateFile: () => wasmUrl }).then((M) => { M.setup(); return M; });
-  return kernel;
-}
 
 /** A solid as a three.js mesh (flat faces, so walls read as walls) with its outline edges. */
 function meshOf(p) {

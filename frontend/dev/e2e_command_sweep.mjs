@@ -83,10 +83,13 @@ try {
     await sleep(300);
     for (let i = 0; i < 60 && !(await evaluate("!!document.querySelector('.mds-canvaswrap canvas')")); i++) await sleep(150);
     await sleep(250);
-    for (const seed of s.seed || []) await cmd(...seed);
+    // a command that may still be working after its last input (it waits for the 3D kernel): wait for the command line
+    const settle = async () => { if (s.settle) for (let i = 0; i < 150 && !/^Command:?$/.test((await evaluate("document.querySelector('.mds-cmd-prompt')?.innerText || ''")).trim()); i++) await sleep(100); };
+    for (const seed of s.seed || []) { await cmd(...seed); await settle(); }
     await evaluate(toggles);
     const histBefore = await evaluate("document.querySelector('.mds-cmd-hist')?.innerText || ''");
     await cmd(...s.run);
+    await settle();
     await sleep(150);
     const hist = await evaluate("document.querySelector('.mds-cmd-hist')?.innerText || ''");
     const log = hist.slice(Math.max(0, histBefore.length - 200));

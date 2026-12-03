@@ -21,6 +21,11 @@
 //              their ids; its ends follow them), circuit? (its circuit's name, e.g. "C1") }  (7f, core/wiring.js)
 //   ceiling  { loops, room?, kind: slab|gypsum|pop|grid, ch (ceiling height above its level), material, gx, gy (grid size),
 //              angle, from, p, h, label — geom as a floor's }  (7c)
+//   section  { kind: section|elevation, a, b (the view's line), side: 1|-1 (looks to the left / right of a → b), name ("A"),
+//              h (label height), depth? (how far the view sees; none: the whole model), z0?, z1? (heights it shows), m? (an
+//              elevation marker's point), blk? (the block holding its drawing), lvl? (an interior elevation's level: its
+//              view shows that level's objects only), room? (an interior elevation's room name, for its title) }
+//              (8b, core/section3d.js)
 // Any of them may be on a level (entity.level, core/levels.js): walls join, and rooms find their boundaries, on their own
 // level only.
 //
@@ -33,7 +38,7 @@
 import * as G from "./geom.js";
 import * as R from "./region.js";
 
-export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire"];
+export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "section"];
 export const WALL_DEFAULTS = Object.freeze({ t: 230, h: 3000, base: 0, just: "center" });     // a 9-inch brick wall, 3 m high
 export const OPENING_DEFAULTS = Object.freeze({
   door: { w: 900, h: 2100, sill: 0, style: "single", frame: 40 },
@@ -45,7 +50,8 @@ export const WINDOW_STYLES = ["casement", "sliding", "fixed"];
 export const JUSTIFY = ["center", "left", "right"];
 /** Layers new objects go on: the first of these the drawing has (office standard, then the default set), else the current one. */
 export const LAYER_FOR = { wall: ["WALL"], door: ["DOOR", "DOOR WINDOW"], window: ["WINDOW", "DOOR WINDOW"], opening: ["WALL"],
-  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"], wire: ["ELECTRICAL"] };
+  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"], wire: ["ELECTRICAL"],
+  section: ["SECTION"], elevation: ["ELEVATION", "SECTION"] };
 /** A new floor: vitrified tiles 600 × 600 on a 50 mm build-up (tile and bedding), at its level's floor. */
 export const FLOOR_DEFAULTS = Object.freeze({ finish: "Vitrified tile 600 × 600", ft: 50, off: 0, angle: 0, from: "corner", h: 150 });
 /** Ceiling types: the bare slab, false ceilings (gypsum board or plaster of Paris), and a lay-in grid. */
@@ -523,6 +529,41 @@ export function wireParts(e) {
   const k = G.bulgeArc(e.a, e.b, b);
   return [{ ...props, type: "arc", c: k.c, r: k.r, a0: k.a0, a1: k.a1 }];
 }
+/** A section mark's look direction (unit), square to its line on its side. */
+export function sectionLook(e) {
+  const d = G.sub(e.b, e.a), L = G.len(d) || 1, u = { x: d.x / L, y: d.y / L };
+  return e.side === -1 ? { x: u.y, y: -u.x } : { x: -u.y, y: u.x };
+}
+/** An elevation marker's point (or the middle of its line). */
+export const sectionMarker = (e) => e.m || G.mid(e.a, e.b);
+/**
+ * A section mark in plan (8b). Section: the cut line (centre line), a heavy stroke and a filled arrow at each end pointing
+ * the way it looks, the name beyond each end. Elevation: a circle with the name, and a filled arrow pointing the way it looks.
+ */
+export function sectionParts(e) {
+  const props = { layer: e.layer, color: e.color ?? null, linetype: null, lineweight: e.lineweight ?? null };
+  const d = G.sub(e.b, e.a), L = G.len(d);
+  if (!(L > 0) || !(e.h > 0)) return [];
+  const u = { x: d.x / L, y: d.y / L }, n = sectionLook(e), h = e.h;
+  const at = (p, du, dn) => ({ x: p.x + u.x * du + n.x * dn, y: p.y + u.y * du + n.y * dn });
+  const arrow = (pts) => ({ ...props, type: "hatch", loops: [pts], pattern: "SOLID", scale: 1, angle: 0 });
+  const label = (p, size) => ({ ...props, type: "text", p, h: size, rot: 0, value: e.name, hAlign: "center", vAlign: "middle" });
+  if (e.kind === "elevation") {
+    const m = sectionMarker(e), r = { x: n.y, y: -n.x };
+    const p = (a, b) => ({ x: m.x + n.x * a + r.x * b, y: m.y + n.y * a + r.y * b });
+    const tri = [p(h * 1.8, 0), p(h * 0.6, h * 0.8), p(h * 0.6, -h * 0.8)];
+    return [arrow(G.signedArea(tri) < 0 ? tri.reverse() : tri), { ...props, type: "circle", c: { ...m }, r: h }, label(m, h * 0.8)];
+  }
+  const s = Math.min(2 * h, L / 3);
+  const out = [{ ...props, type: "line", a: { ...e.a }, b: { ...e.b }, linetype: e.linetype ?? "center", lineweight: e.lineweight ?? 0.13 },
+    { ...props, type: "line", a: { ...e.a }, b: at(e.a, s, 0), lineweight: 0.5 }, { ...props, type: "line", a: at(e.b, -s, 0), b: { ...e.b }, lineweight: 0.5 }];
+  for (const [p, k] of [[e.a, 1], [e.b, -1]]) {
+    const tri = [{ ...p }, at(p, k * h * 0.8, 0), at(p, k * h * 0.4, h * 1.2)];
+    out.push(arrow(G.signedArea(tri) < 0 ? tri.reverse() : tri), label(at(p, -k * h * 0.9, 0), h));
+  }
+  return out;
+}
+
 /** A wire's length along its arc (or line). */
 export function wireLength(e) {
   const c = G.dist(e.a, e.b), b = e.bulge || 0;

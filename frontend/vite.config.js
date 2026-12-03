@@ -35,8 +35,9 @@ export default defineConfig(({ mode }) => {
           // entry; this keeps the precache manifest to real static assets
           // instead of duplicating everything Rollup already content-hashes.
           globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}"],
-          // the Design Studio's 3D view (three.js + Manifold, about 1.1 MB) loads only when it is opened: not precached for everyone
-          globIgnores: ["**/view3d-*.js", "**/manifold-*.js", "**/*.wasm"],
+          // the Design Studio's 3D view (three.js + Manifold, about 1.1 MB) and its kernel loader (sections and elevations) load
+          // only when used: not precached for everyone
+          globIgnores: ["**/view3d-*.js", "**/kernel3d-*.js", "**/manifold-*.js", "**/*.wasm"],
         },
         includeAssets: ["icons/favicon-32.png", "icons/apple-touch-icon.png"],
         manifest: {

@@ -238,6 +238,12 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.archParts(e0)) writeEntity(k, owner);
         bump("approximated", "wires (written as the dashed arcs and lines they draw: AutoCAD opens them as plain drawing, not as AutoCAD MEP wires)");
         return;
+      case "section":
+        // section and elevation marks (8b): the line, arrows and names they draw (AutoCAD Architecture's section marks need
+        // its own classes); their drawings are ordinary blocks and go out as such
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "section and elevation marks (written as the lines, arrows and names they draw; their drawings go out as blocks)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);

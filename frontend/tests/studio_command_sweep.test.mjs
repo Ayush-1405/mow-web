@@ -5,6 +5,10 @@ import assert from "node:assert/strict";
 import { Drawing, createDocument } from "../src/studio/core/document.js";
 import { CommandEngine, commandList } from "../src/studio/core/commands.js";
 import { SWEEP } from "./fixtures/command_sweep.mjs";
+import Module from "manifold-3d";
+
+const KERNEL = await Module();       // the 3D kernel, as the screen has it (sections and elevations)
+KERNEL.setup();
 
 function setup() {
   const drawing = new Drawing(createDocument());
@@ -18,7 +22,7 @@ function setup() {
     view: { pickTolerance: () => 2, zoomExtents: () => view.push("zoomExtents"), zoomBy: () => view.push("zoomBy"), zoomWindow: () => view.push("zoomWindow"), panBy: () => view.push("panBy") },
     selection: () => selection, setSelection: (ids) => { selection = ids; },
     clipboard: { get: () => clip, base: () => clipBase, set: (c, _b, base = null) => { clip = c; clipBase = base; } },
-    host: (n) => host.push(n), onLog: (l) => log.push(l),
+    host: (n) => host.push(n), onLog: (l) => log.push(l), kernel: () => KERNEL, loadKernel: () => Promise.resolve(KERNEL),
   });
   const type = (inputs) => { for (const t of inputs) eng.submitText(t); };
   return { drawing, eng, type, log, view, host };
