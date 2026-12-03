@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 308,
+    "applicable": 310,
     "excluded": 16,
-    "verified": 149,
+    "verified": 151,
     "implementedUnverified": 2,
     "notStarted": 157,
-    "verifiedCoveragePercent": 48.4,
+    "verifiedCoveragePercent": 48.7,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -774,6 +774,7 @@
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_solids.test.mjs",
+          "tests/studio_tags.test.mjs",
           "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -1205,6 +1206,7 @@
           "tests/studio_arch3.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
+          "tests/studio_tags.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -4116,6 +4118,7 @@
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs",
           "dev/e2e_solids.mjs",
+          "dev/e2e_tags.mjs",
           "dev/e2e_textstyle.mjs"
         ]
       }
@@ -6392,6 +6395,7 @@
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_symbols.mjs",
+          "dev/e2e_tags.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6426,6 +6430,7 @@
           "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
+          "dev/e2e_tags.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6455,6 +6460,7 @@
           "dev/e2e_3d.mjs",
           "dev/e2e_gltf.mjs",
           "dev/e2e_sections.mjs",
+          "dev/e2e_tags.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6475,6 +6481,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_tags.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6510,6 +6517,7 @@
           "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
+          "dev/e2e_tags.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6558,6 +6566,54 @@
         "unit": [
           "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "DOORTAG",
+      "autocadAliases": [],
+      "studioCommand": "DOORTAG",
+      "studioAliases": [
+        "TAGDOOR"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Tag doors with their marks (D1, D2 …: one mark for each type and size, as the door schedule lists them): pick a door, then where its tag goes (Enter: in its swing); All tags every door not yet tagged. A tag follows its door: moved, resized, renumbered or deleted with it.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_tags.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "WINDOWTAG",
+      "autocadAliases": [],
+      "studioCommand": "WINDOWTAG",
+      "studioAliases": [
+        "TAGWINDOW"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Tag windows with their marks (W1, W2 …: one mark for each type, size and sill, as the window schedule lists them): pick a window, then where its tag goes (Enter: on the room side); All tags every window not yet tagged. A tag follows its window.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_tags.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6643,6 +6699,7 @@
           "tests/studio_sections.test.mjs",
           "tests/studio_solids.test.mjs",
           "tests/studio_symbols.test.mjs",
+          "tests/studio_tags.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6750,6 +6807,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_tags.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }

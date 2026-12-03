@@ -653,3 +653,19 @@ Not measured: a designer's computer with a graphics card, Firefox / Safari, memo
 | Looked at by eye | The 3D view (box, cylinder, vase); the plan (outlines, the vase's rings) with section A–A of the box |
 
 Not built: surfaces, solids off the plan, booleans of solids, PRESSPULL, the other primitives, 3DSOLID in DWG / DXF (DESIGN_STUDIO_LIMITATIONS.md).
+
+## 44. Door and window marks and tags (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_tags.test.mjs` (5 tests). **Marks:** 900 single D1 (two), 900 double D2, 750 single D3; windows W1 (two), W2; a plain opening none; "D1" given to the 750 by hand → the others skip it (D2, D3); blank and over-long marks refused. **Tags:** All puts the south door's 520 in (115 + 0.45 × 900), the sliding 750's 415 in, the north door's 520 down; the window's 415 in on the room side; a second tag refused; a picked place kept; a tag never bounds the room; circle r 175.5 and hexagon half-width 213 for two-letter marks. **Following:** slid 500 → the tag moves 500; the wall moved 300 → the tag too; the 750 made 1000 → the marks swap; a tag moved by hand keeps its offset; the door erased → its tag goes, one undo brings both. Marks by hand in the schedule; cleared → automatic again. Levels, picking, DXF, EXPLODE, validity | 5 / 5 pass |
+| Mutation check | With the follow rule broken (a tag stays where it was), the following test fails |
+| `tests/studio_schedules.test.mjs` | Door and window schedules with the Mark column (D1 / D2 / D3 renumbering as types change) |
+| Command sweep | DOORTAG, WINDOWTAG added (153 scenarios) |
+| All node tests | 646: 641 pass, 5 TODO, 0 fail |
+| `dev/e2e_tags.mjs` (12 checks): the ribbon's Tags group; Door tag All (D1 at 1500,520, D2 at 4500,452.5, drawn); Window tag by a real click (W1 at 415,2000); a click on the door's leaf selects it and Properties shows D1; MD typed there shows on its tag and the 750 becomes D1; the door slid 500 in Properties, its tag at 2000,520; a click on a tag's circle picks it; Delete takes door and tag, Ctrl+Z both back; the door schedule D1 / MD | 12 / 12 pass |
+| `dev/e2e_schedules.mjs` | The door schedule row now reads D1 | Single door | 900 | 2100 | 1; 20 / 20 pass |
+| Full browser suite (35 suites) | 889 checks, all pass; samples 1–4: 11 / 11 each |
+| Looked at by eye | The plan with MD and D1 in the doors' swings, W1 on the room side, and the door schedule |
+
+The first merge (cf7741f) was made at the Owner's request before these browser tests ran, as IMPLEMENTED; this batch verifies it.
