@@ -360,6 +360,14 @@ its middle stands 150 to the right of its way; the run switch → three downligh
 = 5983.42 mm; three downlights and a fan are 3 × 12 + 75 = 111 W; three 16 A sockets on one circuit are 3000 W and fail the
 two-power-point check; eleven downlights on one circuit fail the ten-point check.
 
+## Sections and elevations (Phase 8b)
+
+SECTION draws a section line in plan and places its drawing; ELEVATION clicks inside a room for its four interior
+elevations (or Line: one elevation); SECTIONUPDATE makes them again after the plan changes. The drawings are worked out from
+the 3D model: what the plane cuts is filled grey and outlined heavy, what is seen beyond has its hidden lines removed. A
+mark is an object of its own (type `section`): Properties shows its kind, name, the side it looks to (Flip), its depth and
+whether its drawing is up to date (Update). How it works, the hand-worked tests and the limits: KERNEL_EVALUATION.md, Phase 8b.
+
 ## DXF, explode, plot
 
 - **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.

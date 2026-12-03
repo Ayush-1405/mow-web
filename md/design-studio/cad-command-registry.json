@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 305,
+    "applicable": 307,
     "excluded": 16,
-    "verified": 142,
+    "verified": 145,
     "implementedUnverified": 2,
-    "notStarted": 161,
-    "verifiedCoveragePercent": 46.6,
+    "notStarted": 160,
+    "verifiedCoveragePercent": 47.2,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -129,6 +129,7 @@
           "dev/e2e_phase3d.mjs",
           "dev/e2e_phase4a.mjs",
           "dev/e2e_schedules.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_studio.mjs",
           "dev/e2e_table_region.mjs",
           "dev/e2e_wiring.mjs",
@@ -1198,6 +1199,7 @@
         "browser": [
           "dev/e2e_arch2.mjs",
           "dev/e2e_draw2.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_select.mjs",
           "dev/e2e_sysvars.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -5383,18 +5385,26 @@
       "autocadAliases": [
         "SEC"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "SECTION",
+      "studioAliases": [
+        "SECTIONPLANE",
+        "BLDGSECTIONLINEADD"
+      ],
       "category": "3D solids",
       "specSection": 30,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "Cut a section (as AutoCAD Architecture's building section line): draw the line in plan and pick the side it looks to; its drawing, worked out from the 3D model (walls, floors, ceilings, columns, beams, furniture and fittings: what is cut filled and outlined heavy, what is seen beyond it with the hidden lines removed), is placed where you click. SECTIONUPDATE makes it again after the plan changes.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_sections.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -6336,6 +6346,7 @@
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6343,6 +6354,7 @@
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
           "dev/e2e_schedules.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6369,11 +6381,13 @@
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_schedules.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6401,6 +6415,7 @@
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6446,12 +6461,14 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
           "dev/e2e_schedules.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6474,6 +6491,7 @@
         "unit": [
           "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6529,6 +6547,7 @@
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6554,6 +6573,7 @@
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6577,6 +6597,7 @@
           "tests/studio_3d.test.mjs",
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6625,12 +6646,15 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_schedules.test.mjs",
+          "tests/studio_sections.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_wiring.mjs",
@@ -6726,6 +6750,55 @@
       "evidence": {
         "unit": [
           "tests/studio_wiring.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ELEVATION",
+      "autocadAliases": [],
+      "studioCommand": "ELEVATION",
+      "studioAliases": [
+        "BLDGELEVATIONLINEADD",
+        "INTERIORELEVATION"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Interior elevations (as AutoCAD Architecture's): click inside a room for its four walls' elevations, seen from that point along the room's sides, placed in a row; or Line: one elevation from a line and a side (an outside elevation, say). Worked out from the 3D model; SECTIONUPDATE makes them again after the plan changes.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_sections.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SECTIONUPDATE",
+      "autocadAliases": [],
+      "studioCommand": "SECTIONUPDATE",
+      "studioAliases": [
+        "SECUP"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Make section and elevation drawings again from the 3D model as it is now (after the plan has changed): the selected marks or drawings, or All. Properties shows whether a drawing is out of date.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [

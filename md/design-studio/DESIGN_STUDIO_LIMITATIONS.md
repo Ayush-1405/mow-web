@@ -8,9 +8,12 @@ The full feature register (with status per feature) is in the app: Help › Feat
 - Reference images and named views (Phase 4). (DXF import/export, paper layouts and vector PDF plotting are built — see DXF_COMPATIBILITY_REPORT.md and PLOT_PDF_REPORT.md.)
 - Layouts: no drawing on the sheet itself, no per-viewport layer freeze, standard title block only (the company's own title block needs its file), Helvetica only in PDFs.
 - Architecture in 2D is built (walls, doors, windows, rooms, floors, ceilings, levels, symbols, schedules, wiring: ARCHITECTURE_OBJECTS.md).
-  3D is a measured prototype (KERNEL_EVALUATION.md): walls with openings, floors, ceilings, columns and beams in a 3D view;
-  no furniture solids, sections, elevations, materials or render export yet. Not started: furniture engineering, cutting
-  lists / BOM, business workflow links, rendering, AI.
+  3D (KERNEL_EVALUATION.md): walls with openings, floors, ceilings, columns, beams, furniture and fittings in a 3D view with
+  materials' colours; sections and elevations made from it (8b). Sections and elevations: doors and windows show as their
+  openings (no leaf, frame or glass yet); a drawing is made again on request (SECTIONUPDATE, or Update in Properties, which
+  says when it is out of date), not by itself; straight section lines only; the cut is solid grey for every material; no
+  level marks or dimensions on them; no slab between levels. Not yet: render export (glTF), 3D editing. Not started:
+  furniture engineering, cutting lists / BOM, business workflow links, rendering, AI.
 - DWG: the Studio has its own DWG reader (Owner decision 2026-12-01: no outside converter). It imports AutoCAD 2004 / 2010 / 2013 / 2018
   format files (AutoCAD 2004–2025). Not yet: the 2007–2009 file format, DWG export, password-protected drawings.
 - DWG import keeps blocks as blocks (with attributes), dimensions as dimensions that update, the file's hatch patterns,

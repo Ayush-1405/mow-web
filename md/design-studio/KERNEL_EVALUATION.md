@@ -166,3 +166,70 @@ joined cleanly.
   - a downlight under a 2700 ceiling sits at 2670 … 2700, and at 2570 … 2600 when the ceiling is lowered to 2600;
   - a switch at 1200 … 1286.
 - **To confirm with the Owner:** the furniture heights and mounting heights above.
+
+## Phase 8b: sections and elevations (2026-12-03)
+
+**What it does.** Sections and elevations are 2D drawings worked out from the 3D model (`core/section3d.js`), so they agree
+with the plan when they are made.
+- **SECTION** (aliases SECTIONPLANE, BLDGSECTIONLINEADD): draw the section line in plan, pick the side it looks to, give a
+  name (A, B … offered) and a depth (All, or how far it sees), then click where the drawing goes.
+- **ELEVATION** (aliases BLDGELEVATIONLINEADD, INTERIORELEVATION): click inside a room for its four interior elevations,
+  numbered 1, 2, 3 … and titled with the room's name. Each is seen from that point along the room's own sides (its longest
+  side's direction), as wide as the room plus the wall thickness either side, and as deep as the far wall's outside. With
+  levels, an interior elevation shows its room's level only. Line gives one elevation from a line and a side (an outside
+  elevation, say).
+- **SECTIONUPDATE** (alias SECUP; Update in Properties): makes drawings again from the model as it is now. Properties shows
+  each drawing as Up to date or Out of date; a change to the model or to the mark (its line, side or depth) makes it out of
+  date. Renaming a mark changes its title at once.
+- The ribbon: Architecture › Sections and 3D Modeling › Sections (Section, Elevations, Update drawings).
+
+**How a view is made:**
+1. The model's solids (core/model3d.js) are grouped: walls, columns and beams as one solid (so walls joined in plan show no
+   joint line), floors, ceilings, and each furniture symbol as one. They are turned so that the viewer looks along the
+   mark's side and clipped to the view's box: the mark's length across, its depth back (or the whole model), all heights.
+2. **The cut** is each solid's cross-section on the line's plane (Manifold's slice). It is filled grey (#808080) and
+   outlined heavy (0.35).
+3. **What is seen beyond** is the solids' edges: a crease of more than 20°, or the outline of a curved face. Each is cut
+   back wherever a face nearer the viewer covers it. This is exact hidden-line removal on the triangles (a uniform grid
+   finds the faces near each edge), not a picture. Walls are drawn at 0.18 and furniture at 0.13. Pieces on one line are
+   joined.
+4. The drawing is a block. Its 0,0 is the mark's left end (as seen) at the ground floor's finished level; the title goes
+   under it. The block is placed with that point where you click, and the mark keeps the block's id. The plan mark is
+   drawn on the SECTION layer (elevations on ELEVATION). A section is a centre line with heavy ends, a filled arrow at each
+   end and the name beyond it. An elevation is a circle with its number and a filled arrow. Labels are 2.5 × the drawing's
+   text size and titles 2 × (250 and 200 mm at the default 100: 5 and 4 mm on paper at 1:50).
+5. While the drawing's place is being picked, its lines are shown if the kernel is already loaded. Otherwise the command
+   waits for it after the click (the first time on a page, about 1 s), so typed input is never lost.
+
+**By hand** (`tests/studio_sections.test.mjs`, house of 230 walls 3000 high on centre lines 6000 × 4000, a partition at
+x = 3000):
+- a section at y = 2000 from x = −500 looking north: cut 385 … 615, 3385 … 3615, 6385 … 6615 × 0 … 3000. Beyond, the far
+  wall's foot and top and the window X 4400 … 5600, 900 … 2100: exactly 8 lines;
+- looking south: X = 6500 − x, and the door in the south wall at X 4550 … 5450 breaks the far wall's foot;
+- a column in front of the window breaks the sill and head at X 4885 and 5115. A 600 wide wardrobe behind the wall shows
+  only its two sides inside the window: X 4700 and 5300, 900 … 2100;
+- interior elevations of LIVING from 1500,2000: looking north, the line runs x −115 … 3115 and is 2115 deep. It cuts the
+  wall 0 … 230, the partition 3000 … 3230, the floor 230 … 3000 × −50 … 0 and the ceiling 2700 … 2712.5. Looking east,
+  it cuts the south wall at the door's middle, so only above the door (2100 … 3000);
+- after the window is moved 500, the drawing is out of date. SECTIONUPDATE puts the sill at 4900 … 6100 and the block's
+  revision becomes 2. One undo takes away the mark, the block and the drawing together;
+- a section line drawn through a room does not split the room;
+- 40 rooms with 40 doors (24 m × 15 m): one section in about 90 ms (860 triangles, 56 lines).
+
+**Measured in the browser** (headless Edge, software graphics): the first section on a page took 0.96 s, the kernel's
+download and set-up included. After that, a section of the test house is made in 6–35 ms.
+
+**Limits of this batch:**
+- doors and windows are shown as their openings (no leaf, frame or glass in the model yet);
+- a drawing is made again on request (SECTIONUPDATE or Update), not by itself, because the kernel is too slow to run on
+  every edit;
+- straight section lines only, with no jogs;
+- the cut is solid grey for every material;
+- no level marks or dimensions on the drawings;
+- no slab between levels (the model has none), so an upper level's floor shows only as its finish.
+
+**To confirm with the Owner:**
+- the mark and title sizes;
+- the grey cut;
+- the line weights (cut 0.35, beyond 0.18 and 0.13);
+- interior elevations seen from the clicked point (as Revit's) rather than from the room's middle.

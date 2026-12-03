@@ -96,7 +96,7 @@ export function insertChildren(e) {
       if (k.bb?.lineweight) child.lineweight = e.lineweight ?? null;
       delete child.layer0; delete child.bb;
     } else {
-      if (def.sym) child.layer = e.layer;                                   // library symbols (core/symbols.js): drawn on the copy's layer, as layer 0 in AutoCAD
+      if (def.sym || def.secview) child.layer = e.layer;                    // library symbols (core/symbols.js), section / elevation drawings (8b): drawn on the copy's layer, as layer 0 in AutoCAD
       if (child.color == null && e.color) child.color = e.color;            // Studio blocks: uncoloured parts take the insert's colour
     }
     if (child.type === "attdef") {
@@ -1177,6 +1177,29 @@ const T = {
       && [e.from, e.to].every((x) => x === undefined || (typeof x === "string" && x.length > 0 && x.length <= 64))
       && (e.circuit === undefined || (typeof e.circuit === "string" && e.circuit.length > 0 && e.circuit.length <= 32)),
   },
+  // a section or elevation mark (8b, core/section3d.js): a section's grips are its line's ends; an elevation's its marker, which
+  // moves the whole mark
+  section: {
+    label: "Section mark",
+    ...archShape(),
+    snaps: (e) => (e.kind === "elevation" ? [{ type: "insertion", point: AR.sectionMarker(e) }] : [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }]),
+    grips: (e) => (e.kind === "elevation" ? [AR.sectionMarker(e)] : [e.a, e.b]),
+    moveGrip: (e, i, p) => {
+      if (e.kind === "elevation") { const d = G.sub(p, AR.sectionMarker(e)); return { ...e, a: G.add(e.a, d), b: G.add(e.b, d), ...(e.m ? { m: cp(p) } : {}) }; }
+      return i === 0 ? { ...e, a: cp(p) } : { ...e, b: cp(p) };
+    },
+    transform: (e, m) => {
+      const k = G.mUniformScale(m);
+      return { ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), ...(e.m ? { m: G.mApply(m, e.m) } : {}), h: e.h * k, ...(e.depth ? { depth: e.depth * k } : {}),
+        ...(G.mDet(m) < 0 ? { side: e.side === -1 ? 1 : -1 } : {}) };
+    },
+    length: (e) => G.dist(e.a, e.b),
+    valid: (e) => (e.kind === "section" || e.kind === "elevation") && finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && (e.side === 1 || e.side === -1)
+      && typeof e.name === "string" && e.name.trim().length > 0 && e.name.length <= 32 && fin(e.h) && e.h > 0
+      && (e.depth === undefined || (fin(e.depth) && e.depth > 0)) && [e.z0, e.z1].every((z) => z === undefined || fin(z)) && (e.z0 === undefined || e.z1 === undefined || e.z1 > e.z0)
+      && (e.m === undefined || finPt(e.m)) && [e.blk, e.lvl].every((x) => x === undefined || (typeof x === "string" && x.length <= 64))
+      && (e.room === undefined || (typeof e.room === "string" && e.room.length <= 255)),
+  },
   floor: surfaceType("Floor", (e) => typeof e.finish === "string" && e.finish.length <= 255 && fin(e.ft ?? 0) && (e.ft ?? 0) >= 0 && (e.ft ?? 0) <= 10000
     && fin(e.off ?? 0) && Math.abs(e.off ?? 0) <= 100000),
   ceiling: surfaceType("Ceiling", (e) => AR.CEILING_TYPES.includes(e.kind) && fin(e.ch) && e.ch > 0 && e.ch <= 100000
@@ -1473,7 +1496,7 @@ export function partsOf(e) {
   return null;
 }
 const AKIDS = new WeakMap();
-const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts };
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts, section: AR.sectionParts };
 /** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
 export function archParts(e) {
   const hit = AKIDS.get(e);

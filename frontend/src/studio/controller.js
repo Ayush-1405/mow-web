@@ -24,6 +24,12 @@ const MAX_ACQUIRED = 5;
 const PAPER_COMMANDS = new Set(["LAYOUT", "MVIEW", "PLOT", "PUBLISH", "PAGESETUP", "UNDO", "REDO", "SAVE", "HELP", "REGEN", "LAYER", "UNITS",
   "DXFOUT", "DXFIN", "DIMSTYLE", "STYLE", "OSNAP", "ORTHO", "GRID", "SNAP", "CAL", "DIST", "SETVAR", "SYSVDLG", "CUI"]);
 
+// the 3D kernel (sections and elevations): loaded on first use, then shared by every tab (src/studio/kernel3d.js)
+let KERNEL = null, KERNEL_P = null;
+function loadKernel3d() {
+  if (!KERNEL_P) KERNEL_P = import("./kernel3d.js").then((m) => m.loadKernel()).then((M) => { KERNEL = M; return M; }, (err) => { KERNEL_P = null; throw err; });
+  return KERNEL_P;
+}
 let CLIPBOARD = [];      // shared by all tabs (copy in one drawing, paste in another)
 let CLIP_BLOCKS = [];    // the block definitions the copied objects use
 let CLIP_BASE = null;    // the base point of COPYBASE (null: pasted by the objects' lower-left corner)
@@ -71,6 +77,7 @@ export class TabController {
       },
       sysvars: () => ({ prefs: () => this.env.prefs(), setPref: (k, v) => { this.env.setPref(k, v); this.redraw(); }, drawing: this.drawing, readOnly: this.readOnly }),
       host: (name, arg) => this.hostCommand(name, arg),
+      kernel: () => KERNEL, loadKernel: () => loadKernel3d(),
       onLog: () => this.emit(),
       onPrompt: () => { this.emit(); this.redrawOverlay(); },
       onEnd: () => { this.acquired = []; this._dwell = null; this.guides = null; this.redraw(); },

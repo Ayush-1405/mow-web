@@ -7,7 +7,9 @@
 //             unit?: extra node-only check ({ view, host } = calls made to the view / screen),
 //             host?: true → the command is handled by the screen (dialog / toggle): node checks the hand-off,
 //             page?: JS expression evaluated in the browser that must be true,
-//             weakPage?: true → the browser check cannot see the effect, so it does not count as browser evidence }
+//             weakPage?: true → the browser check cannot see the effect, so it does not count as browser evidence,
+//             settle?: true → the command may still be working after its last input (it waits for the 3D kernel): the browser
+//             waits for the command line to be free after each seed and after the run }
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const at = (p, x, y, eps = 1e-6) => !!p && near(p.x, x, eps) && near(p.y, y, eps);
 const of = (ents, t) => ents.filter((e) => e.type === t);
@@ -157,6 +159,16 @@ export const SWEEP = [
     check: ({ ents }) => { const w = of(ents, "wire")[0], ins = of(ents, "insert"); return ok(w && w.circuit === "C1" && w.from === ins[0]?.id && w.to === ins[1]?.id && at(w.b, 1000, 1000), "a wire on C1 from the switch to the downlight"); } },
   { cmd: "CIRCUITS", seed: [["RCP", "C"], ["SYMBOL", "Switch (one way)", "0,0", ""], ["SYMBOL", "Downlight", "1000,1000", ""], ["WIRE", "C", "C1", "0,0", "1000,1000", ""]], run: ["CIRCUITS", "T", "5000,5000"],
     check: ({ ents, log }) => { const t = of(ents, "table")[0]; return ok(/C1: 1 light, 0 fans, 0 sockets, 0 power points; 12 W/.test(log) && t?.schedule?.kind === "circuits" && t.cells[2][0] === "C1" && t.cells[2][5] === "12 W", "C1: one light, 12 W, and a circuit schedule"); } },
+  // sections and elevations (8b): a 4000 × 3000 room of 230 walls; the line at y = 1500 from x = −500 looking north cuts the
+  // two side walls (X 385 … 615 and 4385 … 4615)
+  { cmd: "SECTION", settle: true, seed: [["WALL", "J", "C", "W", "230", "H", "3000", "0,0", "4000,0", "4000,3000", "0,3000", "C"]], run: ["SECTION", "-500,1500", "4500,1500", "2000,2500", "", "", "0,-6000"],
+    check: ({ ents, doc }) => { const m = of(ents, "section")[0], d = m && doc.blocks[m.blk], cuts = d ? d.ents.filter((k) => k.type === "polyline") : [];
+      return ok(m && m.name === "A" && m.side === 1 && d?.secview && of(ents, "insert").some((i) => i.block === m.blk && at(i.p, 0, -6000))
+        && cuts.length === 2 && cuts.every((k) => k.pts.every((p) => [385, 615, 4385, 4615].some((x) => near(p.x, x, 1e-3)))), "section A, its drawing at 0,−6000 with the two side walls cut"); } },
+  { cmd: "ELEVATION", settle: true, seed: [["WALL", "J", "C", "W", "230", "H", "3000", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["ROOM", "HALL", "2000,1500"]], run: ["ELEVATION", "2000,1500", "0,-6000"],
+    check: ({ ents }) => ok(of(ents, "section").map((m) => m.kind + m.name).join() === "elevation1,elevation2,elevation3,elevation4" && of(ents, "insert").length === 4, "four interior elevations 1 … 4 and their drawings") },
+  { cmd: "SECTIONUPDATE", settle: true, seed: [["WALL", "J", "C", "W", "230", "H", "3000", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["SECTION", "-500,1500", "4500,1500", "2000,2500", "", "", "0,-6000"]], run: ["SECTIONUPDATE", ""],
+    check: ({ ents, doc, log }) => { const m = of(ents, "section")[0]; return ok(m && doc.blocks[m.blk]?.rev === 2 && /Updated 1 drawing/.test(log), "the drawing made again (revision 2)"); } },
   { cmd: "3DORBIT", host: true, run: ["3DORBIT"], page: "[...document.querySelectorAll('.mds-modal-head')].some((h) => h.textContent.startsWith('3D view')) && !!document.querySelector('[data-testid=v3d-info]')" },
   { cmd: "FURNITURE", host: true, run: ["FURNITURE"], page: "!!document.querySelector('.mds-modal') && /Symbol library/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=sy-item-bed-queen]')" },
   { cmd: "LIGHTING", host: true, run: ["LIGHTING"], page: "!!document.querySelector('[data-testid=sy-item-downlight]') && !document.querySelector('[data-testid=sy-item-bed-queen]')" },

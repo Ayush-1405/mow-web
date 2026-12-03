@@ -594,3 +594,18 @@ Not verified: first open over the internet; memory; a large real drawing; Firefo
 | Looked at by eye | The 3D view: the bed with its dark headboard against the far wall, the mattress, the downlight disc under where the ceiling is, both doors and the window cut |
 
 Not verified: the heights with the Owner; furniture against a curved wall; a computer with a graphics card.
+
+## 40. Phase 8b: sections and elevations (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_sections.test.mjs` (10 tests). A section at y = 2000 looking north through the house of 230 walls (6000 × 4000, a partition at 3000): cut 385 … 615, 3385 … 3615, 6385 … 6615 × 0 … 3000. Beyond: the far wall's foot and top and the window X 4400 … 5600 × 900 … 2100, exactly 8 lines. Looking south (X = 6500 − x): the door X 4550 … 5450 breaks the foot line. A column in front of the window cuts the sill and head at X 4885 / 5115. A 600 wardrobe behind the wall shows only its two sides inside the window, at X 4700 and 5300. Interior elevations of LIVING from 1500,2000: the north line runs −115 … 3115 and is 2115 deep; it cuts the wall 0 … 230, the partition 3000 … 3230, the floor −50 … 0 and the ceiling 2700 … 2712.5. The east line cuts the south wall only above the door (2100 … 3000). SECTION makes the mark, block and drawing in one undo step, with the drawing at the clicked point. After the window moves 500, the drawing is out of date; SECTIONUPDATE puts the sill at 4900 … 6100, revision 2. A rename changes the block name and the title, and the drawing stays up to date. DXF writes both. ELEVATION: four marks 1 … 4, drawings in a row at least 1000 apart; with two levels, only the room's level is shown. The plan mark: its arrows' tips 1.2 h on the side it looks to; a mirror flips its side; invalid marks are refused; a section line does not split a room. Without the kernel nothing changes. The command waits for the kernel after the drawing's place and stops on Esc. 40 rooms with 40 doors: about 90 ms | 10 / 10 pass |
+| Command sweep (node and browser) | SECTION, ELEVATION and SECTIONUPDATE added. The browser sweep waits for the command line to be free after commands that wait for the kernel (`settle`). |
+| All node tests | 614: 609 pass, 5 TODO, 0 fail |
+| `dev/e2e_sections.mjs`: the ribbon (Architecture and 3D Modeling › Sections, both tabs fit); SECTION from the ribbon with the drawing's place typed while the kernel loads (first section 0.96 s). Its cut: three walls, LIVING's floor and ceiling. The window seen beyond; the title SECTION A–A. On screen: a cut wall filled, the wall beyond not, the section line in plan. Properties: Section mark, A, Up to date. The window erased → Out of date → Update → Up to date, the window gone, revision 2. Ctrl+Z → revision 1. Renamed B → block SECTION B-B, title SECTION B–B. Flip → Right of its line, Out of date → Update → the door X 1550 … 2450. Elevations in LIVING → 1 … 4 titled "ELEVATION n — LIVING", elevation 1's cuts as worked by hand | 20 / 20 pass |
+| Full browser suite (31 suites) | 830 checks, all pass; samples 1–4: 11 / 11 each |
+| Production build | The new kernel loader chunk (kernel3d, 43 KB) was found in the offline precache. It is now excluded like the other 3D chunks, so nothing 3D is precached (195 entries). |
+| Found by the browser test | The marks' labels and the titles at the drawing's text size (100 mm) were too small to read at plan scale. They are now 2.5 × and 2 ×. |
+| Looked at by eye | The section drawing: grey cut walls, the window beyond, the title. After Flip: the door in the near room, the floor strip on the other side. Four interior elevations in a row. |
+
+Not verified: a real flat drawn as walls (8d); curved walls in a section; Firefox and Safari.

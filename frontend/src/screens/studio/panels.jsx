@@ -11,6 +11,7 @@ import * as LV from "../../studio/core/levels.js";
 import * as SY from "../../studio/core/symbols.js";
 import * as SC from "../../studio/core/schedules.js";
 import * as WR from "../../studio/core/wiring.js";
+import * as S3 from "../../studio/core/section3d.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
@@ -407,8 +408,14 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         try { d.transact("Symbol size", (tx) => { const id = SY.ensureSymbolBlock(tx, d.doc, E.newBlockId, sy.sym, p); tx.update({ ...e, block: id }); }); setErr(null); return null; }
         catch (x) { setErr(x.message); return "x"; }
       };
+      // a section or elevation drawing (8b): which mark it belongs to, and whether it is up to date
+      const mark = def?.secview ? d.doc.order.map((id) => d.doc.entities[id]).find((m) => m?.type === "section" && m.blk === def.id) : null;
+      const vstale = mark ? S3.viewStale(d.doc, mark) : null;
       geom = (<>
         <RO label="Block name" testid="pr-block-name" text={def?.name || "(missing definition)"} />
+        {def?.secview && <Row label="Drawing"><span className="v" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span className="ro" data-testid="pr-view-state">{!mark ? "Its mark was erased" : vstale ? "Out of date" : "Up to date"}</span>
+          {!ro && mark && <button type="button" className="mds-btn" data-testid="pr-view-update" onClick={() => { ctl.setSelection([e.id]); ctl.run("SECTIONUPDATE"); }}>Update</button>}</span></Row>}
         {sy && <>
           <RO label="Symbol" testid="pr-sym" text={`${sy.sym.name} (${SY.categoryOf(sy.sym).label})`} />
           {(sy.sym.cat === "furniture" || sy.sym.linear) && <Row label={sy.sym.linear ? "Length" : "Width"}><EditField readOnly={ro} testid="pr-sym-w" text={fl(sy.params.w)} parse={pl} onCommit={(v) => resize({ w: v })} /></Row>}
@@ -541,6 +548,31 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <RO label="From" testid="pr-wire-from" text={nameOf(e.from)} />
         <RO label="To" testid="pr-wire-to" text={nameOf(e.to)} />
         <RO label="Length" testid="pr-wire-length" text={fl(AR.wireLength(e))} />
+      </>);
+    } else if (e.type === "section") {
+      // a section or elevation mark (8b): its drawing is made from the 3D model; a change to the mark or the model makes it
+      // out of date until it is made again (Update, or SECTIONUPDATE)
+      const stale = S3.viewStale(d.doc, e);
+      const rename = (v) => {
+        const er = S3.markNameError(d.doc, e, v);
+        if (er) { setErr(er); return "x"; }
+        const r = S3.renameMark(d.doc, e, v);
+        try { d.transact("Rename section", (tx) => { tx.update(r.mark); if (r.def) tx.set(`blocks.${r.def.id}`, r.def); }); setErr(null); return null; }
+        catch (x) { setErr(x.message); return "x"; }
+      };
+      geom = (<>
+        <RO label="Kind" testid="pr-sec-kind" text={e.kind === "elevation" ? `Elevation${e.room ? ` (${e.room})` : ""}` : "Section"} />
+        <Row label="Name"><EditField readOnly={ro} testid="pr-sec-name" text={e.name} parse={(t) => ({ ok: true, value: String(t) })} onCommit={rename} /></Row>
+        <Row label="Looks"><span className="v" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span className="ro" data-testid="pr-sec-side">{e.side === -1 ? "Right of its line" : "Left of its line"}</span>
+          {!ro && <button type="button" className="mds-btn" data-testid="pr-sec-flip" onClick={() => upd({ side: e.side === -1 ? 1 : -1 })}>Flip</button>}</span></Row>
+        <Row label="Depth"><EditField readOnly={ro} testid="pr-sec-depth" text={e.depth ? fl(e.depth) : "All"}
+          parse={(t) => (/^\s*all\s*$/i.test(String(t)) ? { ok: true, value: 0 } : pl(t))}
+          onCommit={(v) => { if (v < 0) return "x"; const { depth: _d, ...rest } = e; return upd(v > 0 ? { ...rest, depth: v } : rest, true); }} /></Row>
+        <RO label="Length" text={fl(G.dist(e.a, e.b))} />
+        <Row label="Drawing"><span className="v" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span className="ro" data-testid="pr-sec-state">{stale === null ? "None" : stale ? "Out of date" : "Up to date"}</span>
+          {!ro && stale !== null && <button type="button" className="mds-btn" data-testid="pr-sec-update" onClick={() => { ctl.setSelection([e.id]); ctl.run("SECTIONUPDATE"); }}>Update</button>}</span></Row>
       </>);
     } else if (e.type === "floor" || e.type === "ceiling") {
       const isFloor = e.type === "floor";

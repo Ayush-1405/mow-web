@@ -4,6 +4,7 @@
 //   { want: "point",     prompt, options, base, preview(p) -> [entities], allowNone }
 //   { want: "selection", prompt }
 //   { want: "value",     prompt, kind: "length"|"angle"|"number", base?, acceptPoint?, options, preview(p), allowNone }
+//   { want: "wait",      prompt, promise }   — waits for the promise (the 3D kernel loading); answered { value } or { error }
 // The generator receives { point } | { option } | { value } | { ids } | { none: true }.
 import * as G from "./geom.js";
 import * as E from "./entities.js";
@@ -30,6 +31,7 @@ import * as LV from "./levels.js";
 import * as SY from "./symbols.js";
 import * as SC from "./schedules.js";
 import * as WR from "./wiring.js";
+import * as S3 from "./section3d.js";
 import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
@@ -46,7 +48,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2271,6 +2273,159 @@ def("CIRCUITS", "List the circuits (as AutoCAD MEP's circuit report): for each, 
   addEntity(ctx, SC.SCHEDULE_TITLES.circuits, make(p.point));
 });
 
+// ------------------------------------------------------------------ sections and elevations (8b, core/section3d.js)
+/** The 3D kernel: at once when the host has it loaded, else when it has loaded (the command waits; Esc cancels). */
+function* kernelOf(ctx) {
+  const K = ctx.kernel();
+  if (K) return K;
+  const p = ctx.loadKernel();
+  if (!p) { ctx.message("Sections and elevations need the 3D kernel, which is not available here."); return null; }
+  const r = yield { want: "wait", prompt: "Loading the 3D kernel", promise: p };
+  if (r.error || !r.value) { ctx.message(`The 3D kernel could not be loaded${r.error?.message ? `: ${r.error.message}` : ""}.`); return null; }
+  return r.value;
+}
+const markLetters = (i) => (i < 26 ? String.fromCharCode(65 + i) : markLetters(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+const marksOf = (doc) => doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "section");
+/** The next free names: sections A, B … Z, AA …; elevations 1, 2, 3 … */
+function nextMarkNames(doc, kind, count = 1) {
+  const used = new Set(marksOf(doc).map((e) => e.name.trim().toUpperCase()));
+  const out = [];
+  for (let i = 0; out.length < count; i++) { const n = kind === "elevation" ? String(i + 1) : markLetters(i); if (!used.has(n)) out.push(n); }
+  return out;
+}
+/** A view's block: its drawing (the view worked out from the 3D model now), its name made unique among the other blocks. */
+function viewBlockDef(doc, mark, view, id, rev) {
+  return { id, name: S3.viewBlockName(doc, mark, id), base: { x: 0, y: 0 }, rev, secview: true, src: S3.viewSource(doc, mark), ents: S3.viewEntities(view, mark, S3.TITLE_SIZE * textSizeOf(doc), mark.layer) };
+}
+/** The drawings' outline while they are being placed (each from its mark's left end, `gap` apart): their lines when the
+ * kernel has worked them out already, else a box as wide as the mark and 3000 high. */
+function viewGhosts(views, at, gap) {
+  const out = [];
+  let x = at.x;
+  for (const { mark, view } of views) {
+    const L = S3.viewFrame(mark).L, b = view?.box || { minX: 0, maxX: L, minY: 0, maxY: 3000 };
+    const c = (px, py) => ({ x: x + px, y: at.y + py });
+    out.push({ type: "polyline", pts: [c(b.minX, b.minY), c(b.maxX, b.minY), c(b.maxX, b.maxY), c(b.minX, b.maxY)], closed: true, layer: mark.layer });
+    if (view) for (const l of view.lines.slice(0, 400)) out.push({ type: "line", a: c(l.a.x, l.a.y), b: c(l.b.x, l.b.y), layer: mark.layer });
+    x += L + gap;
+  }
+  return out;
+}
+/** Make the marks, their drawings' blocks and the drawings (each with its mark's left end at the point, in a row `gap`
+ * apart), as one undo step. */
+function placeViews(ctx, label, views, at, gap) {
+  let x = at.x;
+  try {
+    return ctx.drawing.transact(label, (tx) => {
+      const made = [];
+      for (const { mark, view } of views) {
+        const id = E.newBlockId();
+        const def = viewBlockDef(ctx.drawing.doc, mark, view, id, 1);
+        tx.set(`blocks.${id}`, def);
+        const m = tx.add({ ...mark, blk: id });
+        tx.add({ type: "insert", block: id, p: { x, y: at.y }, s: 1, rot: 0, attrs: {}, layer: mark.layer });
+        x += S3.viewFrame(mark).L + gap;
+        made.push({ mark: m, def, view });
+      }
+      return made;
+    });
+  } catch (err) { ctx.message(err.message); return null; }
+}
+/** Ask where the drawings go (with their lines shown when the kernel is loaded already), then work them out and place them. */
+function* placeMarks(ctx, label, marks, prompt, gap) {
+  const K0 = ctx.kernel();
+  const first = marks.map((mark) => ({ mark, view: K0 ? S3.viewOf(ctx.drawing.doc, K0, mark) : null }));
+  const at = yield { want: "point", prompt, preview: (q) => viewGhosts(first, q, gap) };
+  if (!at.point) return null;
+  const K = K0 || (yield* kernelOf(ctx));
+  if (!K) return null;
+  const views = K0 ? first : marks.map((mark) => ({ mark, view: S3.viewOf(ctx.drawing.doc, K, mark) }));
+  return placeViews(ctx, label, views, at.point, gap);
+}
+const viewSummary = (made) => made.map(({ def, view }) => `${def.name}: ${view.stats.cut} cut outline${view.stats.cut === 1 ? "" : "s"}, ${view.stats.lines} line${view.stats.lines === 1 ? "" : "s"} (${view.stats.ms} ms)`).join("; ");
+
+/** SECTION, and ELEVATION's Line option: a line, the side it looks to, a name, a depth, then where the drawing goes. */
+function* lineView(ctx, kind) {
+  const doc = ctx.drawing.doc;
+  ctx.loadKernel();                                        // starts loading while the points are picked
+  const h = S3.MARK_SIZE * textSizeOf(doc), layer = archLayer(doc, kind);
+  const [name0] = nextMarkNames(doc, kind);
+  const mk = (a, b, side = 1, name = name0) => ({ type: "section", kind, a, b, side, name, h, layer, ...(kind === "elevation" ? { m: G.mid(a, b) } : {}) });
+  const what = kind === "elevation" ? "elevation line" : "section line";
+  const p1 = yield { want: "point", prompt: `Specify the ${what}'s start point` };
+  if (!p1.point) return;
+  const p2 = yield { want: "point", prompt: "Specify its end point", base: p1.point, preview: (q) => (G.dist(p1.point, q) > 1e-6 ? [mk(p1.point, q)] : []) };
+  if (!p2.point) return;
+  const a = p1.point, b = p2.point;
+  if (!(G.dist(a, b) >= 1)) { ctx.message("The line needs two different points."); return; }
+  const sideOf = (q) => (G.cross(G.sub(b, a), G.sub(q, a)) >= 0 ? 1 : -1);
+  const sd = yield { want: "point", prompt: "Specify the side to look towards", allowNone: true, defaultText: "left of the line", preview: (q) => [mk(a, b, sideOf(q))] };
+  const side = sd.point ? sideOf(sd.point) : 1;
+  const nm = yield { want: "value", kind: "text", prompt: "Name", defaultText: name0, allowNone: true };
+  const name = nm.none || !nm.value?.trim() ? name0 : nm.value.trim().slice(0, 32);
+  const nameErr = S3.markNameError(doc, {}, name);
+  if (nameErr) { ctx.message(nameErr); return; }
+  const dp = yield { want: "value", kind: "length", prompt: "Depth (how far it sees)", defaultText: "All", allowNone: true, options: [opt("A", "All")] };
+  if (dp.value !== undefined && !(dp.value > 0)) { ctx.message("The depth must be more than zero (or All)."); return; }
+  const mark = { ...mk(a, b, side, name), ...(dp.value > 0 ? { depth: dp.value } : {}) };
+  const made = yield* placeMarks(ctx, kind === "elevation" ? "Elevation" : "Section", [mark], "Specify where the drawing goes (the line's left end as seen, at floor level)", 0);
+  if (made) ctx.message(`${viewSummary(made)}. When the plan changes, SECTIONUPDATE makes it again.`);
+}
+def("SECTION", "Cut a section (as AutoCAD Architecture's building section line): draw the line in plan and pick the side it looks to; its drawing, worked out from the 3D model (walls, floors, ceilings, columns, beams, furniture and fittings: what is cut filled and outlined heavy, what is seen beyond it with the hidden lines removed), is placed where you click. SECTIONUPDATE makes it again after the plan changes.", function* (ctx) {
+  yield* lineView(ctx, "section");
+});
+def("ELEVATION", "Interior elevations (as AutoCAD Architecture's): click inside a room for its four walls' elevations, seen from that point along the room's sides, placed in a row; or Line: one elevation from a line and a side (an outside elevation, say). Worked out from the 3D model; SECTIONUPDATE makes them again after the plan changes.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  ctx.loadKernel();
+  const r = yield { want: "point", prompt: "Click inside a room for its interior elevations", options: [opt("L", "Line")] };
+  if (r.option?.key === "L") { yield* lineView(ctx, "elevation"); return; }
+  if (!r.point) return;
+  const key = LV.levelsOn(doc) ? LV.currentLevel(doc)?.id || "" : "";
+  const room = roomAt(doc, r.point, key);
+  if (!room) { ctx.message("There is no room there. Rooms are made with ROOM (click inside the walls)."); return; }
+  const walls = doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "wall" && LV.levelKey(doc, e) === key);
+  const margin = Math.max(0, ...walls.map((w) => w.t || 0)) || AR.WALL_DEFAULTS.t;
+  const h = S3.MARK_SIZE * textSizeOf(doc), layer = archLayer(doc, "elevation");
+  const marks = S3.interiorMarks(room, r.point, { names: nextMarkNames(doc, "elevation", 4), h, margin, lvl: LV.levelsOn(doc) ? key : undefined }).map((m) => ({ ...m, layer }));
+  if (!marks.length) { ctx.message("That room has no outline yet."); return; }
+  const made = yield* placeMarks(ctx, "Interior elevations", marks, "Specify where the drawings go (the first one's left end, at floor level; the others follow to its right)", Math.max(1000, 6 * h));
+  if (made) ctx.message(`${room.name || "Room"}: ${viewSummary(made)}. When the plan changes, SECTIONUPDATE makes them again.`);
+});
+def("SECTIONUPDATE", "Make section and elevation drawings again from the 3D model as it is now (after the plan has changed): the selected marks or drawings, or All. Properties shows whether a drawing is out of date.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  const fromIds = (ids) => {
+    const out = new Set();
+    for (const id of ids) {
+      const e = ctx.drawing.get(id);
+      if (e?.type === "section") out.add(e.id);
+      else if (e?.type === "insert" && doc.blocks?.[e.block]?.secview) for (const m of marksOf(doc)) if (m.blk === e.block) out.add(m.id);
+    }
+    return [...out];
+  };
+  let ids = fromIds(ctx.selection());
+  if (!ids.length) {
+    const r = yield { want: "selection", prompt: "Select section or elevation marks or drawings (Enter: all of them)" };
+    ids = r.ids?.length ? fromIds(r.ids) : marksOf(doc).map((e) => e.id);
+  }
+  const marks = ids.map((id) => ctx.drawing.get(id)).filter((m) => m && m.blk && doc.blocks?.[m.blk]);
+  if (!marks.length) { ctx.message("There are no section or elevation drawings to update. SECTION and ELEVATION make them."); return; }
+  const K = yield* kernelOf(ctx);
+  if (!K) return;
+  const out = [];
+  try {
+    ctx.drawing.transact("Update sections", (tx) => {
+      for (const m of marks) {
+        const mark = ctx.drawing.get(m.id), old = ctx.drawing.doc.blocks[mark.blk];
+        const view = S3.viewOf(ctx.drawing.doc, K, mark);
+        const def = viewBlockDef(ctx.drawing.doc, mark, view, old.id, (old.rev || 0) + 1);
+        tx.set(`blocks.${old.id}`, def);
+        out.push({ def, view });
+      }
+    });
+  } catch (err) { ctx.message(err.message); return; }
+  ctx.message(`Updated ${out.length} drawing${out.length === 1 ? "" : "s"}: ${viewSummary(out)}.`);
+});
+
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
 const hatchesIn = (ctx, ids) => ids.filter((id) => { const e = ctx.drawing.get(id); return e?.type === "hatch" && ctx.drawing.isEditable(e); });
 /** The hatches to change: the selected ones, or one picked. */
@@ -3314,6 +3469,8 @@ export class CommandEngine {
       message: (m) => this.log(m), host: (n, a) => h.host(n, a), space: h.space, sysvars: () => this.sysvars(), arg,
       setPrevious: (ids) => { if (ids?.length) this.previous = [...ids]; },
       opts,
+      // the 3D kernel (Manifold) when the host has it loaded, and a promise of it (sections and elevations, 8b)
+      kernel: () => h.kernel?.() || null, loadKernel: () => h.loadKernel?.() || null,
     };
     this.gen = COMMANDS[name].run(ctx);
     this._step(undefined);
@@ -3329,6 +3486,11 @@ export class CommandEngine {
     if (r.done) { this._end(); return; }
     this.req = r.value;
     if (this.req.want === "selection") this.sel = { ids: [], undo: [], remove: false, single: false };   // each "Select objects" starts empty
+    if (this.req.want === "wait") {
+      // the answer comes when the promise settles, unless the command was cancelled (or moved on) meanwhile
+      const req = this.req, gen = this.gen;
+      Promise.resolve(req.promise).then((v) => ({ value: v }), (err) => ({ error: err })).then((ans) => { if (this.gen === gen && this.req === req) this._step(ans); });
+    }
     this.host.onPrompt?.(this.prompt);
   }
   _end() { this.gen = null; this.req = null; this.name = null; this.sel = null; this.sub = null; this.host.onPrompt?.(this.prompt); this.host.onEnd?.(); }
@@ -3438,6 +3600,7 @@ export class CommandEngine {
   submitEnter() {
     const q = this.req;
     if (!q) { if (this.lastCommand) return this.start(this.lastCommand); return false; }
+    if (q.want === "wait") return false;
     if (q.want === "selection") { this._step({ ids: [...(this.sel?.ids || [])] }); return true; }
     if (q.allowNone || q.want === "value") { this._step({ none: true }); return true; }
     return false;
@@ -3451,6 +3614,7 @@ export class CommandEngine {
     if (!this.req) { if (!t) return this.submitEnter(); return this.start(t); }
     if (!t) return this.submitEnter();
     const q = this.req;
+    if (q.want === "wait") { this.log("Please wait, or press Esc to cancel."); return false; }
     this.log(`${this.prompt} ${t}`);
     // an in-place text edit answered from the command line: the text as typed (\P = a new line)
     if (q.want === "textedit") { this._step({ value: String(text ?? "").replace(/\\P/g, "\n") }); return true; }
