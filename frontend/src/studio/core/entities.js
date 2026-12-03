@@ -1599,7 +1599,9 @@ export function hitDistance(e, p, tol = 0) {
   }
   if (e.type === "region") { let d = Infinity; for (const k of regionChildren(e)) d = Math.min(d, hitDistance(k, p, tol)); return d; }
   if (AR.ARCH_TYPES.includes(e.type)) {
-    if (e.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts))) return tol * 0.9;
+    // inside a wall's body: a near-direct hit (0.15 × the pick box), so a click in a wall picks the wall, not the edge of the
+    // floor, ceiling or room along its face half a wall away (found on a full flat, 8d); a line drawn on the wall since still wins
+    if (e.type === "wall" && (e.geom?.body || []).some((pts) => G.pointInPolygon(p, pts))) return tol * 0.15;
     let d = Infinity;
     for (const k of archParts(e)) d = Math.min(d, hitDistance(k, p, tol));
     if (d === Infinity && e.type === "wall") d = G.dist(p, AR.wallStation(e, p).point || e.a);

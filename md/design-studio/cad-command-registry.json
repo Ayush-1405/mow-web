@@ -771,6 +771,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_flat_perf.mjs",
           "dev/e2e_select.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -5403,6 +5404,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_flat_perf.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6789,6 +6791,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_flat_perf.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }

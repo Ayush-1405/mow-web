@@ -269,3 +269,67 @@ Twinmotion, Enscape, Unreal and three.js open this format. The file is written b
 
 **To confirm with the Owner:** which renderer the office uses, and whether its importer wants anything else (for example
 Z up, or millimetres).
+
+## Phase 8d: performance on a full flat (2026-12-03)
+
+**The flat** (`tests/fixtures/flat.mjs`, typed as commands):
+- a 3-bedroom flat 12 × 10 m, two storeys;
+- plastered brick outer walls 230 and partitions 115; 8 rooms a storey (BED 1, BED 2, LIVING, MASTER, KITCHEN, two baths,
+  a walk-in), each with a floor and a false ceiling;
+- 10 doors and 8 windows a storey, a column and a beam;
+- 67 symbols a storey: furniture, downlights, fans, switches, sockets, AC points.
+
+In all: 24 walls, 36 openings, 16 rooms, floors and ceilings, 134 symbols (246 objects), 10,824 triangles in 3D.
+
+**Measured in node** (`tests/studio_flat_perf.test.mjs`; budgets in brackets):
+
+| Step | Time |
+|---|---|
+| Typing the whole flat (every command, 2 storeys) | 0.56 s |
+| Moving a partition: walls re-join; rooms, floors and ceilings follow, in one step | 20 ms (500) |
+| The whole 3D model | 106–117 ms (3000) |
+| A section through both storeys | 185–280 ms (3000) |
+| The living room's 4 interior elevations | 223–236 ms (4000) |
+| Writing the glTF file (896 KB) | 18–22 ms (1000) |
+
+**Measured in the browser** (headless Edge, software graphics: slower than a designer's computer; `dev/e2e_flat_perf.mjs`).
+The browser times include the test typing through the browser's own channel:
+
+| Step | Time |
+|---|---|
+| Opening and drawing the flat | 0.42 s (6) |
+| A zoom step with its redraw | 187 ms; an empty drawing takes 145 ms here (the browser's frame pacing), so the flat adds 42 ms (50) |
+| MOVE of a partition, typed, with everything that follows | 1.2 s (1.5) |
+| Undo | 0.8 s (1) |
+| The 3D view the first time (kernel included) | 0.6 s (8) |
+| An orbit drag | 1.3 s (2) |
+| The glTF export | 1.0 s (5) |
+| A section | 1.6 s (5) |
+| 4 interior elevations | 1.1 s (5) |
+
+**Checked by hand on the flat:**
+- BED 2 is 3827.5 × 4827.5. After its partition moves 40 west it is 3787.5 × 4827.5: the walls ending at 4000 still end
+  inside the moved partition, so they stay joined.
+- The section at y = 2500 cuts:
+  - the west outer wall 0 … 6000, both storeys as one solid;
+  - the east wall 0 … 900, 2100 … 3900 and 5100 … 6000, around LIVING's window on each storey;
+  - the partition 2100 … 3000 and 5100 … 6000, above BED 2's door;
+  - the beam 2550 … 3000 and 5550 … 6000.
+- Every solid in 3D is closed, and every symbol is inside the flat.
+- The exported file is 12.23 × 6.05 × 10.23 m.
+
+**Found and fixed:**
+- **Clicking a wall selected the floor beside it.** With the whole flat on screen, the 6 px pick box is about 113 mm. A
+  floor's (or room's) edge along a 115 partition's face is 57.5 mm from the wall's middle, and it beat the wall. A click
+  inside a wall's body counted only as a weak hit (0.9 × the pick box) so that lines drawn over walls win. It now counts
+  as a near-direct hit (0.15 ×); a line drawn on the wall later still wins. The test fails with the old rule.
+- **The test's own mistakes,** corrected:
+  - some furniture in the fixture faced out through the walls;
+  - lights were set 800 from the middle of rooms too small for that;
+  - the timing helper counted a message as a pass.
+
+**Not measured:**
+- a designer's own computer with a graphics card (expected faster than these figures);
+- Firefox and Safari;
+- memory use;
+- a flat drawn by the office (none drawn as walls exists yet).
