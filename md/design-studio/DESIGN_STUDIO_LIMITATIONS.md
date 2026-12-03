@@ -13,7 +13,10 @@ The full feature register (with status per feature) is in the app: Help › Feat
   openings (no leaf, frame or glass yet); a drawing is made again on request (SECTIONUPDATE, or Update in Properties, which
   says when it is out of date), not by itself; straight section lines only; the cut is solid grey for every material; no
   level marks or dimensions on them; no slab between levels. Export for rendering: glTF binary (.glb, 8c), colours but no
-  textures; not yet opened in the office's renderer. Not yet: 3D editing. Not started:
+  textures; not yet opened in the office's renderer. 3D solids drawn by hand (8e): BOX, EXTRUDE, REVOLVE (with Upright)
+  only, in the plan's plane. Not built: EXTRUDE's Direction / Path / Taper, surfaces, a 3D UCS (solids drawn off the plan),
+  UNION / SUBTRACT / INTERSECT of solids, PRESSPULL and the 3D gizmos, cylinder / cone / sphere / wedge / torus / pyramid
+  commands; DXF writes a solid as its plan outline and DWG / DXF 3D solids are not read. Not started:
   furniture engineering, cutting lists / BOM, business workflow links, rendering, AI.
 - DWG: the Studio has its own DWG reader (Owner decision 2026-12-01: no outside converter). It imports AutoCAD 2004 / 2010 / 2013 / 2018
   format files (AutoCAD 2004–2025). Not yet: the 2007–2009 file format, DWG export, password-protected drawings.

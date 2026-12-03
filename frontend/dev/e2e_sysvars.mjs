@@ -219,7 +219,7 @@ try {
 
   // 9 Tools › System variables: search, edit a value, refused values explained, fixed rows read only
   await openMenu("Tools", "System variables");
-  check("Tools › System variables lists all 70 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT, SELECTSIMILARMODE and 9 for tolerances and alternate units)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 70);
+  check("Tools › System variables lists all 71 variables (55 of §24, PDMODE, PDSIZE, WIPEOUTFRAME, PICKSTYLE, PEDITACCEPT, SELECTSIMILARMODE, 9 for tolerances and alternate units, DELOBJ)", (await evaluate("document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length")) === 71);
   await editInput(".mds-modal [aria-label='Search variables']", "grid");
   const found = await evaluate("[...document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]')].map((r) => r.dataset.var)");
   check("searching \"grid\" finds GRIDMODE, GRIDUNIT and SNAPUNIT", ["GRIDMODE", "GRIDUNIT", "SNAPUNIT"].every((n) => found.includes(n)), found.join(", "));

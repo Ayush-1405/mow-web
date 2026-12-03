@@ -244,6 +244,12 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.archParts(e0)) writeEntity(k, owner);
         bump("approximated", "section and elevation marks (written as the lines, arrows and names they draw; their drawings go out as blocks)");
         return;
+      case "solid":
+        // 3D solids (8e): AutoCAD's 3DSOLID holds ACIS solid-modelling data the Studio cannot write; each goes out as the
+        // outline it draws in plan (the 3D model goes out as glTF, GLTFOUT)
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "3D solids (written as the outline they draw in plan: AutoCAD's 3DSOLID needs ACIS data; export the 3D model with GLTFOUT)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);

@@ -35,7 +35,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
 | 7 | Architecture | **PARTIAL** (7a–7f verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date; wiring joined to the symbols, circuits with loads and the IS 732 checks (ARCHITECTURE_OBJECTS.md). Not done: door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
-| 8 | 3D solids, surfaces, meshes | **PARTIAL** (prototype, 8a–8d verified) | Owner approved three.js + Manifold (three@0.187.0, manifold-3d@3.2.1 with no dependencies). The 3D view (3DORBIT) shows walls with their openings cut, floors, ceilings, columns and beams worked out from the plan, on their levels, following edits; sizes equal the 2D model's; measured (KERNEL_EVALUATION.md). 8a: furniture, light fittings and electrical points as solids at their real sizes; materials' colours. 8b: sections and elevations from the 3D model (SECTION, ELEVATION with a room's four interior elevations, SECTIONUPDATE; exact hidden lines). 8c: export for rendering (GLTFOUT, glTF binary). 8d: a full two-storey flat timed through all of it, within budget. Not done: 3D editing (the 3D Modeling tab's Box, Extrude, Revolve); the export not yet opened in the office's renderer. |
+| 8 | 3D solids, surfaces, meshes | **PARTIAL** (prototype, 8a–8e verified) | Owner approved three.js + Manifold (three@0.187.0, manifold-3d@3.2.1 with no dependencies). The 3D view (3DORBIT) shows walls with their openings cut, floors, ceilings, columns and beams worked out from the plan, on their levels, following edits; sizes equal the 2D model's; measured (KERNEL_EVALUATION.md). 8a: furniture, light fittings and electrical points as solids at their real sizes; materials' colours. 8b: sections and elevations from the 3D model (SECTION, ELEVATION with a room's four interior elevations, SECTIONUPDATE; exact hidden lines). 8c: export for rendering (GLTFOUT, glTF binary). 8d: a full two-storey flat timed through all of it, within budget. 8e: 3D solids drawn by hand (BOX, EXTRUDE, REVOLVE with Upright) in plan, 3D, sections and the export, edited with the 2D tools and Properties. Not done: surfaces and meshes, solids off the plan (no 3D UCS), booleans of solids, PRESSPULL and the 3D gizmos, the other primitives (cylinder, cone, sphere …), 3DSOLID in DWG / DXF; the export not yet opened in the office's renderer. |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
 | 11 | Business integration | NOT STARTED | Staff Pilot already has the modules; Studio linking is still to build. |
@@ -437,6 +437,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Also corrected:** the 8b sections test switched levels with the wrong command (`LEVEL S Ground`), so its level check passed without testing anything. It now goes back to Ground properly, and a control proves the filter works. | `tests/studio_sections.test.mjs` |
 | Totals | Node: 627 tests, 622 pass, 5 TODO, 0 fail. Browser: all 33 suites, 854 checks, pass; samples 1–4 pass (TEST_REPORT §42). |
 
+## Batch "Phase 8e: 3D solids drawn by hand" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **BOX** (first corner and opposite corner, Center, Cube, Length, 2Point, negative heights), **EXTRUDE** (EXT: closed polylines, circles, ellipses, closed splines, regions with holes, lines and arcs closing a loop), **REVOLVE** (REV: axis by points, Object, X, Y; any angle up to 360° either way, right-hand rule; STart angle, Reverse; **Upright**, the Studio's own, stands the solid at the axis start). DELOBJ (default 3) uses the profiles up in the same undo step. The 3D Modeling tab's Create group and the Draw menu. | `tests/studio_solids.test.mjs` (9 tests), `dev/e2e_solids.mjs` (18 checks), command sweep |
+| **A solid is kept as what it is made from** (core/solids.js): kind, sizes, profile, axis, angle, elevation, material. It is drawn in plan as its wireframe from above, is picked by a click inside it, and is moved, copied, turned, mirrored and scaled with the 2D tools. Properties edits its numbers and shows its volume (exact, arcs included). | same |
+| **Everywhere the model goes:** the 3D view, sections and elevations, the glTF export (a Solids group), levels; DXF writes the plan outline; EXPLODE gives the profile back as a region. Solids never bound a room. | same, KERNEL_EVALUATION.md |
+| **Not built:** EXTRUDE's Direction / Path / Taper, surfaces, a 3D UCS, booleans of solids, PRESSPULL and gizmos, the other primitives, 3DSOLID in DWG / DXF. | DESIGN_STUDIO_LIMITATIONS.md |
+| Totals | Node: 639 tests, 634 pass, 5 TODO, 0 fail. Browser: all 34 suites, 875 checks, pass; samples 1–4 pass (TEST_REPORT §43). Verified command coverage 149 / 308 (48.4%). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -469,8 +479,9 @@ See OFFICE_STYLE_REFERENCE.md.
    paper-space layouts.
 8. Phase 8: ~~3D kernel evaluation~~ and ~~the measured prototype~~ **done 2026-12-03** (KERNEL_EVALUATION.md). Next: the Owner
    reviews the measurements; Phase 8 proper: ~~8a furniture and fittings in 3D, materials' colours~~ and ~~8b sections and elevations~~ and
-   ~~8c glTF export for rendering~~ and ~~8d a performance test on a full flat~~ **done 2026-12-03**.
-   Phase 8 still open: 3D editing (the 3D Modeling tab's Box, Extrude, Revolve). Waiting on the Owner: the heights and section
+   ~~8c glTF export for rendering~~ and ~~8d a performance test on a full flat~~ and ~~8e 3D solids drawn by hand (Box, Extrude,
+   Revolve)~~ **done 2026-12-03**. Every item planned for Phase 8 is built; the row stays PARTIAL because surfaces, meshes,
+   booleans of solids and a 3D UCS are not (DESIGN_STUDIO_LIMITATIONS.md). Waiting on the Owner: the heights and section
    settings to confirm; the office's renderer for the glTF file.
 
 ## How to verify (commands)

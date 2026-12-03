@@ -181,6 +181,14 @@ export function formatArea(mm2, settings = DEFAULT_UNIT_SETTINGS) {
   return `${mm2ToM2(mm2).toFixed(Math.max(2, st.precision))} m²`;
 }
 
+/** A volume (mm³) in the drawing's units: m³ for metric drawings, cu ft / cu in for imperial. */
+export function formatVolume(mm3, settings = DEFAULT_UNIT_SETTINGS) {
+  const st = { ...DEFAULT_UNIT_SETTINGS, ...settings };
+  if (st.format === "ft" || st.format === "ftin") return `${(mm3 / MM_PER.ft ** 3).toFixed(st.precision)} cu ft`;
+  if (st.format === "in") return `${(mm3 / MM_PER.in ** 3).toFixed(st.precision)} cu in`;
+  return `${(mm3 / 1e9).toFixed(Math.max(3, st.precision))} m³`;
+}
+
 /** Paper length of a model length printed at 1:denominator (e.g. 5000 mm at 1:50 = 100 mm). */
 export function paperLength(modelMm, denominator) {
   if (!(denominator > 0)) throw new Error("The drawing scale must be greater than zero.");

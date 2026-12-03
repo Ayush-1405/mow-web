@@ -636,3 +636,20 @@ Not verified: the file opened in Blender, D5, Twinmotion or Enscape.
 | Looked at by eye | The flat in plan, the section through both storeys, the living room's four elevations with its furniture |
 
 Not measured: a designer's computer with a graphics card, Firefox / Safari, memory, a flat drawn by the office.
+
+## 43. Phase 8e: 3D solids drawn by hand (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_solids.test.mjs` (9 tests), each solid built by the real kernel and measured. **BOX:** corner to corner either way round, a negative height, Center (z −375 … 375), Cube towards a point (sides √2 × 1000, its corners as worked by hand), Length with a width on the right, 2Point; corners in line refused. **EXTRUDE:** a region with a hole ((600 000 − π 100²) × 200), three lines closing a triangle, a circle (32 sides in 3D: 16 × 100² × sin(2π / 32) × 200 exactly); an open polyline left out and counted; one undo brings the profiles back; DELOBJ 0 keeps them, −1 refused. **REVOLVE:** Pappus volumes; a quarter turn goes down by the right-hand rule and Reverse goes up; STart angle; 45, 12 and 39 steps with the exact k sin(angle / k) volumes; the vase (cylinder and frustum, 21 991 148.6 mm³); Upright; Object and X axes; a profile across the axis refused. **Edits:** MOVE, ROTATE, MIRROR (a box and a turn mirrored, not turned inside out), SCALE (× 8 volume), the grip. Picking inside a box, windows. Properties-style edits, the material's colour, a solid's own colour, a level 3000 up. glTF's Solids group. A section cuts a box; the view goes out of date when the box changes; a box does not change its room; EXPLODE; DXF; read back; damaged solids refused | 9 / 9 pass |
+| Mutation check | With the turn's start angle deliberately wrong, 3 of the 9 tests fail |
+| `tests/studio_sysvars.test.mjs` | DELOBJ added to the registry list (71 variables, 51 working) |
+| Command sweep | BOX, EXTRUDE, REVOLVE added (151 scenarios) |
+| All node tests | 639: 634 pass, 5 TODO, 0 fail |
+| `dev/e2e_solids.mjs`: Box, Extrude and Revolve are working tools on the 3D Modeling tab (the ribbon fits) and in the Draw menu. Box from the ribbon, 1000 × 600 × 750, drawn in plan. A real click inside it picks it, and Properties shows 3D solid, Box, 0.450 m³. Its height set to 900 there gives 0.540 m³. A circle extruded 1200, the circle used up. A vase revolved upright at 5000,0. Ctrl+Z gives the profile back in one step and Ctrl+Y the solid again. The 3D view: 3 solids, their volumes as worked by hand, the vase 400 high and 150 round. GLTFOUT: a Solids group of Box, Extrusion and Revolved solid, which three.js opens, with the box where the plan has it. A section through the box: the cut at X 500 … 1500, 0 … 900 | 18 / 18 pass |
+| `dev/e2e_sysvars.mjs` | The dialog lists 71 variables (with DELOBJ); 30 / 30 pass |
+| Full browser suite (34 suites) | 875 checks, all pass; samples 1–4: 11 / 11 each |
+| Found while testing | A revolved profile with arcs was 3 parts in a million off in volume (the arcs were followed in small steps). Its volume is now exact: each arc's circular segment is counted by its area and centroid |
+| Looked at by eye | The 3D view (box, cylinder, vase); the plan (outlines, the vase's rings) with section A–A of the box |
+
+Not built: surfaces, solids off the plan, booleans of solids, PRESSPULL, the other primitives, 3DSOLID in DWG / DXF (DESIGN_STUDIO_LIMITATIONS.md).

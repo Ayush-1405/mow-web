@@ -333,3 +333,80 @@ The browser times include the test typing through the browser's own channel:
 - Firefox and Safari;
 - memory use;
 - a flat drawn by the office (none drawn as walls exists yet).
+
+## Phase 8e: 3D solids drawn by hand (2026-12-03)
+
+**What it does.** The 3D Modeling tab's Create group (and Draw › Box / Extrude / Revolve (3D solid)) makes 3D solids
+directly, as AutoCAD does in the world XY plane seen from above. A solid is kept as what it is made from (core/solids.js):
+its kind, sizes, profile, axis and angle. The 3D shape is built from those numbers each time, like every other object's,
+so it is exact, small, and editable in Properties.
+
+- **BOX:**
+  - first corner, then the opposite corner, then the height;
+  - Center (the box centred on the point, in height too);
+  - Cube (one length, turned towards a picked point);
+  - Length (a length, its direction from a picked point, then a width; a point on the right puts the box on the right);
+  - 2Point (the height as the distance between two points);
+  - a negative height goes down.
+- **EXTRUDE (EXT):** each closed object becomes one solid: closed polylines (arcs kept), circles, full ellipses, closed
+  splines, regions (their holes kept), and lines and arcs that close a loop.
+  - Open objects and loops that cross themselves are left out, and the command says how many.
+  - The height may be negative, or given by 2Point.
+- **REVOLVE (REV):** closed objects turned about an axis.
+  - The axis is two points, or Object (a line, or the nearest straight segment of a polyline), or X / Y (the drawing's axes).
+  - The angle can be anything up to 360° either way. A positive angle turns by the right-hand rule about the axis, as
+    AutoCAD's does.
+  - STart angle and Reverse.
+  - A profile that lies across the axis is refused, and the profile is kept.
+  - **Upright** (the Studio's own option): the profile and the axis are read as an elevation, and the solid stands at the
+    axis start with the axis vertical. This covers a turned leg, a round column with mouldings, or a vase. Without
+    Upright, the solid lies in plan as AutoCAD's does: for a full turn, half of it is above the profile's plane and half
+    below.
+- **DELOBJ** (a drawing variable, AutoCAD's default 3): the profiles are deleted in the same undo step, or kept with 0.
+- **In plan** a solid is drawn as its wireframe seen from above:
+  - a box or an extrusion as its outline (a click anywhere inside it picks it);
+  - a revolved solid as its profile where the turn starts, where it ends, and where it faces straight up or down, plus the
+    path of each corner;
+  - an upright one as the circles (or arcs) of its corners and its radial ends.
+- **Editing:**
+  - MOVE, COPY, ROTATE, MIRROR and SCALE carry solids. SCALE scales the heights too. A mirrored solid is the same solid
+    mirrored, not turned inside out.
+  - One grip moves the whole solid.
+  - Properties edits length, width, height, rotation, angle, start angle, Upright, elevation (above its level) and material
+    (its colour in 3D and its name in the glTF file), and shows the profile area, the lowest and highest points, and the
+    volume (exact, from the numbers).
+- **Everywhere else:** solids appear in the 3D view, in sections and elevations (each its own cut, outlined and filled), in
+  the glTF export (a Solids group: "Box e1", "Extrusion e3", "Revolved solid e5"), on levels, and in DXF (their plan outline;
+  AutoCAD's 3DSOLID needs ACIS data). They never bound a room.
+- **EXPLODE** gives an extrusion's or a revolved solid's profile back as a region, and a box's base as a closed polyline.
+
+**Checked by hand** (`tests/studio_solids.test.mjs`, 9 tests; the solids built with the real kernel and measured):
+- **Boxes:**
+  - 1000 × 600 × 750 = 0.45 m³;
+  - corners given the other way round give the same box;
+  - Center gives z −375 … 375;
+  - a cube towards 1000,1000 from 8000,0 has sides √2 × 1000, and its corners are 8000,0 / 9000,1000 / 8000,2000 /
+    7000,1000.
+- **Extrusions:**
+  - a 1000 × 600 region less a 100 hole, 200 high: (600 000 − π 100²) × 200;
+  - a triangle of three lines: 60 000 × 200;
+  - in 3D a circle of radius 100 has 32 sides (16 a half, from the 0.5 mm chord rule), so its volume is
+    16 × 100² × sin(2π / 32) × 200 exactly.
+- **Turned solids:**
+  - Volume by Pappus: a 100 × 500 rectangle 100 … 200 from the axis gives 2π × 7 500 000.
+  - In 3D, a turn in k steps has volume k sin(angle / k) × ∫∫ X dA. The test checks that exactly: 45 steps for a full turn
+    at radius 200, 12 for a quarter.
+  - A quarter turn with the axis pointing +y and the profile on +x goes down (z −200 … 0); Reverse goes up.
+  - The vase is a cylinder r 150 × 100 under a frustum 150 → 100 × 300: 7 068 583.5 + 14 922 565.1 = 21 991 148.6 mm³.
+    In 3D it has 39 steps.
+- Arcs in a profile are exact in the volume: each arc's circular segment is counted by its area and centroid.
+- A test with the turn's direction deliberately wrong fails 3 of the 9 tests.
+
+**Not built** (DESIGN_STUDIO_LIMITATIONS.md):
+- EXTRUDE's Direction, Path and Taper angle;
+- surfaces (MOde);
+- solids drawn off the plan (no 3D UCS);
+- UNION / SUBTRACT / INTERSECT of solids (they work on regions);
+- PRESSPULL, 3DMOVE and the other gizmos;
+- cylinders, cones, spheres, wedges, tori, pyramids as their own commands;
+- 3DSOLID in DWG / DXF, read or written.

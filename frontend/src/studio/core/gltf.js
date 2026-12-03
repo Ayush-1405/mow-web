@@ -16,8 +16,8 @@ const MAGIC = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
 export const GENERATOR = "Mood Design Studio";
 /** The kinds of part and the node each goes under, in this order. */
 export const KIND_NODES = Object.freeze([["wall", "Walls"], ["floor", "Floors"], ["ceiling", "Ceilings"], ["column", "Columns"], ["beam", "Beams"],
-  ["furniture", "Furniture"], ["light", "Light fittings"], ["point", "Electrical points"]]);
-const KIND_LABEL = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", column: "Column", beam: "Beam", furniture: "Furniture", light: "Light fitting", point: "Electrical point" };
+  ["furniture", "Furniture"], ["light", "Light fittings"], ["point", "Electrical points"], ["solid", "Solids"]]);
+const KIND_LABEL = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", column: "Column", beam: "Beam", furniture: "Furniture", light: "Light fitting", point: "Electrical point", solid: "Solid" };
 
 /** An sRGB channel (0 … 1) in linear light, as glTF's colours are. */
 export const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -52,7 +52,7 @@ export function modelToGlb(parts, { colours = {}, name = "Drawing" } = {}) {
   const matIndex = new Map();
   const materialOf = (p) => {
     const hex = p.color ?? colours[p.type] ?? 0xdddddd;
-    const label = p.mat || (p.type === "furniture" || p.type === "light" || p.type === "point" ? `${KIND_LABEL[p.type]} ${hex.toString(16).padStart(6, "0")}` : KIND_LABEL[p.type] || p.type);
+    const label = p.mat || (p.type === "furniture" || p.type === "light" || p.type === "point" || p.type === "solid" ? `${KIND_LABEL[p.type]} ${hex.toString(16).padStart(6, "0")}` : KIND_LABEL[p.type] || p.type);
     const key = `${label}|${hex}|${p.type === "light"}`;
     if (!matIndex.has(key)) {
       const m = { name: label, pbrMetallicRoughness: { baseColorFactor: [...linearColour(hex), 1], metallicFactor: 0, roughnessFactor: 0.85 } };

@@ -283,6 +283,14 @@ export const SWEEP = [
     check: ({ ents }) => { const r = of(ents, "region"); return ok(r.length === 1 && r[0].loops.length === 2, "one region: the square with a round hole"); } },
   { cmd: "INTERSECT", seed: [["RECTANG", "0,0", "1000,1000"], ["RECTANG", "500,0", "1500,1000"], ["REGION", "ALL", ""]], run: ["INTERSECT", "ALL", ""],
     check: ({ ents }) => { const r = of(ents, "region"); const xs = r[0]?.loops[0].pts.map((q) => q.x) || []; return ok(r.length === 1 && Math.min(...xs) === 500 && Math.max(...xs) === 1000, "one region: the shared 500 × 1000 part"); } },
+  // 3D solids drawn by hand (8e): a 1000 × 600 box 750 high; a rectangle extruded 200 (the rectangle used up, DELOBJ 3); a
+  // 100 × 500 rectangle 100 from the axis x = 3900 turned a full turn: 2π × 500 × (200² − 100²) / 2 = 47 123 889.8 mm³
+  { cmd: "BOX", run: ["BOX", "0,0", "1000,600", "750"],
+    check: ({ ents }) => { const s = of(ents, "solid")[0]; return ok(s && s.kind === "box" && at(s.p, 0, 0) && s.w === 1000 && s.d === 600 && s.h === 750 && (s.z0 || 0) === 0, "a box 1000 × 600 × 750 at 0,0"); } },
+  { cmd: "EXTRUDE", seed: [["RECTANG", "0,0", "1000,600"]], run: ["EXTRUDE", "ALL", "", "200"],
+    check: ({ ents }) => { const s = of(ents, "solid")[0]; return ok(s && s.kind === "extrude" && s.h === 200 && s.loops[0].pts.length === 4 && !of(ents, "polyline").length, "the rectangle extruded 200, the rectangle used up"); } },
+  { cmd: "REVOLVE", seed: [["RECTANG", "4000,0", "4100,500"]], run: ["REVOLVE", "ALL", "", "3900,0", "3900,1", "360"],
+    check: ({ ents, log }) => { const s = of(ents, "solid")[0]; return ok(s && s.kind === "revolve" && near(s.ang, 2 * Math.PI) && at(s.a, 3900, 0) && /1 solid\(s\) made/.test(log), "the rectangle turned a full turn about x = 3900"); } },
   { cmd: "SETVAR", run: ["SETVAR", "GRIDUNIT", "250"],
     check: ({ doc, log }) => ok(doc.settings.grid === 250 && /GRIDUNIT = 250/.test(log), "GRIDUNIT (grid spacing) set to 250 mm and reported") },
   { cmd: "SYSVDLG", host: true, run: ["SYSVDLG"], page: "!!document.querySelector('[data-testid=sysvar-table]') && document.querySelectorAll('[data-testid=sysvar-table] tr[data-var]').length >= 60" },
