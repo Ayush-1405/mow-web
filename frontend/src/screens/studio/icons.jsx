@@ -24,6 +24,7 @@ const P = {
   view3d: <path d="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21" />,
   section: <path d="M3 14 H21 M3 14 V19 M21 14 V19 M3 10 L5 5 L7 10 Z M17 10 L19 5 L21 10 Z" />,
   elevation: <><circle cx="12" cy="15" r="5" /><path d="M12 3 L16 9 H8 Z" /></>,
+  gltf: <path d="M12 3 L19 7 V15 L12 19 L5 15 V7 Z M5 7 L12 11 L19 7 M12 11 V19 M12 21 V23 M9 21 L12 23.5 L15 21" />,
   secupdate: <path d="M19 12 A7 7 0 1 1 16 6.3 M16 2 V6.5 H20.5" />,
   wire: <path d="M4 18 Q12 2 20 18" strokeDasharray="3 2" />,
   circuits: <path d="M5 5 H9 V9 H5 Z M15 15 H19 V19 H15 Z M9 7 Q17 7 17 15 M7 9 V19 H15" />,

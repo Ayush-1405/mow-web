@@ -48,7 +48,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", EXPORTGLTF: "GLTFOUT", GLBOUT: "GLTFOUT", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2590,6 +2590,7 @@ for (const [name, help] of [
   ["SELECTALL", "Select all editable objects (Ctrl+A)."], ["HELP", "List the commands."],
   ["DXFOUT", "Export the drawing as an AutoCAD DXF file (choose the unit; a report lists what was written)."],
   ["DXFIN", "Import a DXF (or DWG) file as a new drawing: units are checked and a report lists what was imported."],
+  ["GLTFOUT", "Export the 3D model for rendering (Blender, D5 Render, Twinmotion, Enscape …): a glTF binary file (.glb) of the walls with their openings, floors, ceilings, columns, beams, furniture and fittings, each a named object, with materials named as the drawing's; in metres, Y up."],
   ["PLOT", "Plot to a vector PDF at true scale: the current layout, or model space (extents) on a chosen paper size."],
   ["PUBLISH", "Batch plot: several layouts into one multi-page PDF."],
   ["PAGESETUP", "Page setup of the current layout: paper size, orientation, plot style, title block and viewports."],

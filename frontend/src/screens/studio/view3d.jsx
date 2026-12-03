@@ -123,6 +123,8 @@ export default function View3D({ ctl, onClose }) {
       foot={<><label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" data-testid="v3d-ceilings" checked={ceilings} onChange={(e) => setCeilings(e.target.checked)} /> Ceilings</label>
         <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" data-testid="v3d-symbols" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} /> Furniture and fittings</label>
         <button type="button" className="mds-btn" data-testid="v3d-fit" onClick={fit}>Zoom to fit</button>
+        <button type="button" className="mds-btn" data-testid="v3d-export" title="Save what is shown as a glTF file (.glb) for rendering (Blender, D5 Render, Twinmotion, Enscape …)"
+          onClick={() => ctl.exportGltf({ ceilings, symbols })}>Export glTF</button>
         <span style={{ flex: 1 }} />
         <button type="button" className="mds-btn" data-testid="v3d-close" onClick={onClose}>Close</button></>}>
       <div className="mds-v3d" ref={hostRef} />

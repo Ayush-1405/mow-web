@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 307,
+    "applicable": 308,
     "excluded": 16,
-    "verified": 145,
+    "verified": 146,
     "implementedUnverified": 2,
     "notStarted": 160,
-    "verifiedCoveragePercent": 47.2,
+    "verifiedCoveragePercent": 47.4,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -6345,6 +6345,7 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
+          "tests/studio_gltf.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_sections.test.mjs",
           "tests/studio_wiring.test.mjs",
@@ -6353,6 +6354,7 @@
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_symbols.mjs",
@@ -6380,12 +6382,14 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
+          "tests/studio_gltf.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -6415,6 +6419,7 @@
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6461,12 +6466,14 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
+          "tests/studio_gltf.test.mjs",
           "tests/studio_sections.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -6547,6 +6554,7 @@
         "browser": [
           "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6573,6 +6581,7 @@
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_sections.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6647,6 +6656,7 @@
       "evidence": {
         "unit": [
           "tests/studio_3d.test.mjs",
+          "tests/studio_gltf.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_sections.test.mjs",
           "tests/studio_symbols.test.mjs",
@@ -6655,6 +6665,7 @@
         ],
         "browser": [
           "dev/e2e_3d.mjs",
+          "dev/e2e_gltf.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
           "dev/e2e_wiring.mjs",
@@ -6973,6 +6984,31 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "GLTFOUT",
+      "autocadAliases": [],
+      "studioCommand": "GLTFOUT",
+      "studioAliases": [
+        "EXPORTGLTF",
+        "GLBOUT"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Export the 3D model for rendering (Blender, D5 Render, Twinmotion, Enscape …): a glTF binary file (.glb) of the walls with their openings, floors, ceilings, columns, beams, furniture and fittings, each a named object, with materials named as the drawing's; in metres, Y up.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_gltf.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
