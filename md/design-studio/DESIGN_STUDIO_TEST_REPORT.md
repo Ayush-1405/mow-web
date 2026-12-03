@@ -565,3 +565,19 @@ Not verified: wires in a DXF opened in AutoCAD; the loads and the IS 732 checks 
 | Looked at by eye | Sample 1's workspace at extents only (the wipeouts are about 1 m², too small to judge there); not looked at zoomed in on a wipeout |
 
 Not verified: a ray or a construction line from a real DWG (no sample has one); wipeouts compared with AutoCAD on screen.
+
+## 38. Phase 8 prototype: the 3D view (added 2026-12-03)
+
+Installed with the Owner's approval: three@0.187.0 and manifold-3d@3.2.1 (exact versions; the lockfile gained these two only).
+
+| Suite | Result |
+|---|---|
+| `tests/studio_3d.test.mjs` (real Manifold kernel in node): walls of two rooms (230 × 3000 on 6000 × 4000 with a partition) = plan area 5,467,100 mm² × 3000 = 16,401,300,000 mm³, extents −115 … 6115 × −115 … 4115 × 0 … 3000; a door 900 × 2100 and a window 1200 × 1200 at sill 900 → 15,635,400,000 mm³, the door's wall still 0 … 3000, every solid closed (each edge in two triangles); floor 2770 × 3770 × 50 from −50 to 0, gypsum ceiling 12.5 at 2700, a column 230 × 450 × 3000, a beam 6000 × 230 × 450 from 2550 to 3000, ceilings left out on request; a second level's 4000 wall at 3000 … 6000 (4000 × 230 × 3000); the door widened to 1000 and the partition moved 500 → the new 3D; 100 walls with 50 doors built in 45–48 ms, 2,000 triangles | 4 / 4 pass |
+| All node tests | 598: 593 pass, 5 TODO, 0 fail (the command sweep has 3DORBIT) |
+| `dev/e2e_3d.mjs` (headless Edge with software WebGL, real clicks and keys): 3D view on the 3D Modeling and View tabs, both fit; two rooms, a door, a window, a floor and a ceiling drawn; 3D view opens and builds 5 walls, 2 openings, 1 floor; volumes and floor heights equal the plan's; the information line; WebGL draws the model (about 20 % of the picture); a drag orbits it; Ceilings builds the ceiling at 2700 … 2712.5; Ctrl+Z / Ctrl+Y while open take the ceiling away and back; Close; a door added in 2D and the 3D view opened again → 3 openings, 434,700,000 mm³ less; Zoom to fit | 12 / 12 pass in 5 runs in a row and in the full run. First open (kernel download from the local server, set-up, build) 0.95–1.47 s; opened again 0.12–0.31 s |
+| Failures on the way | (1) The first version of the Ctrl+Z check passed although nothing was undone (the ceiling was hidden); made strict, it failed: the workspace ignores keys while a dialog is open. Fixed: the 3D view handles Ctrl+Z / Ctrl+Y itself. (2) One run failed at the reopen with the new door missing; the cause was not found; it has not happened in the 5 runs since. (3) One run failed because the viewer's source was edited while it ran (the page reloaded) |
+| Earlier browser suites on this branch | e2e_studio 26 (run again after the feature list change: 26), phase3 8, phase3b 9, phase3c 7, dimstyle 7, phase3d 5, phase4a 6, command sweep 144 (3DORBIT included), dxf 11, layout 24, office 21, textstyle 16, shortcuts 56, sysvars 30, draw2 23, edit2 21, table_region 18, select 28, textedit 23, dimstylemgr 31, dimtol 24, dlgs 46, dblclk 34, arch 29, arch2 43, arch3 44, symbols 21, schedules 20, wiring 17: all pass; dwg_import samples 1–4 11/11 each: all pass |
+| Lint, production build | No errors. The 3D view is its own chunk (599 KB, 154 KB compressed) with Manifold (77 KB glue + 476 KB engine; 20 + 192 KB compressed), loaded only when opened and left out of the offline precache (195 entries, 6,306 KB, as before plus 16 KB). Vite notes that Manifold's glue imports node's "module" (its node-only branch) |
+| Looked at by eye | The 3D view at 1600 × 1000: walls with both doors and the window cut through, the floor seen through a door, the partition joined cleanly, the information line |
+
+Not verified: first open over the internet; memory; a large real drawing; Firefox and Safari; a computer with a graphics card (the tests use software WebGL); the "no WebGL" message (written, not tested).

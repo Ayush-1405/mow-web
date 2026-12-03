@@ -284,7 +284,7 @@ export function nodeCorners(nd) {
  *   walls: wall entities; openings: opening entities. Returns { walls: Map id → { body: [[pts]], edges: [[p, q] | [p, q, m]] },
  *   openings: Map id → { o, u, n, ht, ok, arc? } }.
  */
-export function computeWalls(walls, openings = []) {
+export function computeWalls(walls, openings = [], { slabs = false } = {}) {
   const W = walls.map((e) => { const f = wallFrame(e); return f && Object.assign(f, { id: e.id }); }).filter(Boolean);
   const { nodes, stations } = wallNodes(W);
   const cornersAt = new Map();
@@ -292,7 +292,7 @@ export function computeWalls(walls, openings = []) {
   const armOf = (nd, id, dir) => { const c = cornersAt.get(nd); const a = c.arms.find((x) => x.id === id && x.dir === dir); return a && c.corners.get(a); };
   const byWall = new Map();
   for (const o of openings) { if (!byWall.has(o.wall)) byWall.set(o.wall, []); byWall.get(o.wall).push(o); }
-  const out = { walls: new Map(), openings: new Map() };
+  const out = { walls: new Map(), openings: new Map(), ...(slabs ? { slabs: new Map() } : {}) };     // slabs (3D, Phase 8): each opening's cut in plan
   const bodies = new Map();
   for (const w of W) {
     // the openings in it: centre line stations of their jambs (curved faces are divided there so the cuts fall on points)
@@ -323,6 +323,7 @@ export function computeWalls(walls, openings = []) {
         ...(w.kind === "arc" ? { arc: { c: { ...w.c }, r: w.r, rd: w.rd, sg: w.sg } } : {}) });
       const g = w.h + 2;
       const slab = [...run(w, lo, hi, -g, jambs), ...run(w, hi, lo, g, jambs)];
+      if (slabs) out.slabs.set(o.id, slab.map((p) => ({ x: p.x, y: p.y })));
       const sb = G.bboxOf(slab);
       // each piece of the wall on its own (pieces touching at a T would be merged and spoilt if cut together)
       loops = loops.flatMap((L) => {

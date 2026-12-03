@@ -16,6 +16,8 @@ import { TextStyleManager } from "./textstyle.jsx";
 import { MaterialsManager, WallStyleManager } from "./archstyles.jsx";
 import { LevelSelect, LevelsDialog } from "./levels.jsx";
 import { SymbolLibrary } from "./symbols.jsx";
+// the 3D view (Phase 8): three.js and Manifold load only when it is opened
+const View3D = React.lazy(() => import("./view3d.jsx"));
 import { AttdefEditor, AttributeEditor } from "./attedit.jsx";
 import { HatchEditorTab } from "./hatchedit.jsx";
 import { LayerPalette } from "./layers.jsx";
@@ -87,7 +89,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openLevels: () => setDialog({ type: "levels" }), openSymbols: (cat) => setDialog({ type: "symbols", cat }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openLevels: () => setDialog({ type: "levels" }), openSymbols: (cat) => setDialog({ type: "symbols", cat }), open3d: () => setDialog({ type: "3d" }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
@@ -401,6 +403,7 @@ export default function StudioWorkspace() {
       {dialog?.type === "textstyle" && ctl && <TextStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "wallstyles" && ctl && <WallStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "levels" && ctl && <LevelsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "3d" && ctl && <React.Suspense fallback={null}><View3D ctl={ctl} onClose={() => { setDialog(null); bump(); }} /></React.Suspense>}
       {dialog?.type === "symbols" && ctl && <SymbolLibrary ctl={ctl} cat={dialog.cat} onClose={() => { setDialog(null); bump(); }}
         onPlace={({ sym, params, deg }) => {
           // Place: SYMBOL with the chosen symbol, its size and rotation typed in, then each click places one
