@@ -35,7 +35,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
 | 7 | Architecture | **PARTIAL** (7a–7f verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date; wiring joined to the symbols, circuits with loads and the IS 732 checks (ARCHITECTURE_OBJECTS.md). Not done: door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
-| 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
+| 8 | 3D solids, surfaces, meshes | NOT STARTED | Kernel evaluation written 2026-12-03 (KERNEL_EVALUATION.md): recommends three.js + Manifold (MIT / Apache-2.0, about 0.6 MB, loaded only for 3D); **waiting for the Owner's approval** to install them for a measured prototype. Nothing installed. |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
 | 11 | Business integration | NOT STARTED | Staff Pilot already has the modules; Studio linking is still to build. |
@@ -415,7 +415,8 @@ See OFFICE_STYLE_REFERENCE.md.
 7a. ~~**DWG fidelity:** WIPEOUT (and RAY, XLINE) from DWG~~ **done 2026-12-03** (batch "DWG wipeouts"). Still not read from
    DWG: REGION (11 in sample 4: its ACIS data), raster images (4 in the samples: the Studio has no image object yet),
    paper-space layouts.
-8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
+8. Phase 8: ~~3D kernel evaluation~~ **written 2026-12-03** (KERNEL_EVALUATION.md); waiting for the Owner's decision. On approval:
+   a prototype with measurements (load, speed, accuracy against the 2D model) reported before Phase 8 proper.
 
 ## How to verify (commands)
 
