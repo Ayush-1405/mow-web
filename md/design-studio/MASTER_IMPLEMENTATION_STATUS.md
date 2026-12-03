@@ -4,21 +4,21 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-03**. Branch `studio-arch5` (worktree `wt-arch5`, Phase 7 batch 7e) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-03**. Branch `studio-elec` (worktree `wt-elec`, Phase 7 batch 7f) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
 import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard
 shortcuts, system variables, draw and editing commands (second sets), tables and regions, selection, the "work like AutoCAD"
 batches A–D (text editing, Dimension Style Manager, Text Style and Layer dialogs, double-click editors), Phase 7a (walls,
 doors, windows, rooms, columns, beams), Phase 7b (curved walls, wall styles, materials), Phase 7c (floors, ceilings, the
-floor and ceiling plans, levels), Phase 7d (furniture, lighting and electrical symbols) and Phase 7e (schedules).
+floor and ceiling plans, levels), Phase 7d (furniture, lighting and electrical symbols) Phase 7e (schedules) and Phase 7f (wiring and circuits).
 
 ## Honest position
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
 - Verified command coverage is in the totals of the latest batch below (cad-command-registry.json).
-- Architecture is in place for 2D (Phase 7a–7e: walls, doors, windows, rooms, columns, beams, wall styles, materials,
-  floors, ceilings, levels, furniture / lighting / electrical symbols, schedules). 3D, furniture engineering,
+- Architecture is in place for 2D (Phase 7a–7f: walls, doors, windows, rooms, columns, beams, wall styles, materials,
+  floors, ceilings, levels, furniture / lighting / electrical symbols, schedules, wiring and circuits). 3D, furniture engineering,
   manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
@@ -34,7 +34,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
-| 7 | Architecture | **PARTIAL** (7a–7e verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date (ARCHITECTURE_OBJECTS.md). Not done: wiring and circuits, door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
+| 7 | Architecture | **PARTIAL** (7a–7f verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date; wiring joined to the symbols, circuits with loads and the IS 732 checks (ARCHITECTURE_OBJECTS.md). Not done: door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
@@ -363,6 +363,18 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** door / window marks and tags on the plan; wiring and circuits; AutoCAD Architecture objects from DWG / DXF. **To check with the Owner:** the columns, m² and metres, doors counted by size without marks. | ARCHITECTURE_OBJECTS.md |
 | Totals | Node: 583 tests, 578 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §35. Commands verified: 139 / 303 = 45.9 % (SCHEDULE added). |
 
+## Batch "Phase 7f: wiring and circuits" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **WIRE** (WIREADD; Interior tab › Wiring): click a switch, light or point, then each next one; a click on a symbol joins the wire to its centre; Circuit, Arc / Straight, Undo, kept. Wires: dashed arcs (bulge 0.3) or straight lines on ELECTRICAL; to a light fitting, shown in the ceiling plan only. By hand: a 1000 wire is 1058.96 long, its middle 150 to the right; the run switch → 3 downlights → fan = 5983.42 mm. | `tests/studio_wiring.test.mjs` (5 tests), `dev/e2e_wiring.mjs` (17 checks) |
+| **Joined:** inside each edit (core/depend.js → core/wiring.js) the joined ends go back on their symbols: a light moved, dragged or moved with MOVE takes its wires, one undo step; erased, the wires let go; an end grip dragged lets go; the middle grip bends it; copied with the lights, the copies are joined. | same |
+| **Circuits and loads:** loads per symbol (library values; Properties › Load (W)); CIRCUITS lists lights, fans, sockets, power points, load and wiring with the IS 732 / CPWD checks (lighting ≤ 10 points and ≤ 800 W; power ≤ 2 power points); its Table, SCHEDULE › Circuits and the ribbon place a circuit schedule kept up to date. By hand: 3 × 12 + 75 = 111 W; 3 power sockets = 3000 W, flagged; 11 downlights flagged. | same |
+| **Also:** wires never bound a room (a wire across a room left its area 3770 × 2770; the test fails without the fix); the file keeps wires and loads and keeps a bad circuit name or load aside; DXF writes the dashed ARC on ELECTRICAL and reports it; EXPLODE gives the arc. | `tests/studio_wiring.test.mjs` |
+| **Changed after looking at the browser test:** wires to lights were also shown in the floor plan, where the lights are hidden; they now go with the lights into the ceiling plan. | screenshot `02-circuits`, unit test |
+| **Not done:** switching (which switch works which light), conduit and cable sizes, voltage drop, phase balance; wires end at a symbol's centre, not its outline; AutoCAD Architecture / MEP objects from DWG / DXF; door / window tags. **To check with the Owner:** the loads per point, the IS 732 checks used, dashed arcs. | ARCHITECTURE_OBJECTS.md |
+| Totals | Node: 590 tests, 585 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §36. Commands verified: 141 / 305 = 46.2 % (WIRE, CIRCUITS added). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -385,8 +397,14 @@ See OFFICE_STYLE_REFERENCE.md.
    (DOUBLE_CLICK_EDITORS.md). Task 6a is complete.
 7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ and ~~7b curved walls, wall styles,
    materials~~ **done 2026-12-02**; ~~7c floors and ceilings (from rooms), floor / ceiling plans, levels~~ **done 2026-12-03**
-   and ~~7d furniture, lighting and electrical symbols~~ and ~~7e schedules~~ **done 2026-12-03** (ARCHITECTURE_OBJECTS.md). Still open in
-   Phase 7: wiring and circuits (7f), AutoCAD Architecture objects from DWG / DXF, door / window tags.
+   and ~~7d furniture, lighting and electrical symbols~~ ~~7e schedules~~ and ~~7f wiring and circuits~~ **done 2026-12-03** (ARCHITECTURE_OBJECTS.md). Still
+   open in Phase 7: door / window tags; AutoCAD Architecture objects from DWG / DXF is **blocked on a sample**: the reader's object
+   statistics for samples 1–4 (2026-12-03) show no AEC / AECB / MEP objects at all (sample 2 carries only an
+   AEC_PROPERTY_SET_DEFS dictionary), so there is nothing real to build and test against; it needs one drawing with AutoCAD
+   Architecture walls / doors from the office.
+7a. **DWG fidelity found while checking:** the DWG reader does not decode WIPEOUT objects (14, 18 and 20 in samples 1–3: lines
+   AutoCAD hides behind them show in the Studio), nor REGION (11 in sample 4) and IMAGE. Next: decode WIPEOUT (and REGION) in
+   the DWG reader; the DXF import already handles WIPEOUT.
 8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -398,6 +416,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs; node dev/e2e_arch3.mjs; node dev/e2e_symbols.mjs; node dev/e2e_schedules.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs; node dev/e2e_arch3.mjs; node dev/e2e_symbols.mjs; node dev/e2e_schedules.mjs; node dev/e2e_wiring.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

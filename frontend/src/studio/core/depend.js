@@ -7,6 +7,7 @@ import * as G from "./geom.js";
 import * as E from "./entities.js";
 import { afterArchEdit } from "./archupdate.js";
 import { schedulesFollow } from "./schedules.js";
+import { wiresFollow } from "./wiring.js";
 
 const ASSOC_TYPES = ["endpoint", "midpoint", "center", "quadrant", "insertion"];
 export const CONSTRAINT_TYPES = ["horizontal", "vertical", "parallel", "perpendicular", "equal", "coincident", "fix"];
@@ -107,6 +108,8 @@ export function afterEdit(drawing, tx) {
   }
   // walls, doors, windows and rooms worked out again (before dimensions: a dimension snapped to a wall corner follows it)
   if (changed.size || removed.size) afterArchEdit(drawing, tx, changed, removed);
+  // wires' ends follow the light fittings and points they join (7f)
+  wiresFollow(drawing, tx);
   // schedules (room, door, window, symbol tables) filled in again from what the edit changed (the levels and units too)
   schedulesFollow(drawing, tx, tx.otherChanges.some((c) => c.path === "levels" || c.path === "settings.units"));
   // associative dimensions follow the objects they were snapped to

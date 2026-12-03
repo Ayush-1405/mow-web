@@ -233,6 +233,11 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.archParts(e0)) writeEntity(k, owner);
         bump("approximated", "floors and ceilings (written as the hatch, outline and label they draw, on their layers: freeze FLOORING or CEILING in AutoCAD to see one plan)");
         return;
+      case "wire":
+        // wires: the arc or line they draw, on their layer (AutoCAD MEP's wires need its own classes)
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "wires (written as the dashed arcs and lines they draw: AutoCAD opens them as plain drawing, not as AutoCAD MEP wires)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);

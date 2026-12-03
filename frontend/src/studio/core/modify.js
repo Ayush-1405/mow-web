@@ -612,7 +612,7 @@ export function explode(e, units) {
   if (e.type === "table") return E.tableChildren(e).map((c) => ({ ...c, id: undefined }));                 // lines and text, as AutoCAD
   if (e.type === "region") return E.regionChildren(e).flatMap((k) => explode({ ...k, id: undefined }, units) || []);   // lines and arcs
   // walls, doors, windows, rooms, columns, beams: what they draw (lines, arcs, polylines, hatches, text), no longer architectural
-  if (["wall", "opening", "room", "column", "beam", "floor", "ceiling"].includes(e.type)) return E.archParts(e).map((c) => ({ ...c, id: undefined }));
+  if (["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire"].includes(e.type)) return E.archParts(e).map((c) => ({ ...c, id: undefined }));
   if (e.type === "polyline") {
     const out = [];
     for (let i = 0; i < segCount(e); i++) {

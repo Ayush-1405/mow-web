@@ -10,6 +10,7 @@ import * as AS from "../../studio/core/archstyles.js";
 import * as LV from "../../studio/core/levels.js";
 import * as SY from "../../studio/core/symbols.js";
 import * as SC from "../../studio/core/schedules.js";
+import * as WR from "../../studio/core/wiring.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
@@ -413,6 +414,12 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
           {(sy.sym.cat === "furniture" || sy.sym.linear) && <Row label={sy.sym.linear ? "Length" : "Width"}><EditField readOnly={ro} testid="pr-sym-w" text={fl(sy.params.w)} parse={pl} onCommit={(v) => resize({ w: v })} /></Row>}
           {sy.sym.cat === "furniture" && <Row label="Depth"><EditField readOnly={ro} testid="pr-sym-d" text={fl(sy.params.d)} parse={pl} onCommit={(v) => resize({ d: v })} /></Row>}
           {sy.sym.cat !== "furniture" && !sy.sym.linear && <Row label="Symbol size"><EditField readOnly={ro} testid="pr-sym-sz" text={fl(sy.params.sz)} parse={pl} onCommit={(v) => resize({ sz: v })} /></Row>}
+          {SY.isWiredSymbol(sy.sym) && <>
+            <Row label="Load (W)"><EditField readOnly={ro} testid="pr-sym-load" text={String(WR.loadOf(e))}
+              parse={(t) => { const v = Number(String(t).replace(/\s*w$/i, "")); return Number.isFinite(v) && v >= 0 && v <= 1e6 ? { ok: true, value: v } : { ok: false }; }}
+              onCommit={(v) => { const { load: _l, ...rest } = e; return upd(v === SY.symbolLoad(sy.sym, sy.params) ? rest : { ...rest, load: v }, true); }} /></Row>
+            <RO label="Circuit" testid="pr-sym-circuit" text={WR.circuitOfSymbol(d.doc, e.id) || "Not wired"} />
+          </>}
         </>}
         <Row label="Shown in"><span className="v"><select disabled={ro} data-testid="pr-plan" value={e.plan || ""} onChange={(ev) => { const { plan: _p, ...rest } = e; upd(ev.target.value ? { ...rest, plan: ev.target.value } : rest, true); }}>
           <option value="">Both plans</option><option value="floor">Floor plan</option><option value="ceiling">Ceiling plan</option></select></span></Row>
@@ -522,6 +529,18 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Depth"><EditField readOnly={ro} text={fl(e.depth ?? 450)} parse={pl} onCommit={(v) => (v > 0 ? upd({ depth: v }) : "x")} /></Row>
         <Row label="Underside elevation"><EditField readOnly={ro} text={fl(e.el ?? 2550)} parse={pl} onCommit={(v) => upd({ el: v })} /></Row>
         <RO label="Length" text={fl(G.dist(e.a, e.b))} />
+      </>);
+    } else if (e.type === "wire") {
+      const nameOf = (id) => { const s = id && d.get(id); const w = s && WR.wiredSymbol(s); return w ? w.def.name : "Not joined"; };
+      geom = (<>
+        <Row label="Circuit"><EditField readOnly={ro} testid="pr-wire-circuit" text={e.circuit || ""}
+          parse={(t) => { const v = String(t).trim(); if (!v) return { ok: true, value: "" }; const er = WR.circuitNameError(v); if (er) { setErr(er); return { ok: false }; } return { ok: true, value: v }; }}
+          onCommit={(v) => { const { circuit: _c, ...rest } = e; return upd(v ? { ...rest, circuit: v } : rest, true); }} /></Row>
+        <Row label="Shape"><span className="v"><select disabled={ro} data-testid="pr-wire-shape" value={Math.abs(e.bulge || 0) > 1e-9 ? "arc" : "straight"}
+          onChange={(ev) => upd({ bulge: ev.target.value === "arc" ? 0.3 : 0 })}><option value="arc">Arc</option><option value="straight">Straight</option></select></span></Row>
+        <RO label="From" testid="pr-wire-from" text={nameOf(e.from)} />
+        <RO label="To" testid="pr-wire-to" text={nameOf(e.to)} />
+        <RO label="Length" testid="pr-wire-length" text={fl(AR.wireLength(e))} />
       </>);
     } else if (e.type === "floor" || e.type === "ceiling") {
       const isFloor = e.type === "floor";

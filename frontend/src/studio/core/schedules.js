@@ -13,6 +13,7 @@
 //   doors    Type | Width | Height | Number            (the same type and size counted together)
 //   windows  Type | Width | Height | Sill | Number
 //   symbols  Room | Symbol | Number                     (the room each symbol's insertion point is in)
+//   circuits Circuit | Lights | Fans | Sockets | Power | Load | Wire | Check   (7f: core/wiring.js; the IS 732 checks)
 // With every level, a Level column comes first.
 import * as E from "./entities.js";
 import * as TB from "./table.js";
@@ -21,14 +22,15 @@ import { levelsOn, levelById, levelsOf } from "./levels.js";
 import { roomAreaText, roomAt } from "./archupdate.js";
 import { formatLength } from "./units.js";
 import { CEILING_LABELS } from "./arch.js";
+import { circuitsOf } from "./wiring.js";
 
 export const SCHEDULE_KINDS = E.SCHEDULE_KINDS;
-export const SCHEDULE_TITLES = Object.freeze({ rooms: "Room schedule", doors: "Door schedule", windows: "Window schedule", symbols: "Symbol schedule" });
+export const SCHEDULE_TITLES = Object.freeze({ rooms: "Room schedule", doors: "Door schedule", windows: "Window schedule", symbols: "Symbol schedule", circuits: "Circuit schedule" });
 export const SCHEDULE_CATS = E.SCHEDULE_CATS;
 const DOOR_TYPES = { single: "Single door", double: "Double door", sliding: "Sliding door" };
 const WINDOW_TYPES = { casement: "Casement window", sliding: "Sliding window", fixed: "Fixed window" };
 /** Objects whose change can change a schedule. */
-const WATCH = new Set(["room", "wall", "opening", "floor", "ceiling", "insert", "column", "table"]);
+const WATCH = new Set(["room", "wall", "opening", "floor", "ceiling", "insert", "column", "table", "wire"]);
 const NONE = "—";
 
 export const validSchedule = E.validSchedule;
@@ -98,6 +100,13 @@ export function scheduleContent(doc, t) {
     const totalN = list.reduce((x, g) => x + g.n, 0);
     const foot = list.length ? [...(withLevel ? [""] : []), "Total", "", "", ...(door ? [] : [""]), String(totalN)] : null;
     return { title, header, rows, foot };
+  }
+  if (s.kind === "circuits") {
+    const list = circuitsOf(doc, has);
+    const rows = list.map((c) => [...(withLevel ? [""] : []), c.name, String(c.lights), String(c.fans), String(c.sockets), String(c.power), `${c.load} W`, perimeterText(c.length, units), c.notes.join("; ")]);
+    const sum = (k) => list.reduce((t, c) => t + c[k], 0);
+    const foot = list.length ? [...(withLevel ? [""] : []), "Total", ...["lights", "fans", "sockets", "power"].map((k) => String(sum(k))), `${Math.round(sum("load") * 10) / 10} W`, perimeterText(sum("length"), units), ""] : null;
+    return { title, header: [...LH, "Circuit", "Lights", "Fans", "Sockets", "Power", "Load", "Wire", "Check"], rows, foot };
   }
   // symbols, by the room they stand in
   const rooms = roomsOf(doc, has);
