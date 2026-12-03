@@ -130,6 +130,7 @@ export class TabController {
       case "WALLSTYLE": ui.openWallStyles?.(); break;
       case "MATERIALS": ui.openMaterials?.(); break;
       case "LEVELS": ui.openLevels?.(); break;
+      case "3DORBIT": ui.open3d?.(); break;
       case "FURNITURE": ui.openSymbols?.("furniture"); break;
       case "LIGHTING": ui.openSymbols?.("lighting"); break;
       case "ELECTRICAL": ui.openSymbols?.("electrical"); break;

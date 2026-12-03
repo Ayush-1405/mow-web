@@ -4,10 +4,10 @@
     "referenceCommands": 296,
     "applicable": 305,
     "excluded": 16,
-    "verified": 141,
+    "verified": 142,
     "implementedUnverified": 2,
-    "notStarted": 162,
-    "verifiedCoveragePercent": 46.2,
+    "notStarted": 161,
+    "verifiedCoveragePercent": 46.6,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -4214,18 +4214,25 @@
       "autocadAliases": [
         "3DO"
       ],
-      "studioCommand": null,
-      "studioAliases": [],
+      "studioCommand": "3DORBIT",
+      "studioAliases": [
+        "3DO",
+        "VIEW3D"
+      ],
       "category": "View",
       "specSection": 23,
-      "status": "NOT_STARTED",
+      "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": null,
-      "undo": null,
+      "help": "The 3D view: the drawing's walls (doors and windows cut out), floors, ceilings, columns and beams as solids worked out from the plan, on their levels; orbit with the mouse. It follows the drawing as you edit.",
+      "undo": "one undo step per committed change",
       "evidence": {
-        "unit": [],
-        "browser": []
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
       }
     },
     {
@@ -6324,6 +6331,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
@@ -6332,6 +6340,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
@@ -6355,6 +6364,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
@@ -6362,6 +6372,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6389,6 +6400,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6437,6 +6449,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_command_sweep.mjs"
@@ -6459,6 +6472,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6483,6 +6497,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_arch.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -6512,6 +6527,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_arch3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
@@ -6537,6 +6553,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_3d.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6557,6 +6574,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_3d.test.mjs",
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
           "tests/studio_symbols.test.mjs",

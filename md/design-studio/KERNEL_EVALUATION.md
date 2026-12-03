@@ -1,7 +1,7 @@
 # Mood Design Studio — 3D kernel evaluation (Phase 8, for the Owner's decision)
 
-**Date:** 2026-12-03. **Status:** written for the Owner. Nothing has been installed or adopted. The Studio adds no library
-without the Owner's approval.
+**Date:** 2026-12-03. **Status:** the Owner approved three + Manifold for a measured prototype (2026-12-03); the prototype is
+built and measured (see "Prototype results" at the end). Phase 8 proper waits for the Owner to accept these results.
 
 ## What 3D has to do for Mood of Wood
 
@@ -87,3 +87,56 @@ For scale: the largest pieces of Staff Pilot today are between 0.2 and 0.4 MB ea
 
 **Decision needed from the Owner:** approve installing `three@0.187.0` and `manifold-3d@3.5.5` for the prototype, or choose
 another option above.
+
+## Owner's decisions (2026-12-03)
+
+1. **Approved:** three.js and Manifold for a measured prototype.
+2. **manifold-3d version:** `manifold-3d@3.5.5`, the version first approved, installs 61 further packages for its command-line
+   tools, including the native image library `sharp` and glTF tools, although the browser only loads `manifold.js` and
+   `manifold.wasm`. The Owner chose **`manifold-3d@3.2.1`** instead: the same 3.x kernel with no dependencies at all.
+3. **Installed (exact versions):** `three@0.187.0` and `manifold-3d@3.2.1`. The lockfile gained these two packages only.
+   `npm audit` lists no finding in either. Its findings are all in packages the app already had: build tools,
+   react-router, xlsx. They are a separate matter for the Owner.
+
+## Prototype results (measured 2026-12-03)
+
+**What was built:**
+- `core/model3d.js` works out the solids from the 2D drawing, so the 3D can never disagree with the plan:
+  - **walls:** their joined plan bodies, extruded on their level;
+  - **openings:** each door, window and opening cut out with the same footprint the plan cuts, curved walls included,
+    from sill to sill + height;
+  - **floors:** their finish build-up;
+  - **ceilings:** 12.5 mm false ceilings, or a 150 mm slab;
+  - **columns and beams.**
+- `screens/studio/view3d.jsx` is the 3D view (**3DORBIT**, aliases 3DO and VIEW3D; 3D Modeling tab and View tab ›
+  3D view):
+  - orbit with the left button, pan with the right, zoom with the wheel; Zoom to fit; Ceilings on / off;
+  - it is rebuilt when the drawing changes, Ctrl+Z / Ctrl+Y included while it is open;
+  - three.js and Manifold load only when it is opened. They are left out of the app's offline precache, so 2D users
+    download nothing more. Both licence texts ship in `public/third-party-licenses/`.
+
+| Measure | Result |
+|---|---|
+| Accuracy (node, exact numbers by hand) | Volumes and extents equal the 2D model within 1 mm³ / 0.001 mm: two rooms 230 × 3000 walls = 16,401,300,000 mm³; with a door 900 × 2100 and a window 1200 × 1200, 15,635,400,000; floor 2770 × 3770 × 50 from −50 to 0; ceiling at 2700 … 2712.5; a second level's wall at 3000 … 6000; every solid closed (each edge shared by two triangles) |
+| An edit in 2D | Gives the new 3D: a door widened to 1000, the partition moved 500 (its solid at 3385 … 3615), a door added; Ctrl+Z / Ctrl+Y while the 3D view is open take the ceiling away and back |
+| Build time, 100 walls with 50 openings (node, this laptop) | 45–48 ms, 2,000 triangles |
+| Build time, the two-room test drawing (browser) | 23–48 ms the first time, 6–9 ms when rebuilt |
+| First open in the browser (download from the local test server, kernel set-up, build) | 0.95–1.47 s (5 runs); opened again 0.12–0.31 s |
+| Download when 3D is first opened | 366 KB compressed (three.js 154 KB, Manifold glue 20 KB, Manifold engine 192 KB); 1.15 MB uncompressed |
+| Browser drawing | WebGL; the tests ran on software WebGL (no graphics card), so a real computer should be faster |
+
+**Not measured:**
+- the first open over the internet;
+- a large real drawing (the samples have no walls drawn as walls);
+- memory use;
+- Firefox and Safari.
+
+The view was looked at in Edge: walls with doors and the window cut, the floor seen through a door, the partition
+joined cleanly.
+
+**Proposed for Phase 8 proper**, if the Owner accepts these results:
+- furniture symbols as solids at their real sizes;
+- sections and elevations from the 3D;
+- materials' colours;
+- export for rendering (glTF);
+- a larger performance test on a full flat.

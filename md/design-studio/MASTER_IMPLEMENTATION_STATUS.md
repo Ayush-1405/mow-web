@@ -35,7 +35,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
 | 7 | Architecture | **PARTIAL** (7a–7f verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date; wiring joined to the symbols, circuits with loads and the IS 732 checks (ARCHITECTURE_OBJECTS.md). Not done: door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
-| 8 | 3D solids, surfaces, meshes | NOT STARTED | Kernel evaluation written 2026-12-03 (KERNEL_EVALUATION.md): recommends three.js + Manifold (MIT / Apache-2.0, about 0.6 MB, loaded only for 3D); **waiting for the Owner's approval** to install them for a measured prototype. Nothing installed. |
+| 8 | 3D solids, surfaces, meshes | **PROTOTYPE** (verified) | Owner approved three.js + Manifold (three@0.187.0, manifold-3d@3.2.1 with no dependencies). The 3D view (3DORBIT) shows walls with their openings cut, floors, ceilings, columns and beams worked out from the plan, on their levels, following edits; sizes equal the 2D model's; measured (KERNEL_EVALUATION.md). Phase 8 proper (furniture solids, sections / elevations, materials, render export) waits for the Owner to accept the results. |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
 | 11 | Business integration | NOT STARTED | Staff Pilot already has the modules; Studio linking is still to build. |
@@ -385,6 +385,17 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** raster images (no Studio image object yet), REGION from DWG, paper-space layouts. LIMITATIONS.md's DWG section rewritten to what the import does today. | DESIGN_STUDIO_LIMITATIONS.md |
 | Totals | Node: 593 tests, 588 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §37. |
 
+## Batch "Phase 8 prototype: the 3D view" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **Kernel installed with the Owner's approval:** three@0.187.0, manifold-3d@3.2.1 (the Owner chose 3.2.1 over 3.5.5, which brings 61 tooling packages including sharp). Loaded only when the 3D view opens; not precached; licence texts in public/third-party-licenses. | package.json, vite.config.js |
+| **core/model3d.js:** walls (joined bodies, openings cut with the plan's own footprints, curved walls too), floors, ceilings, columns, beams, on their levels. By hand: 16,401,300,000 mm³ of walls; less a door and a window 15,635,400,000; floor and ceiling heights; a level's wall at 3000 … 6000; all solids closed; an edit in 2D gives the new 3D; 100 walls with 50 openings in 45–48 ms. | `tests/studio_3d.test.mjs` (4 tests) |
+| **3DORBIT** (3DO, VIEW3D; 3D Modeling and View tabs): the 3D view with orbit / pan / zoom, Zoom to fit, Ceilings, the information line; rebuilt on every drawing change, Ctrl+Z / Ctrl+Y work while it is open; a browser without WebGL gets a message instead of an error. | `dev/e2e_3d.mjs` (12 checks) |
+| **Found by the browser test:** the workspace ignores keys while a dialog is open, so Ctrl+Z did nothing in the 3D view (an earlier, weaker check had passed anyway); the 3D view now handles Ctrl+Z / Ctrl+Y itself and the check sees the ceiling go and come back. | same |
+| **Not done:** furniture solids, sections, elevations, materials' colours in 3D, glTF export; first-open time over the internet, memory and other browsers not measured. | KERNEL_EVALUATION.md |
+| Totals | Node: 598 tests, 593 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §38. |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -415,8 +426,8 @@ See OFFICE_STYLE_REFERENCE.md.
 7a. ~~**DWG fidelity:** WIPEOUT (and RAY, XLINE) from DWG~~ **done 2026-12-03** (batch "DWG wipeouts"). Still not read from
    DWG: REGION (11 in sample 4: its ACIS data), raster images (4 in the samples: the Studio has no image object yet),
    paper-space layouts.
-8. Phase 8: ~~3D kernel evaluation~~ **written 2026-12-03** (KERNEL_EVALUATION.md); waiting for the Owner's decision. On approval:
-   a prototype with measurements (load, speed, accuracy against the 2D model) reported before Phase 8 proper.
+8. Phase 8: ~~3D kernel evaluation~~ and ~~the measured prototype~~ **done 2026-12-03** (KERNEL_EVALUATION.md). Next: the Owner
+   reviews the measurements; then Phase 8 proper (furniture solids, sections / elevations, materials, glTF for rendering).
 
 ## How to verify (commands)
 
@@ -427,6 +438,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs; node dev/e2e_arch3.mjs; node dev/e2e_symbols.mjs; node dev/e2e_schedules.mjs; node dev/e2e_wiring.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs; node dev/e2e_arch3.mjs; node dev/e2e_symbols.mjs; node dev/e2e_schedules.mjs; node dev/e2e_wiring.mjs; node dev/e2e_3d.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

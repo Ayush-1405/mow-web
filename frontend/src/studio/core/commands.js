@@ -46,7 +46,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2428,6 +2428,7 @@ for (const [name, help] of [
   ["FURNITURE", "The symbol library at Furniture: beds, wardrobes, sofas, tables, kitchen and bath fittings, each at the size you give, with a drawing of it; Place starts SYMBOL."],
   ["LIGHTING", "The symbol library at Lighting: downlights, spotlights, pendants, chandeliers, wall lights, strip / cove lights, fans; shown in the ceiling plan."],
   ["ELECTRICAL", "The symbol library at Electrical: switches, sockets (6 A, 16 A), TV, data and AC points, switchboards, distribution boards."],
+  ["3DORBIT", "The 3D view: the drawing's walls (doors and windows cut out), floors, ceilings, columns and beams as solids worked out from the plan, on their levels; orbit with the mouse. It follows the drawing as you edit."],
   ["LEVELS", "Levels (storeys): name, elevation and floor-to-floor height; set the current level and whether the other levels are shown faded. Walls join, and rooms find their boundaries, on their own level."],
   ["STYLE", "Text styles: font, bold / italic, width factor, oblique angle, fixed height; the current style for new text and notes; fonts this computer lacks are listed."],
   ["REGEN", "Redraw the drawing."], ["ORTHO", "Toggle ortho mode (F8)."], ["GRID", "Toggle the grid (F7)."], ["SNAP", "Toggle grid snap (F9)."],
