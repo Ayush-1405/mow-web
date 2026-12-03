@@ -288,3 +288,15 @@
 .mds-wsbtns { white-space: nowrap; }
 .mds-wsbtns .mds-ico { width: 22px; height: 22px; font-size: 10px; }
 .mds-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #666; vertical-align: -2px; margin-right: 4px; }
+
+/* symbol library (Phase 7d) */
+.mds-sytabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.mds-sylib { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px; min-height: 360px; }
+.mds-syside { min-width: 0; }
+.mds-syside .mds-dsrow > span:first-child { width: 70px; }
+.mds-sylist { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.mds-sygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.mds-syitem { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--mds-line, #ccc); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; font-size: 11px; text-align: center; }
+.mds-syitem.sel { border-color: var(--mds-accent, #2563eb); box-shadow: 0 0 0 1px var(--mds-accent, #2563eb) inset; }
+.mds-sybig { display: flex; justify-content: center; padding: 8px; border: 1px solid var(--mds-line, #ccc); border-radius: 4px; }
+@media (max-width: 720px) { .mds-sylib { grid-template-columns: 1fr; } }

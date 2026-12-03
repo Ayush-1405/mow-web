@@ -130,6 +130,9 @@ export class TabController {
       case "WALLSTYLE": ui.openWallStyles?.(); break;
       case "MATERIALS": ui.openMaterials?.(); break;
       case "LEVELS": ui.openLevels?.(); break;
+      case "FURNITURE": ui.openSymbols?.("furniture"); break;
+      case "LIGHTING": ui.openSymbols?.("lighting"); break;
+      case "ELECTRICAL": ui.openSymbols?.("electrical"); break;
       case "REGEN": this.redraw(); break;
       case "ORTHO": case "GRID": case "SNAP": { const k = name.toLowerCase(); this.env.setPref(k, !this.env.prefs()[k]); this.engine.log(`${name} ${this.env.prefs()[k] ? "on" : "off"}`); this.redraw(); break; }
       case "SELECTALL": this.setSelection(this.allEditable()); break;

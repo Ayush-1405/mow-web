@@ -1,9 +1,10 @@
-# Mood Design Studio — architectural objects (Phase 7, batches 7a, 7b and 7c)
+# Mood Design Studio — architectural objects (Phase 7, batches 7a to 7d)
 
 **Date:** 2026-12-03. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
 their own properties, drawn on the same precision core as everything else (7a); curved walls, wall styles made of components,
-and materials (7b); floors and ceilings taken from rooms, the floor plan and the ceiling plan, and levels (storeys) (7c). The
-commands and the way they ask follow AutoCAD Architecture.
+and materials (7b); floors and ceilings taken from rooms, the floor plan and the ceiling plan, and levels (storeys) (7c);
+furniture, lighting fixtures and electrical points from a symbol library (7d). The commands and the way they ask follow
+AutoCAD Architecture.
 
 **Code:**
 - `frontend/src/studio/core/arch.js`: the objects, the wall joins, what each one draws.
@@ -12,6 +13,8 @@ commands and the way they ask follow AutoCAD Architecture.
 - `screens/studio/archstyles.jsx`: the Wall Styles and Materials dialogs (7b).
 - `core/levels.js`: levels, what each level and plan shows (7c).
 - `screens/studio/levels.jsx`: the Levels dialog and the level box on the ribbon (7c).
+- `core/symbols.js`: the symbol library, its drawings and counts (7d).
+- `screens/studio/symbols.jsx`: the Symbol library dialog (7d).
 - `core/entities.js`: the object types.
 - `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM; FLOOR, CEILING, LEVEL, RCP (7c).
 - `screens/studio/panels.jsx`: Properties.
@@ -20,8 +23,11 @@ commands and the way they ask follow AutoCAD Architecture.
 **Tests:**
 - `tests/studio_arch.test.mjs` (7 tests, values by hand), `tests/studio_arch2.test.mjs` (7 tests, 7b) and
   `tests/studio_arch3.test.mjs` (10 tests, 7c).
-- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks), `dev/e2e_arch2.mjs` (43 checks, 7b) and `dev/e2e_arch3.mjs` (44 checks, 7c).
-- The command sweep: 14 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c).
+- `tests/studio_symbols.test.mjs` (6 tests, 7d).
+- `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks), `dev/e2e_arch2.mjs` (43 checks, 7b), `dev/e2e_arch3.mjs` (44 checks, 7c) and
+  `dev/e2e_symbols.mjs` (21 checks, 7d).
+- The command sweep: 19 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c; SYMBOL, SYMCOUNT,
+  FURNITURE, LIGHTING, ELECTRICAL in 7d).
 
 ## The objects
 
@@ -235,6 +241,41 @@ The result is kept with the wall and worked out again in the same edit (one undo
 1885 − 115 = 1770 wide, 1770 × 2770 = 4.90 m², and LIVING on Ground is unchanged; BED's floor FFL +3.000, then +3.150 with
 First raised to 3150.
 
+## Furniture, lighting and electrical symbols (7d)
+
+- **The symbol library** (Interior tab › Furniture, Lighting or Electrical; FURNITURE, LIGHTING, ELECTRICAL) shows each symbol
+  with a drawing of it, grouped (bedroom, living, dining, study, kitchen, bath; ceiling, wall, linear, fans; switches,
+  sockets, points, boards). The chosen one's size and rotation are set there; **Place** closes the library and each click
+  places one, until Enter.
+- **At the command line: SYMBOL**, its name (or the start of it; ? lists them), then each insertion point; Width / Depth
+  (furniture), Length (strip lights), Size (lights and points), Rotation. The sizes and rotation are kept for the next time.
+- **The library (38 symbols, drawn here, original):**
+  - **furniture:** single, queen and king beds (900 × 1900, 1500 × 1950, 1800 × 1950), bedside table, wardrobe (1800 × 600),
+    dressing table, sofas (3 and 2 seater), armchair, coffee table, TV unit, dining tables for 4 and 6 with their chairs, chair,
+    study desk with its chair, hob, kitchen sink, refrigerator, WC, wash basin, shower;
+  - **lighting:** downlight, spotlight, pendant, chandelier, wall light, LED strip / cove light (a length), ceiling fan, exhaust fan;
+  - **electrical:** switch (one way, two way), 6 A socket, 16 A power socket, TV point, data / telephone point, AC point,
+    switchboard, distribution board.
+- **Each size is a block**, drawn at that size (nothing is stretched), named after it: "Queen bed 1500x1950", "Downlight 250".
+  A second bed of the same size uses the same block; DXF gives AutoCAD ordinary named blocks.
+- **Where it goes:**
+  - furniture stands against a wall: it is placed by the middle of its back edge, the rest of it in front (dining and coffee
+    tables by their centre);
+  - lights and electrical points are placed by their centre, a wall light by the wall;
+  - furniture goes on FURNITURE, lighting on LIGHTING (or ELECTRICAL), points on ELECTRICAL; the parts are on layer 0 in the
+    block, so they show in the layer's colour and go when the layer is frozen.
+- **Plans:** furniture is shown in the floor plan, lighting in the ceiling plan, electrical points in both. Properties › Shown in
+  changes it for any block.
+- **Properties:** the symbol and its kind; Width and Depth (furniture), Length, or Symbol size: a new size changes the copy to
+  the block of that size (made then), one undo step.
+- **SYMCOUNT** (Interior tab › Symbol count), as AutoCAD's COUNT: the symbols on the current level by kind and size
+  ("Lighting: Downlight 300 × 3"); Table places them as a table (category, symbol, number) for an electrical layout or a
+  quantity list.
+
+**Checked by hand:** a Queen bed placed at 1000,1000 spans 250 … 1750 by 1000 … 2950; made 1800 wide and turned 90° at 3000,0
+it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 125 and two lines; a wardrobe made 2400 wide is
+2400 across.
+
 ## DXF, explode, plot
 
 - **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
@@ -255,7 +296,8 @@ First raised to 3150.
   the join); AutoCAD Architecture's component priorities are not copied;
 - the product library (boards, laminates, hardware with suppliers and prices: spec §8) is a later phase; the materials here
   are the drawing's own list;
-- furniture placement, lighting fixtures, electrical symbols;
+- wiring between switches and lights, circuits and load (an electrical design tool), room schedules from the symbols;
+- furniture linked to products and prices (the product library, Phase 9 with the Owner's rules);
 - room schedules and tags as separate objects;
 - reading AutoCAD Architecture objects from DWG / DXF.
 
@@ -282,3 +324,6 @@ First raised to 3150.
   - levels written in metres to three places (±0.000), FFL and CH;
   - the label under the room's name: the office may want floors and ceilings unlabelled, or a schedule instead.
 - **Levels (7c):** a new level 3000 above the top one; Ground at ±0.000. The office's own storey heights.
+- **Symbols (7d):** the drawings of the 38 symbols (the office may want its own block library instead, or IS 732 electrical
+  symbols drawn its way), the furniture sizes, symbol sizes 250 (points) and 250 to 1200 (lights), lighting on ELECTRICAL when
+  there is no LIGHTING layer.

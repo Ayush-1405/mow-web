@@ -114,7 +114,11 @@ export const RIBBON = [
     { name: "Styles", tools: [{ label: "Wall styles", a: "cmd:WALLSTYLE", icon: "wallstyle", key: "WALLSTYLE" }, { label: "Materials", a: "cmd:MATERIALS", icon: "materials", key: "MAT" }] },
   ] },
   { tab: "3D Modeling", groups: [{ name: "Create", tools: [P("Box", 6), P("Extrude", 6), P("Revolve", 6)] }, { name: "Regions", tools: [{ label: "Region", a: "cmd:REGION", icon: "region", key: "REG" }, { label: "Union", a: "cmd:UNION", icon: "union", key: "UNI" }, { label: "Subtract", a: "cmd:SUBTRACT", icon: "subtract", key: "SU" }, { label: "Intersect", a: "cmd:INTERSECT", icon: "intersect", key: "IN" }] }] },
-  { tab: "Interior", groups: [{ name: "Place", tools: [P("Furniture", 7), P("Lighting", 7)] }] },
+  { tab: "Interior", groups: [
+    { name: "Place", tools: [{ label: "Furniture", a: "cmd:FURNITURE", icon: "furniture", key: "FURNITURE", big: true }, { label: "Lighting", a: "cmd:LIGHTING", icon: "lighting", key: "LIGHTING" }, { label: "Electrical", a: "cmd:ELECTRICAL", icon: "electrical", key: "ELECTRICAL" }] },
+    { name: "Plans", tools: [{ label: "Floor plan", a: "cmd:RCP F", icon: "floorplan", toggle: "floorplan" }, { label: "Ceiling plan", a: "cmd:RCP C", icon: "rcp", toggle: "rcp" }] },
+    { name: "Count", tools: [{ label: "Symbol count", a: "cmd:SYMCOUNT", icon: "count", key: "SYMCOUNT" }] },
+  ] },
   { tab: "Furniture", groups: [{ name: "Engineer", tools: [P("Panel", 7), P("Parametric template", 7), P("Hardware", 7)] }] },
   { tab: "Materials", groups: [{ name: "Drawing", tools: [{ label: "Materials", a: "cmd:MATERIALS", icon: "materials", key: "MAT", big: true }, { label: "Wall styles", a: "cmd:WALLSTYLE", icon: "wallstyle", key: "WALLSTYLE" }] }, { name: "Library", tools: [P("Boards", 7), P("Laminates", 7), P("Hardware", 7)] }] },
   { tab: "Render", groups: [{ name: "Render", tools: [P("Preview", 10), P("Render job", 10), P("Gallery", 10)] }] },

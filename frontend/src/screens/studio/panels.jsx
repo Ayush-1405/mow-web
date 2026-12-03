@@ -8,6 +8,7 @@ import * as H from "../../studio/core/hatch.js";
 import * as AR from "../../studio/core/arch.js";
 import * as AS from "../../studio/core/archstyles.js";
 import * as LV from "../../studio/core/levels.js";
+import * as SY from "../../studio/core/symbols.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
@@ -377,8 +378,24 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
     } else if (e.type === "insert") {
       const def = E.getBlock(e.block);
       const tags = def ? def.ents.filter((k) => k.type === "attdef") : [];
+      // a library symbol (7d): its size changes by swapping to the block of that size (made when the drawing lacks it)
+      const sy = SY.symbolOfInsert(e, E.getBlock);
+      const resize = (patch) => {
+        const p = SY.symbolParams(sy.sym, { ...sy.params, ...patch });
+        if (Object.keys(patch).some((k) => Math.abs(p[k] - patch[k]) > 1e-6)) { setErr(`A size from more than 0 to ${SY.MAX_SIZE} mm.`); return "x"; }
+        try { d.transact("Symbol size", (tx) => { const id = SY.ensureSymbolBlock(tx, d.doc, E.newBlockId, sy.sym, p); tx.update({ ...e, block: id }); }); setErr(null); return null; }
+        catch (x) { setErr(x.message); return "x"; }
+      };
       geom = (<>
-        <RO label="Block name" text={def?.name || "(missing definition)"} />
+        <RO label="Block name" testid="pr-block-name" text={def?.name || "(missing definition)"} />
+        {sy && <>
+          <RO label="Symbol" testid="pr-sym" text={`${sy.sym.name} (${SY.categoryOf(sy.sym).label})`} />
+          {(sy.sym.cat === "furniture" || sy.sym.linear) && <Row label={sy.sym.linear ? "Length" : "Width"}><EditField readOnly={ro} testid="pr-sym-w" text={fl(sy.params.w)} parse={pl} onCommit={(v) => resize({ w: v })} /></Row>}
+          {sy.sym.cat === "furniture" && <Row label="Depth"><EditField readOnly={ro} testid="pr-sym-d" text={fl(sy.params.d)} parse={pl} onCommit={(v) => resize({ d: v })} /></Row>}
+          {sy.sym.cat !== "furniture" && !sy.sym.linear && <Row label="Symbol size"><EditField readOnly={ro} testid="pr-sym-sz" text={fl(sy.params.sz)} parse={pl} onCommit={(v) => resize({ sz: v })} /></Row>}
+        </>}
+        <Row label="Shown in"><span className="v"><select disabled={ro} data-testid="pr-plan" value={e.plan || ""} onChange={(ev) => { const { plan: _p, ...rest } = e; upd(ev.target.value ? { ...rest, plan: ev.target.value } : rest, true); }}>
+          <option value="">Both plans</option><option value="floor">Floor plan</option><option value="ceiling">Ceiling plan</option></select></span></Row>
         <Row label="Position X"><EditField readOnly={ro} text={fl(e.p.x)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, x: v } })} /></Row>
         <Row label="Position Y"><EditField readOnly={ro} text={fl(e.p.y)} parse={pl} onCommit={(v) => upd({ p: { ...e.p, y: v } })} /></Row>
         <Row label="Scale"><EditField readOnly={ro} text={String(+(e.s ?? 1).toFixed(6))} parse={(t) => { const v = Number(t); return v > 0 ? { ok: true, value: v } : { ok: false }; }} onCommit={(v) => upd({ s: v })} /></Row>

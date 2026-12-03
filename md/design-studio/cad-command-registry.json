@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 297,
+    "applicable": 302,
     "excluded": 16,
-    "verified": 133,
+    "verified": 138,
     "implementedUnverified": 2,
     "notStarted": 162,
-    "verifiedCoveragePercent": 44.8,
+    "verifiedCoveragePercent": 45.7,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -1155,6 +1155,7 @@
       "evidence": {
         "unit": [
           "tests/studio_arch3.test.mjs",
+          "tests/studio_symbols.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -2057,6 +2058,7 @@
           "dev/e2e_arch.mjs",
           "dev/e2e_arch2.mjs",
           "dev/e2e_arch3.mjs",
+          "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6322,6 +6324,7 @@
         ],
         "browser": [
           "dev/e2e_arch3.mjs",
+          "dev/e2e_symbols.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6541,6 +6544,7 @@
       "evidence": {
         "unit": [
           "tests/studio_arch3.test.mjs",
+          "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6564,6 +6568,52 @@
       "evidence": {
         "unit": [
           "tests/studio_arch3.test.mjs",
+          "tests/studio_symbols.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SYMBOL",
+      "autocadAliases": [],
+      "studioCommand": "SYMBOL",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Place furniture, a light fitting or an electrical point from the library: its name (? lists them), then each insertion point; Width / Depth (furniture), Length (strip lights), Size (symbols), Rotation. Each size is a block named after it.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_symbols.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_symbols.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "SYMCOUNT",
+      "autocadAliases": [],
+      "studioCommand": "SYMCOUNT",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Count the furniture, light fittings and electrical points on the current level (as AutoCAD's COUNT): listed by symbol and size; Table places the list as a table (category, symbol, number).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_symbols.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6648,6 +6698,69 @@
       "equivalent": null,
       "exclusionReason": null,
       "help": "Wall styles: named walls made of components (for example plaster, brick, plaster), each a material and a thickness; a wall with a style takes its width from it and draws each component.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "FURNITURE",
+      "autocadAliases": [],
+      "studioCommand": "FURNITURE",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "The symbol library at Furniture: beds, wardrobes, sofas, tables, kitchen and bath fittings, each at the size you give, with a drawing of it; Place starts SYMBOL.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "LIGHTING",
+      "autocadAliases": [],
+      "studioCommand": "LIGHTING",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "The symbol library at Lighting: downlights, spotlights, pendants, chandeliers, wall lights, strip / cove lights, fans; shown in the ceiling plan.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "ELECTRICAL",
+      "autocadAliases": [],
+      "studioCommand": "ELECTRICAL",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "The symbol library at Electrical: switches, sockets (6 A, 16 A), TV, data and AC points, switchboards, distribution boards.",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
