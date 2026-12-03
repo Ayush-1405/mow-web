@@ -1,5 +1,5 @@
-// Mood Design Studio — the 3D view (Phase 8 prototype; 3DORBIT): the drawing's walls, doors and windows, floors, ceilings,
-// columns and beams as solids worked out from the plan (core/model3d.js, Manifold), shown with three.js. Orbit with the left
+// Mood Design Studio — the 3D view (Phase 8; 3DORBIT): the drawing's walls, doors and windows, floors, ceilings, columns,
+// beams, furniture, light fittings and electrical points (8a) as solids, in their materials' colours, worked out from the plan (core/model3d.js, Manifold), shown with three.js. Orbit with the left
 // mouse button, pan with the right, zoom with the wheel. It follows the drawing: an edit made while it is open (or undone)
 // rebuilds it. Loaded only when opened, so 2D work downloads none of it.
 import React, { useEffect, useRef, useState } from "react";
@@ -24,7 +24,7 @@ function meshOf(p) {
   g.setIndex(new THREE.BufferAttribute(p.idx, 1));
   const flat = g.toNonIndexed();
   flat.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: COLOURS[p.type] ?? 0xdddddd, roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  const mat = new THREE.MeshStandardMaterial({ color: p.color ?? COLOURS[p.type] ?? 0xdddddd, ...(p.type === "light" ? { emissive: 0x6b5a2a } : {}), roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     ...(p.type === "ceiling" ? { transparent: true, opacity: 0.55 } : {}) });
   const mesh = new THREE.Mesh(flat, mat);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: 0x3a3a3a }));
@@ -40,6 +40,7 @@ export default function View3D({ ctl, onClose }) {
   const hostRef = useRef(null);
   const st = useRef({});
   const [ceilings, setCeilings] = useState(false);
+  const [symbols, setSymbols] = useState(true);
   const [info, setInfo] = useState("Loading the 3D kernel …");
   const [err, setErr] = useState(null);
 
@@ -87,7 +88,7 @@ export default function View3D({ ctl, onClose }) {
     return () => window.removeEventListener("keydown", k);
   }, [ctl]);
 
-  /** Look at the whole model from the south-west, above. */
+  /** Look at the whole model from the south-west, from about 47° above (a doll's-house view into the rooms). */
   const fit = () => {
     if (st.current.noGl) return;
     const { model, camera, controls, draw } = st.current;
@@ -95,7 +96,7 @@ export default function View3D({ ctl, onClose }) {
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const d = r / Math.sin((camera.fov * Math.PI) / 360) * 1.1;
-    camera.position.set(c.x - d * 0.55, c.y - d * 0.7, c.z + d * 0.55);
+    camera.position.set(c.x - d * 0.45, c.y - d * 0.55, c.z + d * 0.75);
     camera.near = d / 1000; camera.far = d * 20; camera.updateProjectionMatrix();
     controls.target.copy(c); controls.update(); draw();
   };
@@ -109,11 +110,11 @@ export default function View3D({ ctl, onClose }) {
         const M = await loadKernel();
         if (cancelled) return;
         const { model, draw } = st.current;
-        const r = build3d(ctl.drawing.doc, M, { ceilings });
+        const r = build3d(ctl.drawing.doc, M, { ceilings, symbols });
         for (const o of [...model.children]) { model.remove(o); dispose(o); }
         for (const p of r.parts) model.add(meshOf(p));
         const s = r.stats;
-        setInfo(r.parts.length ? `${s.walls} walls, ${s.openings} openings, ${s.floors} floors, ${s.ceilings} ceilings, ${s.columns} columns, ${s.beams} beams · ${s.triangles.toLocaleString()} triangles · built in ${s.ms} ms`
+        setInfo(r.parts.length ? `${s.walls} walls, ${s.openings} openings, ${s.floors} floors, ${s.ceilings} ceilings, ${s.columns} columns, ${s.beams} beams, ${s.furniture} furniture, ${s.lights} lights, ${s.points} points · ${s.triangles.toLocaleString()} triangles · built in ${s.ms} ms`
           : "Nothing to show in 3D: draw walls, floors or ceilings (Architecture tab).");
         window.__mds3d = { stats: s, parts: r.parts.map((p) => ({ id: p.id, type: p.type, volume: p.volume, bbox: p.bbox })) };
         if (!st.current.fitted && r.parts.length) { fit(); st.current.fitted = true; } else draw();
@@ -123,11 +124,12 @@ export default function View3D({ ctl, onClose }) {
     rebuild();
     const off = ctl.drawing.onChange(() => { clearTimeout(timer); timer = setTimeout(rebuild, 120); });
     return () => { cancelled = true; clearTimeout(timer); off(); };
-  }, [ctl, ceilings]);
+  }, [ctl, ceilings, symbols]);
 
   return (
     <Modal title="3D view" size="v3d" onClose={onClose}
       foot={<><label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" data-testid="v3d-ceilings" checked={ceilings} onChange={(e) => setCeilings(e.target.checked)} /> Ceilings</label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" data-testid="v3d-symbols" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} /> Furniture and fittings</label>
         <button type="button" className="mds-btn" data-testid="v3d-fit" onClick={fit}>Zoom to fit</button>
         <span style={{ flex: 1 }} />
         <button type="button" className="mds-btn" data-testid="v3d-close" onClick={onClose}>Close</button></>}>

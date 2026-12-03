@@ -35,7 +35,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
 | 7 | Architecture | **PARTIAL** (7a–7f verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels; furniture, lighting and electrical symbols with counts; schedules of rooms, doors, windows and symbols that keep themselves up to date; wiring joined to the symbols, circuits with loads and the IS 732 checks (ARCHITECTURE_OBJECTS.md). Not done: door / window tags, AutoCAD Architecture objects from DWG / DXF, 3D of all of it (Phase 8). |
-| 8 | 3D solids, surfaces, meshes | **PROTOTYPE** (verified) | Owner approved three.js + Manifold (three@0.187.0, manifold-3d@3.2.1 with no dependencies). The 3D view (3DORBIT) shows walls with their openings cut, floors, ceilings, columns and beams worked out from the plan, on their levels, following edits; sizes equal the 2D model's; measured (KERNEL_EVALUATION.md). Phase 8 proper (furniture solids, sections / elevations, materials, render export) waits for the Owner to accept the results. |
+| 8 | 3D solids, surfaces, meshes | **PARTIAL** (prototype and 8a verified) | Owner approved three.js + Manifold (three@0.187.0, manifold-3d@3.2.1 with no dependencies). The 3D view (3DORBIT) shows walls with their openings cut, floors, ceilings, columns and beams worked out from the plan, on their levels, following edits; sizes equal the 2D model's; measured (KERNEL_EVALUATION.md). 8a: furniture, light fittings and electrical points as solids at their real sizes; materials' colours. Not done: sections / elevations, render export (glTF), 3D editing. |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
 | 11 | Business integration | NOT STARTED | Staff Pilot already has the modules; Studio linking is still to build. |
@@ -396,6 +396,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** furniture solids, sections, elevations, materials' colours in 3D, glTF export; first-open time over the internet, memory and other browsers not measured. | KERNEL_EVALUATION.md |
 | Totals | Node: 598 tests, 593 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §38. |
 
+## Batch "Phase 8a: furniture and fittings in 3D, materials' colours" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **core/symbols3d.js:** the 38 library symbols as boxes and cylinders at their real size (furniture heights, lights from their room's ceiling, points at mounting heights); placed / turned / mirrored with the block's own matrix. By hand: a Queen bed 250 … 1750 × 1000 … 2950 × 0 … 1000 and its three parts' volumes; turned 90° 1050 … 3000 × −750 … 750; a downlight at 2670 … 2700 and 2570 … 2600 after the ceiling is lowered; a fan 900 … 2100 across, 2240 … 2700; a switch plate 1200 … 1286. | `tests/studio_3d.test.mjs` (3 new tests) |
+| **Colours:** a wall's style outer component (cement plaster #cfc8b8), a floor's finish (#e7e2d9), a ceiling's material (#fafafa); a wall without either keeps the default. | same |
+| **3D view:** Furniture and fittings switch; lights glow; Zoom to fit at about 47° (at 32° the walls hid furniture against them, found by the browser test). | `dev/e2e_3d.mjs` (15 checks; 3 new) |
+| **To check with the Owner:** the heights (KERNEL_EVALUATION.md, Phase 8a). | KERNEL_EVALUATION.md |
+| Totals | Node: 601 tests, 596 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §39. |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -427,7 +437,8 @@ See OFFICE_STYLE_REFERENCE.md.
    DWG: REGION (11 in sample 4: its ACIS data), raster images (4 in the samples: the Studio has no image object yet),
    paper-space layouts.
 8. Phase 8: ~~3D kernel evaluation~~ and ~~the measured prototype~~ **done 2026-12-03** (KERNEL_EVALUATION.md). Next: the Owner
-   reviews the measurements; then Phase 8 proper (furniture solids, sections / elevations, materials, glTF for rendering).
+   reviews the measurements; Phase 8 proper: ~~8a furniture and fittings in 3D, materials' colours~~ **done 2026-12-03**; next 8b sections
+   and elevations, 8c glTF export for rendering, 8d a performance test on a full flat.
 
 ## How to verify (commands)
 

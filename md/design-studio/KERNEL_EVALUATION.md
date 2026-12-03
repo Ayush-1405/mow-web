@@ -140,3 +140,29 @@ joined cleanly.
 - materials' colours;
 - export for rendering (glTF);
 - a larger performance test on a full flat.
+
+## Phase 8a: furniture and fittings in 3D, materials' colours (2026-12-03)
+
+- **Library symbols as solids** (`core/symbols3d.js`): each of the 38 symbols is a few boxes and cylinders at its real size,
+  placed, turned and mirrored as its block is. These are massing models for the 3D view, not manufacturing data:
+  - **furniture:** bed frame 300 high, mattress to 500, headboard 1000; wardrobe 2100; tables 750; sofa seat 420, back 800;
+    kitchen counters 850 under the hob and sink; refrigerator 1700; WC and basin;
+  - **light fittings:** hung from the ceiling of the room they are in (its CH), else from 2700; a downlight is a disc 30
+    deep; a pendant drops 600; a fan hangs 400 down;
+  - **electrical points:** plates at their mounting height. Switches and TV points at 1200, sockets and data points at 300,
+    AC points at 2100, the switchboard at 1100–1300, the distribution board at 1500–2100.
+- **Colours from the materials:**
+  - a wall: its style's outer component (for example cement plaster), or its material;
+  - a floor: its finish;
+  - a ceiling: its material.
+- **The 3D view:**
+  - a "Furniture and fittings" switch;
+  - light fittings glow slightly;
+  - Zoom to fit now looks down at about 47°, into the rooms. At the old 32°, the walls hid the furniture standing against
+    them.
+- **By hand:**
+  - a Queen bed at 1000,1000 spans 250 … 1750 × 1000 … 2950 × 0 … 1000; turned 90° at 3000,0 it spans 1050 … 3000 ×
+    −750 … 750;
+  - a downlight under a 2700 ceiling sits at 2670 … 2700, and at 2570 … 2600 when the ceiling is lowered to 2600;
+  - a switch at 1200 … 1286.
+- **To confirm with the Owner:** the furniture heights and mounting heights above.

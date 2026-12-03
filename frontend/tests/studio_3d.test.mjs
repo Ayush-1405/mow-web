@@ -112,3 +112,71 @@ test("an edit in 2D gives the new 3D: the door widened, the partition moved; 100
   assert.ok(r.stats.ms < 5000, `built in ${r.stats.ms} ms`);
   console.log(`# 100 walls, 50 openings: ${r.stats.ms} ms, ${r.stats.triangles} triangles`);
 });
+
+// ------------------------------------------------------------------ 8a: furniture, lights and points; materials' colours
+const insertsOf = (parts, id) => parts.filter((p) => p.id.startsWith(`${id}/`));
+const boxOf = (ps) => ({ min: [0, 1, 2].map((k) => Math.min(...ps.map((p) => p.bbox.min[k]))), max: [0, 1, 2].map((k) => Math.max(...ps.map((p) => p.bbox.max[k]))) });
+const r3 = (v) => v.map((x) => Math.round(x * 1000) / 1000);
+
+test("furniture in 3D at its real size, placed and turned as its block: a Queen bed; the same turned 90°", () => {
+  const t = setup();
+  t.type("SYMBOL", "Queen bed", "W", "1500", "D", "1950", "R", "0", "1000,1000", "", "SYMBOL", "Queen bed", "R", "90", "3000,0", "", "SYMBOL", "Queen bed", "R", "0", "");
+  const [a, b] = all(t.drawing, "insert");
+  const { parts, stats } = build3d(t.drawing.doc, M);
+  assert.equal(stats.furniture, 2);
+  // frame 1500 × 1950 × 300, mattress 1440 × 1860 from 300 to 500, headboard 1500 × 60 × 1000: the bed spans 250 … 1750 × 1000 … 2950 × 0 … 1000
+  const bed = insertsOf(parts, a.id);
+  assert.equal(bed.length, 3);
+  assert.deepEqual([r3(boxOf(bed).min), r3(boxOf(bed).max)], [[250, 1000, 0], [1750, 2950, 1000]]);
+  close(bed.reduce((s, p) => s + p.volume, 0), 1500 * 1950 * 300 + 1440 * 1860 * 200 + 1500 * 60 * 1000, 1);
+  // turned 90° at 3000,0: the bed lies to the left of its base, 1050 … 3000 × −750 … 750
+  const bb = boxOf(insertsOf(parts, b.id));
+  assert.deepEqual([r3(bb.min), r3(bb.max)], [[1050, -750, 0], [3000, 750, 1000]]);
+  assert.ok(parts.filter((p) => p.type === "furniture").every((p) => typeof p.color === "number"));
+  assert.equal(build3d(t.drawing.doc, M, { symbols: false }).stats.furniture, 0, "furniture can be left out");
+});
+
+test("lights hang from their room's ceiling; points at their mounting heights; materials' colours", () => {
+  const t = setup();
+  t.type(...HOUSE, "ROOM", "LIVING", "1500,2000", "FLOOR", "F", "Vitrified tile 600 × 600", "O", "0", "1500,2000", "", "CEILING", "1500,2000", "");
+  t.type("SYMBOL", "Downlight", "S", "250", "1500,2000", "4500,2000", "", "SYMBOL", "Switch (one way)", "S", "250", "200,300", "", "SYMBOL", "Ceiling fan", "S", "1200", "1500,1000", "");
+  const d = t.drawing;
+  const [dl1, dl2, sw, fan] = all(d, "insert");
+  let { parts, stats } = build3d(d.doc, M);
+  assert.deepEqual([stats.lights, stats.points], [3, 1]);
+  // in LIVING (gypsum ceiling, CH 2700): a disc 250 across, 30 deep, under the ceiling: 2670 … 2700; in the other room (no
+  // ceiling) from 2700 too
+  assert.deepEqual([r3(boxOf(insertsOf(parts, dl1.id)).min), r3(boxOf(insertsOf(parts, dl1.id)).max)], [[1375, 1875, 2670], [1625, 2125, 2700]]);
+  assert.deepEqual(r3([boxOf(insertsOf(parts, dl2.id)).min[2], boxOf(insertsOf(parts, dl2.id)).max[2]]), [2670, 2700]);
+  // the fan: its rod from the ceiling down 400, its blades 1200 across from 2270 to 2300
+  const fb = boxOf(insertsOf(parts, fan.id));
+  assert.deepEqual(r3([fb.min[0], fb.max[0], fb.min[2], fb.max[2]]), [900, 2100, 2240, 2700]);
+  // the switch plate 86 square at 1200 … 1286
+  assert.deepEqual([r3(boxOf(insertsOf(parts, sw.id)).min), r3(boxOf(insertsOf(parts, sw.id)).max)], [[157, 257, 1200], [243, 343, 1286]]);
+  // the ceiling lowered to 2600: the downlight in LIVING follows (2570 … 2600); the other one stays
+  const cl = all(d, "ceiling")[0];
+  d.transact("CH", (tx) => tx.update({ ...cl, ch: 2600 }));
+  ({ parts } = build3d(d.doc, M));
+  assert.deepEqual(r3([boxOf(insertsOf(parts, dl1.id)).min[2], boxOf(insertsOf(parts, dl1.id)).max[2]]), [2570, 2600]);
+  assert.deepEqual(r3([boxOf(insertsOf(parts, dl2.id)).min[2], boxOf(insertsOf(parts, dl2.id)).max[2]]), [2670, 2700]);
+  // colours: the floor's finish (Vitrified tile #e7e2d9), the ceiling's material (Gypsum false ceiling #fafafa); a wall given
+  // the style "Brick 230 plastered" shows its outer component, cement plaster #cfc8b8; a wall with no style or material: none
+  const w0 = all(d, "wall")[0];
+  d.transact("Style", (tx) => tx.update({ ...w0, style: "Brick 230 plastered" }));
+  ({ parts } = build3d(d.doc, M, { ceilings: true }));
+  assert.equal(parts.find((p) => p.type === "floor").color, 0xe7e2d9);
+  assert.equal(parts.find((p) => p.type === "ceiling").color, 0xfafafa);
+  assert.equal(parts.find((p) => p.id === w0.id).color, 0xcfc8b8);
+  assert.equal(parts.find((p) => p.type === "wall" && p.id !== w0.id).color, undefined);
+});
+
+test("every library symbol has solids in 3D, each with a size", async () => {
+  const SY = await import("../src/studio/core/symbols.js");
+  const { symbolSolids } = await import("../src/studio/core/symbols3d.js");
+  assert.equal(SY.SYMBOLS.length, 38);
+  for (const s of SY.SYMBOLS) {
+    const r = symbolSolids(s, SY.symbolParams(s, {}));
+    assert.ok(r && r.parts.length > 0 && ["floor", "ceiling"].includes(r.at), s.id);
+    for (const q of r.parts) assert.ok(q.z1 > q.z0 && (q.k === "cyl" ? q.r > 0 : q.x1 > q.x0 && q.y1 > q.y0) && typeof q.c === "number", `${s.id}: ${JSON.stringify(q)}`);
+  }
+});
