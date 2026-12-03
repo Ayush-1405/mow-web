@@ -295,7 +295,7 @@ try {
   await tool("Door schedule"); await sleep(200);
   await click(S(7000, -500).x, S(7000, -500).y); await sleep(250); await save();
   const ds = await tableOf("doors");
-  check("Door schedule: Single door 900 × 2100, 1", ds && rowsOf(ds).join(";") === "Single door | 900 | 2100 | 1;Total |  |  | 1", JSON.stringify(ds?.cells));
+  check("Door schedule: D1, Single door 900 × 2100, 1", ds && rowsOf(ds).join(";") === "D1 | Single door | 900 | 2100 | 1; | Total |  |  | 1", JSON.stringify(ds?.cells));
 
   // 7 Symbol schedule (Lighting) from the Interior tab; a downlight added in BED: the schedule follows
   await tab("Interior"); await sleep(100);

@@ -12,6 +12,7 @@ import * as SY from "../../studio/core/symbols.js";
 import * as SC from "../../studio/core/schedules.js";
 import * as WR from "../../studio/core/wiring.js";
 import * as S3 from "../../studio/core/section3d.js";
+import * as TG from "../../studio/core/tags.js";
 import * as SO from "../../studio/core/solids.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
@@ -495,6 +496,10 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
       const styles = e.kind === "door" ? AR.DOOR_STYLES : e.kind === "window" ? AR.WINDOW_STYLES : null;
       geom = (<>
         <RO label="Kind" text={{ door: "Door", window: "Window", opening: "Opening" }[e.kind]} />
+        {e.kind !== "opening" && <Row label="Mark"><EditField readOnly={ro} testid="pr-op-mark" text={TG.markOf(d.doc, e)}
+          parse={(t) => ({ ok: true, value: TG.cleanMark(t) })}
+          onCommit={(v) => { const { mark: _m, ...rest } = e; const auto = TG.markOf(d.doc, rest); return upd(v && v !== auto ? { ...rest, mark: v } : rest, true); }} /></Row>}
+        {e.kind !== "opening" && <RO label="Mark given" text={e.mark ? "By hand (clear it for the automatic mark)" : "Automatic (one for each type and size)"} />}
         {styles && <Row label="Style"><span className="v"><select disabled={ro} data-testid="pr-op-style" value={e.style} onChange={(ev) => upd({ style: ev.target.value })}>
           {styles.map((x) => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></span></Row>}
         <Row label="Width"><EditField readOnly={ro} testid="pr-op-width" text={fl(e.w)} parse={pl} onCommit={(v) => (v > 0 ? fit({ w: v }) : (setErr("The width must be greater than zero."), "x"))} /></Row>
@@ -579,6 +584,14 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         {e.kind !== "box" && <RO label="Profile area" text={formatArea(SO.profileArea(e.loops), units)} />}
         <RO label="Bottom / top" testid="pr-solid-heights" text={`${fl(zLo)} / ${fl(zHi)}`} />
         <RO label="Volume" testid="pr-solid-volume" text={formatVolume(SO.solidVolume(e), units)} />
+      </>);
+    } else if (e.type === "tag") {
+      // a door or window tag: its mark comes from its door or window (change it there); it follows them
+      const o = d.get(e.of);
+      geom = (<>
+        <RO label="Mark" testid="pr-tag-mark" text={e.value} />
+        <RO label="Tags" text={o ? `${o.kind === "door" ? "Door" : "Window"} ${fl(o.w)} × ${fl(o.h)}` : "(gone)"} />
+        <Row label="Text height"><EditField readOnly={ro} testid="pr-tag-h" text={fl(e.h)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : (setErr("The height must be greater than zero."), "x"))} /></Row>
       </>);
     } else if (e.type === "section") {
       // a section or elevation mark (8b): its drawing is made from the 3D model; a change to the mark or the model makes it

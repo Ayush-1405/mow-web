@@ -153,6 +153,12 @@ export const SWEEP = [
       return ok(i && b?.name === "Queen bed 1500x1950" && b.sym?.id === "bed-queen" && at(i.p, 1000, 1000) && i.plan === "floor" && i.layer === fl?.id, "a Queen bed 1500 × 1950 block placed at 1000,1000 on FURNITURE, shown in the floor plan"); } },
   { cmd: "SYMCOUNT", seed: [["SYMBOL", "Downlight", "0,0", "1000,0", "2000,0", ""]], run: ["SYMCOUNT", "T", "5000,5000"],
     check: ({ ents, log }) => { const t = of(ents, "table")[0]; return ok(/Downlight 250 × 3/.test(log) && t && t.cells[2][1] === "Downlight 250" && t.cells[2][2] === "3", "three downlights counted, and a table of them"); } },
+  // door and window tags (marks D1, W1 …): a 900 door in the south wall of a 230 room tagged in its swing, 115 + 0.45 × 900
+  // = 520 in; a window in the west wall tagged on the room side, 115 + 2 × 150 = 415 in
+  { cmd: "DOORTAG", seed: [["WALL", "J", "C", "W", "230", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["DOOR", "W", "900", "H", "2100", "S", "SI", "1500,0", "", ""]], run: ["DOORTAG", "A", ""],
+    check: ({ ents }) => { const t = of(ents, "tag")[0]; return ok(t && t.kind === "door" && t.value === "D1" && at(t.p, 1500, 520), "the door tagged D1 at 1500,520"); } },
+  { cmd: "WINDOWTAG", seed: [["WALL", "J", "C", "W", "230", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["WINDOW", "W", "1200", "H", "1200", "SI", "900", "S", "CA", "0,1500", ""]], run: ["WINDOWTAG", "0,1500", "", ""],
+    check: ({ ents }) => { const t = of(ents, "tag")[0]; return ok(t && t.kind === "window" && t.value === "W1" && at(t.p, 415, 1500), "the window tagged W1 at 415,1500"); } },
   { cmd: "SCHEDULE", seed: [["WALL", "J", "C", "W", "230", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["ROOM", "HALL", "2000,1500"]], run: ["SCHEDULE", "R", "6000,3000"],
     check: ({ ents }) => { const t = of(ents, "table")[0]; return ok(t && t.schedule?.kind === "rooms" && t.cells[0][0] === "Room schedule" && t.cells[2][1] === "HALL" && t.cells[2][2] === "10.44 m²", "a room schedule: HALL 10.44 m²"); } },
   { cmd: "WIRE", seed: [["RCP", "C"], ["SYMBOL", "Switch (one way)", "0,0", ""], ["SYMBOL", "Downlight", "1000,1000", ""]], run: ["WIRE", "C", "C1", "0,0", "1000,1000", ""],

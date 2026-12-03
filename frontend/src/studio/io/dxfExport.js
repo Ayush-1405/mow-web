@@ -244,6 +244,11 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.archParts(e0)) writeEntity(k, owner);
         bump("approximated", "section and elevation marks (written as the lines, arrows and names they draw; their drawings go out as blocks)");
         return;
+      case "tag":
+        // door and window tags: the mark and its circle or hexagon (AutoCAD Architecture's tags need its own classes)
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "door and window tags (written as the mark and the circle or hexagon they draw: AutoCAD opens them as plain drawing)");
+        return;
       case "solid":
         // 3D solids (8e): AutoCAD's 3DSOLID holds ACIS solid-modelling data the Studio cannot write; each goes out as the
         // outline it draws in plan (the 3D model goes out as glTF, GLTFOUT)

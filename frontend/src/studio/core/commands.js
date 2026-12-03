@@ -33,6 +33,7 @@ import * as SC from "./schedules.js";
 import * as WR from "./wiring.js";
 import * as S3 from "./section3d.js";
 import * as AS from "./archstyles.js";
+import * as TG from "./tags.js";
 import * as SO from "./solids.js";
 import { rectSelect } from "./snap.js";
 
@@ -49,7 +50,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", EXPORTGLTF: "GLTFOUT", GLBOUT: "GLTFOUT", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", EXT: "EXTRUDE", REV: "REVOLVE", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", "3DO": "3DORBIT", VIEW3D: "3DORBIT", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", SECTIONPLANE: "SECTION", BLDGSECTIONLINEADD: "SECTION", BLDGELEVATIONLINEADD: "ELEVATION", INTERIORELEVATION: "ELEVATION", SECUP: "SECTIONUPDATE", EXPORTGLTF: "GLTFOUT", GLBOUT: "GLTFOUT", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", TAGDOOR: "DOORTAG", TAGWINDOW: "WINDOWTAG", EXT: "EXTRUDE", REV: "REVOLVE", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -1951,6 +1952,42 @@ def("BEAM", "Draw a beam in plan (BEAMADD): its start and end; Width, Depth. Dra
     addEntity(ctx, "Beam", { type: "beam", layer, a, b: b.point, w: st.w, depth: st.depth, el: 3000 - st.depth });
   }
 });
+
+// ------------------------------------------------------------------ door and window tags (Phase 7, core/tags.js)
+/** DOORTAG / WINDOWTAG: pick a door (or window), then where its tag goes (Enter: its automatic place); All: every one not yet tagged. */
+function* tagCommand(ctx, kind) {
+  const doc = () => ctx.drawing.doc;
+  const word = kind === "door" ? "door" : "window";
+  const h = TG.TAG_DEFAULTS.h;
+  const layer = archLayer(doc(), `${kind}tag`);
+  for (;;) {
+    const r = yield { want: "point", pick: true, prompt: `Select a ${word}`, options: [opt("A", "All")], allowNone: true };
+    if (r.none) return;
+    if (r.option?.key === "A") {
+      const list = doc().order.map((id) => doc().entities[id]).filter((e) => e?.type === "opening" && e.kind === kind && e.geom && ctx.drawing.isEditable(e) && !TG.tagsOf(doc(), e.id).length);
+      if (!list.length) { ctx.message(`Every ${word} already has a tag.`); continue; }
+      try { ctx.drawing.transact(`${kind === "door" ? "Door" : "Window"} tags`, (tx) => { for (const o of list) { const t = TG.newTag(doc(), o, { h }); if (t) tx.add({ ...t, layer }); } }); }
+      catch (err) { ctx.message(err.message); return; }
+      ctx.message(`${list.length} ${word}${list.length === 1 ? "" : "s"} tagged.`);
+      continue;
+    }
+    // the door or window under the click: a line of it, or anywhere inside its footprint in the wall
+    const inside = (e) => { const g = e.geom; if (!g) return false; const q = G.sub(r.point, g.o); return Math.abs(G.dot(q, g.u)) <= e.w / 2 && Math.abs(G.dot(q, g.n)) <= g.ht + 1e-9; };
+    const near = nearestEditable(ctx, r.point, ["opening"]);
+    const o = near?.kind === kind ? near : doc().order.map((id) => doc().entities[id]).find((e) => e?.type === "opening" && e.kind === kind && ctx.drawing.isEditable(e) && inside(e));
+    if (!o || o.kind !== kind) { ctx.message(`Nothing to tag there — click on a ${word}.`); continue; }
+    const had = TG.tagsOf(doc(), o.id)[0];
+    if (had) { ctx.message(`That ${word} is already tagged (${had.value}). Move its tag, or delete it to tag it again.`); continue; }
+    const auto = TG.newTag(doc(), o, { h });
+    if (!auto) { ctx.message(`That ${word} has no place on its wall yet.`); continue; }
+    const q = yield { want: "point", prompt: "Specify tag location", base: o.geom.o, allowNone: true, defaultText: "beside it",
+      preview: (p) => AR.tagParts({ ...auto, p, layer }) };
+    const t = q.point ? TG.newTag(doc(), o, { h, p: q.point }) : auto;
+    addEntity(ctx, `${kind === "door" ? "Door" : "Window"} tag`, { ...t, layer });
+  }
+}
+def("DOORTAG", "Tag doors with their marks (D1, D2 …: one mark for each type and size, as the door schedule lists them): pick a door, then where its tag goes (Enter: in its swing); All tags every door not yet tagged. A tag follows its door: moved, resized, renumbered or deleted with it.", function* (ctx) { yield* tagCommand(ctx, "door"); });
+def("WINDOWTAG", "Tag windows with their marks (W1, W2 …: one mark for each type, size and sill, as the window schedule lists them): pick a window, then where its tag goes (Enter: on the room side); All tags every window not yet tagged. A tag follows its window.", function* (ctx) { yield* tagCommand(ctx, "window"); });
 
 // ------------------------------------------------------------------ floors, ceilings, levels (Phase 7c)
 /** The level new objects go on now ("" when the drawing has one level). */

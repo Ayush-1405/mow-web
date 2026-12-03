@@ -10,8 +10,8 @@
 // edited (TABLEDIT); turned back on, it is filled in again.
 //
 //   rooms    No. | Room | Area | Perimeter | Floor (finish, FFL) | Ceiling (type, CH) — and a Total area row
-//   doors    Type | Width | Height | Number            (the same type and size counted together)
-//   windows  Type | Width | Height | Sill | Number
+//   doors    Mark | Type | Width | Height | Number     (the same mark, type and size counted together; marks: core/tags.js)
+//   windows  Mark | Type | Width | Height | Sill | Number
 //   symbols  Room | Symbol | Number                     (the room each symbol's insertion point is in)
 //   circuits Circuit | Lights | Fans | Sockets | Power | Load | Wire | Check   (7f: core/wiring.js; the IS 732 checks)
 // With every level, a Level column comes first.
@@ -23,6 +23,7 @@ import { roomAreaText, roomAt } from "./archupdate.js";
 import { formatLength } from "./units.js";
 import { CEILING_LABELS } from "./arch.js";
 import { circuitsOf } from "./wiring.js";
+import { byMark, openingMarks } from "./tags.js";
 
 export const SCHEDULE_KINDS = E.SCHEDULE_KINDS;
 export const SCHEDULE_TITLES = Object.freeze({ rooms: "Room schedule", doors: "Door schedule", windows: "Window schedule", symbols: "Symbol schedule", circuits: "Circuit schedule" });
@@ -86,19 +87,21 @@ export function scheduleContent(doc, t) {
   }
   if (s.kind === "doors" || s.kind === "windows") {
     const door = s.kind === "doors", types = door ? DOOR_TYPES : WINDOW_TYPES;
+    const marks = openingMarks(doc);
     const groups = new Map();
     for (const o of allOf(doc, "opening", has)) {
       if (o.kind !== (door ? "door" : "window")) continue;
-      const key = [withLevel ? o.level || "" : "", o.style, o.w, o.h, door ? "" : o.sill].join("|");
-      const g = groups.get(key) || { o, n: 0 };
+      const mark = marks.get(o.id) || "";
+      const key = [withLevel ? o.level || "" : "", mark, o.style, o.w, o.h, door ? "" : o.sill].join("|");
+      const g = groups.get(key) || { o, mark, n: 0 };
       g.n++; groups.set(key, g);
     }
-    const list = [...groups.values()].sort((a, b) => levelRank(doc, a.o) - levelRank(doc, b.o) || b.o.w - a.o.w || b.o.h - a.o.h
+    const list = [...groups.values()].sort((a, b) => levelRank(doc, a.o) - levelRank(doc, b.o) || byMark(a.mark, b.mark) || b.o.w - a.o.w || b.o.h - a.o.h
       || Object.keys(types).indexOf(a.o.style) - Object.keys(types).indexOf(b.o.style) || (a.o.sill || 0) - (b.o.sill || 0));
-    const rows = list.map(({ o, n }) => [...L(o), types[o.style] || o.style, size(o.w, units), size(o.h, units), ...(door ? [] : [size(o.sill || 0, units)]), String(n)]);
-    const header = [...LH, "Type", "Width", "Height", ...(door ? [] : ["Sill"]), "Number"];
+    const rows = list.map(({ o, mark, n }) => [...L(o), mark, types[o.style] || o.style, size(o.w, units), size(o.h, units), ...(door ? [] : [size(o.sill || 0, units)]), String(n)]);
+    const header = [...LH, "Mark", "Type", "Width", "Height", ...(door ? [] : ["Sill"]), "Number"];
     const totalN = list.reduce((x, g) => x + g.n, 0);
-    const foot = list.length ? [...(withLevel ? [""] : []), "Total", "", "", ...(door ? [] : [""]), String(totalN)] : null;
+    const foot = list.length ? [...(withLevel ? [""] : []), "", "Total", "", "", ...(door ? [] : [""]), String(totalN)] : null;
     return { title, header, rows, foot };
   }
   if (s.kind === "circuits") {

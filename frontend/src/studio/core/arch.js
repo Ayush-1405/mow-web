@@ -38,7 +38,7 @@
 import * as G from "./geom.js";
 import * as R from "./region.js";
 
-export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "section", "solid"];
+export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire", "section", "solid", "tag"];
 export const WALL_DEFAULTS = Object.freeze({ t: 230, h: 3000, base: 0, just: "center" });     // a 9-inch brick wall, 3 m high
 export const OPENING_DEFAULTS = Object.freeze({
   door: { w: 900, h: 2100, sill: 0, style: "single", frame: 40 },
@@ -51,7 +51,7 @@ export const JUSTIFY = ["center", "left", "right"];
 /** Layers new objects go on: the first of these the drawing has (office standard, then the default set), else the current one. */
 export const LAYER_FOR = { wall: ["WALL"], door: ["DOOR", "DOOR WINDOW"], window: ["WINDOW", "DOOR WINDOW"], opening: ["WALL"],
   column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"], wire: ["ELECTRICAL"],
-  section: ["SECTION"], elevation: ["ELEVATION", "SECTION"] };
+  section: ["SECTION"], elevation: ["ELEVATION", "SECTION"], doortag: ["DOOR", "DOOR WINDOW"], windowtag: ["WINDOW", "DOOR WINDOW"] };
 /** A new floor: vitrified tiles 600 × 600 on a 50 mm build-up (tile and bedding), at its level's floor. */
 export const FLOOR_DEFAULTS = Object.freeze({ finish: "Vitrified tile 600 × 600", ft: 50, off: 0, angle: 0, from: "corner", h: 150 });
 /** Ceiling types: the bare slab, false ceilings (gypsum board or plaster of Paris), and a lay-in grid. */
@@ -529,6 +529,24 @@ export function wireParts(e) {
   const k = G.bulgeArc(e.a, e.b, b);
   return [{ ...props, type: "arc", c: k.c, r: k.r, a0: k.a0, a1: k.a1 }];
 }
+/**
+ * A door or window tag (core/tags.js): its mark, centred at p, in a circle (a door) or a hexagon (a window) sized to the mark.
+ */
+export function tagParts(e) {
+  const props = { layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? null, lineweight: e.lineweight ?? null };
+  const h = e.h, text = String(e.value ?? "");
+  if (!(h > 0)) return [];
+  const half = Math.max(1, text.length) * 0.36 * h;              // half the mark's width (about 0.72 h a character)
+  const label = { ...props, type: "text", p: { ...e.p }, h, rot: 0, value: text, hAlign: "center", vAlign: "middle" };
+  if (e.kind === "window") {
+    // a hexagon with flat top and bottom, its points left and right
+    const hw = Math.max(1.15 * h, half + 0.7 * h), hh = 0.9 * h, k = hh * 0.6;
+    const pts = [[-hw, 0], [-hw + k, -hh], [hw - k, -hh], [hw, 0], [hw - k, hh], [-hw + k, hh]].map(([x, y]) => ({ x: e.p.x + x, y: e.p.y + y }));
+    return [{ ...props, type: "polyline", pts, closed: true }, label];
+  }
+  return [{ ...props, type: "circle", c: { ...e.p }, r: Math.max(0.95 * h, half + 0.45 * h) }, label];
+}
+
 /** A section mark's look direction (unit), square to its line on its side. */
 export function sectionLook(e) {
   const d = G.sub(e.b, e.a), L = G.len(d) || 1, u = { x: d.x / L, y: d.y / L };
