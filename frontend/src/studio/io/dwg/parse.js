@@ -250,6 +250,14 @@ const ENT = {
     for (let i = 0; i < nFit; i++) o.fit.push(r.BD3());
     return o;
   },
+  // WIPEOUT and IMAGE share the image entity's layout (R2010+): class version, insertion point, the u and v pixel vectors,
+  // the size in pixels, display flags, clipping, brightness / contrast / fade, clip mode, then the clip boundary (1: a
+  // rectangle by two corners; 2: a polygon) in pixel co-ordinates. Handles: the image definition and its reactor.
+  // RAY and XLINE: a point and a direction (3BD each). No sample drawing has one: decoded from the published layout only.
+  RAY(r) { return { p: r.BD3(), d: r.BD3() }; },
+  XLINE(r) { return { p: r.BD3(), d: r.BD3() }; },
+  WIPEOUT(r) { return imageData(r); },
+  IMAGE(r) { return imageData(r); },
   LEADER(r) { return leaderData(r); },
   MULTILEADER(r, s) { return mleaderData(r, s); },
   DIMENSION_LINEAR(r, s) { const o = dimCommon(r, s); o.p13 = r.BD3(); o.p14 = r.BD3(); o.p10 = r.BD3(); o.extRot = r.BD(); o.dimRot = r.BD(); return o; },
@@ -274,6 +282,19 @@ function traced(r) {
     if (typeof v !== "function" || !/^(B|BB|BS|BL|BD|RC|RD|BD3|RD2|BLL)$/.test(k)) return typeof v === "function" ? v.bind(t) : v;
     return (...a) => { const at = t.pos; const out = v.apply(t, a); log.push(`${at}	${t.end - at}	${k}	${JSON.stringify(out)}`); return out; };
   } });
+}
+function imageData(r) {
+  const o = { classVersion: r.BL(), ins: r.BD3(), u: r.BD3(), v: r.BD3(), size: r.RD2(), display: r.BS(), clipping: r.B(), brightness: r.RC(), contrast: r.RC(), fade: r.RC() };
+  o.clipMode = r.B();                    // R2010+: outside (inverted) clipping
+  o.clipType = r.BS();
+  o.verts = [];
+  if (o.clipType === 1) o.verts.push(r.RD2(), r.RD2());
+  else {
+    const n = r.BL();
+    if (n > 100000) throw new DwgError("clip boundary too large");
+    for (let i = 0; i < n; i++) o.verts.push(r.RD2());
+  }
+  return o;
 }
 function leaderData(r0) {
   if (VARIANT.trace) VARIANT.trace.push("=== LEADER");
@@ -511,6 +532,8 @@ const ENT_HANDLES = {
   POLYLINE_3D(h, o, self) { o.owned = []; for (let i = 0; i < o.numOwned; i++) o.owned.push(h.H(self)); o.seqend = h.H(self); },
 };
 ENT_HANDLES.MINSERT = ENT_HANDLES.INSERT;
+ENT_HANDLES.WIPEOUT = (h, o, self) => { o.imageDef = h.H(self); o.reactor = h.H(self); };
+ENT_HANDLES.IMAGE = ENT_HANDLES.WIPEOUT;
 for (const k of ["DIMENSION_LINEAR", "DIMENSION_ALIGNED", "DIMENSION_RADIUS", "DIMENSION_DIAMETER", "DIMENSION_ANG3PT", "DIMENSION_ANG2LN", "DIMENSION_ORDINATE"]) {
   ENT_HANDLES[k] = (h, o, self) => { o.dimstyle = h.H(self); o.block = h.H(self); };
 }

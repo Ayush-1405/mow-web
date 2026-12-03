@@ -95,6 +95,9 @@ export function dwgAsDxf(dwg) {
     switch (t) {
       case "LINE": return [rec("LINE", { a: p2(d.a), b: p2(d.b) }, { extrusion: extr(d.extrusion) })];
       case "POINT": return [rec("POINT", { p: p2(d.p) })];
+      case "RAY": case "XLINE": return [rec(t, { p: p2(d.p), d: p2(d.d) })];
+      // a wipeout as the DXF reader gives it (dxfImport turns its pixel boundary into drawing co-ordinates)
+      case "WIPEOUT": return [rec("WIPEOUT", { ins: p2(d.ins), u: p2(d.u), v: p2(d.v), size: { x: d.size.x, y: d.size.y }, clipType: d.clipType, verts: d.verts.map((q) => ({ x: q.x, y: q.y })) })];
       case "CIRCLE": return [rec("CIRCLE", { c: p2(d.c), r: d.r }, { extrusion: extr(d.extrusion) })];
       case "ARC": return [rec("ARC", { c: p2(d.c), r: d.r, a0: d.a0 * R2D, a1: d.a1 * R2D }, { extrusion: extr(d.extrusion) })];
       case "ELLIPSE": return [rec("ELLIPSE", { c: p2(d.c), major: p2(d.major), ratio: d.ratio, t0: d.t0, t1: d.t1 }, { extrusion: extr(d.extrusion) })];

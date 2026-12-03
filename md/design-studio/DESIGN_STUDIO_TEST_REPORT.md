@@ -553,3 +553,15 @@ Not verified: a schedule in a DXF opened in AutoCAD (it goes out as lines and te
 | AutoCAD Architecture objects in the samples | The DWG reader's object statistics for samples 1–4: no AEC / AECB / MEP object types in any (sample 2 holds an AEC_PROPERTY_SET_DEFS dictionary only). Reading those objects cannot be built or tested without a drawing that has them. The same statistics show WIPEOUT objects the reader does not decode (14, 18, 20 in samples 1–3) |
 
 Not verified: wires in a DXF opened in AutoCAD; the loads and the IS 732 checks with the Owner; Edge only.
+
+## 37. DWG wipeouts, rays and construction lines (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_dwg_fidelity.test.mjs` (3 new tests): a DXF WIPEOUT by hand (a 1 × 1 image whose pixel is 400 × 300 at 100,200, clip rectangle −0.5,−0.5 … 0.5,0.5 → corners 100,200 / 100,500 / 500,200 / 500,500; a triangle boundary → 100,500 / 500,500 / 300,200); a hand-made DWG RAY, XLINE and WIPEOUT through the converter (ray at 1,2 direction 0,1; xline at 5,5 direction 1,0; the wipeout's four corners; nothing skipped); the real drawings: every WIPEOUT (52: 14, 18, 20, 0) and IMAGE (4) decodes bit-exactly, no wipeout is reported left out, every imported wipeout is valid with an area | 12 / 12 pass (the file) |
+| All node tests | 593: 588 pass, 5 TODO, 0 fail |
+| Browser (headless Edge) | e2e_studio 26, e2e_dxf 11, e2e_draw2 23 (WIPEOUT command): all pass; dwg_import samples 1–4 11/11 each: all pass. The other suites were not run again for this batch: it changes only the DWG reader (io/dwg/parse.js) and its converter (io/dwgAsDxf.js), which no other suite uses |
+| Wipeouts per block (samples 1–3) | Every block the import keeps has as many wipeouts as the file's block (2 each: 12, 12, 18 in all); the other 2, 6 and 2 are in blocks no insert uses (the import makes a block only when an insert refers to it) |
+| Looked at by eye | Sample 1's workspace at extents only (the wipeouts are about 1 m², too small to judge there); not looked at zoomed in on a wipeout |
+
+Not verified: a ray or a construction line from a real DWG (no sample has one); wipeouts compared with AutoCAD on screen.
