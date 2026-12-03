@@ -292,8 +292,8 @@ it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 
   | Schedule | Columns | Rows |
   |---|---|---|
   | Rooms | No. · Room · Area · Perimeter · Floor · Ceiling | each room, by number (2 before 10) then name; a Total area row |
-  | Doors | Type · Width · Height · Number | each type and size once, with how many; largest first; Total |
-  | Windows | Type · Width · Height · Sill · Number | as doors, the sill too |
+  | Doors | Mark · Type · Width · Height · Number | each mark, type and size once, with how many; by mark (D1 the widest); Total |
+  | Windows | Mark · Type · Width · Height · Sill · Number | as doors, the sill too |
   | Symbols | Room · Symbol · Number | each symbol size in each room (the room its insertion point is in, or "(not in a room)"); Total |
 
   Floor is the room's floor finish with its FFL ("Vitrified tile 600 × 600 (FFL ±0.000)"); Ceiling the ceiling type with its
@@ -360,6 +360,28 @@ its middle stands 150 to the right of its way; the run switch → three downligh
 = 5983.42 mm; three downlights and a fan are 3 × 12 + 75 = 111 W; three 16 A sockets on one circuit are 3000 W and fail the
 two-power-point check; eleven downlights on one circuit fail the ten-point check.
 
+## Door and window marks and tags
+
+- **Marks** (core/tags.js): each door type (style, width, height) gets one mark, D1, D2 …; each window type (style, width,
+  height, sill) W1, W2 …. They are numbered widest first, the order the schedules list them. Every 900 × 2100 single door
+  is D1 (if it is the widest), whatever level it is on.
+- **A mark given by hand:** Properties › Mark on a door or window (at most 16 characters). The automatic marks skip it;
+  clearing it brings the automatic mark back. Automatic marks close up when a type disappears; a mark given by hand never
+  changes.
+- **Schedules:** the door and window schedules have a Mark column first and count by mark, type and size.
+- **Tags** (DOORTAG, WINDOWTAG; Architecture › Tags): the mark in a circle (doors) or a hexagon (windows), text 150, sized to
+  the mark, on the DOOR / WINDOW layer when the drawing has one.
+  - Pick a door or window (a click on it or anywhere in its footprint), then the tag's place. Enter puts a door's tag in
+    its swing (0.45 × its width beyond the wall face), and a window's 2 × the text height beyond the face on the room side.
+  - All tags every door (or window) not yet tagged; a second tag for one door is refused.
+- **Tags follow,** inside the same edit (one undo step):
+  - the door slides, its wall moves, or it changes size: its tag moves with it, keeping its offset, and shows the new mark;
+  - a tag moved by hand keeps its new offset;
+  - a door deleted takes its tag with it.
+- Tags never bound a room. DXF writes what a tag draws; EXPLODE gives a circle (or hexagon) and text.
+- **Not done:** a tag copied with its door stays with the original door; one number per door (AutoCAD Architecture's
+  default) instead of one per type.
+
 ## Sections and elevations (Phase 8b)
 
 SECTION draws a section line in plan and places its drawing; ELEVATION clicks inside a room for its four interior
@@ -391,7 +413,7 @@ whether its drawing is up to date (Update). How it works, the hand-worked tests 
 - which switch works which light (switching legs), conduit routes and sizes, cable sizes, voltage drop and the distribution
   board's phase balance (an electrical design tool); wires stop at a symbol's centre, not at its outline;
 - furniture linked to products and prices (the product library, Phase 9 with the Owner's rules);
-- door and window tags on the plan (a mark at each opening, matched to the schedule), room tags as separate objects; schedules
+- room tags as separate objects; schedules
   of walls, finishes by wall, or areas by AutoCAD Architecture's other rules (carpet / built-up);
 - reading AutoCAD Architecture objects from DWG / DXF.
 
@@ -422,7 +444,9 @@ whether its drawing is up to date (Update). How it works, the hand-worked tests 
   symbols drawn its way), the furniture sizes, symbol sizes 250 (points) and 250 to 1200 (lights), lighting on ELECTRICAL when
   there is no LIGHTING layer.
 - **Schedules (7e):** the columns of each schedule; areas in m² and perimeters in metres; doors and windows counted by type
-  and size without marks (the office may want D1 / W1 marks and tags on the plan); the symbol schedule by room.
+  and size, with marks D1 / W1 per type (the office may want one number per door); the symbol schedule by room.
+- **Tags:** a circle for doors, a hexagon for windows, text 150; where they go by themselves (in a door's swing, a window's
+  room side).
 - **Wiring (7f):** the loads per point (12 W downlight, 75 W fan, 100 W 6 A socket, 1000 W 16 A socket, 1500 W AC point),
   the IS 732 / CPWD checks (10 points and 800 W per lighting circuit, 2 power points per power circuit), dashed arcs for
   wiring, wires to the symbols' centres.
