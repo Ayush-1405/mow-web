@@ -10,6 +10,7 @@ import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
 import * as C from "../core/curves.js";
 import * as L from "../core/layout.js";
+import { levelState } from "../core/levels.js";
 import { hatchLines } from "./renderer.js";
 import { fillTextLine, setFont } from "./textline.js";
 import { fontFor } from "./fonts.js";
@@ -269,7 +270,9 @@ export function drawSheet(ctx, drawing, layout, dev, opts = {}) {
     const view = vpView(vp, dev), box = L.viewportModelRect(vp);
     for (const id of drawing.doc.order) {
       const e = drawing.doc.entities[id];
-      if (!e || !plotLayers.has(e.layer)) continue;
+      // the levels shown: only the current level's objects (and those on every level) are plotted; floors in the floor
+      // plan, ceilings in the ceiling plan
+      if (!e || !plotLayers.has(e.layer) || levelState(drawing.doc, e) !== 1) continue;
       const b = drawing.bbox(id);
       if (!b || b.maxX < box.minX || b.minX > box.maxX || b.maxY < box.minY || b.minY > box.maxY) continue;
       drawEntity(ctx, view, e, env);

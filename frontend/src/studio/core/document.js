@@ -11,6 +11,7 @@ import { currentProps } from "./sysvars.js";
 import { sanitizeGroups } from "./groups.js";
 import { sanitizeDimStyles } from "./dimstyles.js";
 import { sanitizeMaterials, sanitizeWallStyles } from "./archstyles.js";
+import { sanitizeLevels, levelState, levelsOn, currentLevel, levelById } from "./levels.js";
 
 export const SCHEMA = "mds-1";
 export const MAX_ENTITIES = 200000;
@@ -107,6 +108,15 @@ export function validateDocument(raw) {
   if (doc.dimStyles !== undefined) doc.dimStyles = sanitizeDimStyles(doc.dimStyles, doc.settings?.dimStyle);   // dimension styles: always Standard
   if (doc.materials !== undefined) doc.materials = sanitizeMaterials(doc.materials);           // materials: bad ones dropped, names unique
   if (doc.wallStyles !== undefined) doc.wallStyles = sanitizeWallStyles(doc.wallStyles);      // wall styles: the same
+  if (doc.levels !== undefined) {
+    // levels (storeys): bad ones dropped; an object whose level is gone is on every level again
+    doc.levels = sanitizeLevels(doc.levels);
+    if (!doc.levels.some((l) => l.id === doc.currentLevel)) { if (doc.levels.length) doc.currentLevel = doc.levels[0].id; else delete doc.currentLevel; }
+    const ids = new Set(doc.levels.map((l) => l.id));
+    for (const e of Object.values(entities)) if (e.level !== undefined && (!ids.has(e.level) || doc.levels.length < 2)) delete e.level;
+  } else for (const e of Object.values(entities)) delete e.level;
+  if (doc.levelShow !== undefined && !["current", "all"].includes(doc.levelShow)) doc.levelShow = "current";
+  if (doc.planView !== undefined && !["floor", "ceiling"].includes(doc.planView)) doc.planView = "floor";
   if (doc.groups !== undefined) doc.groups = sanitizeGroups(doc.groups, entities);          // named groups: members that exist
   doc.constraints = Array.isArray(doc.constraints) ? doc.constraints.filter((c) => c && typeof c.type === "string" && c.a && entities[c.a.id] && (!c.b || entities[c.b.id])) : [];
   return { ok: true, doc, unreadableCount: doc.unreadable.length };
@@ -138,13 +148,18 @@ export class Drawing {
     if (!b) { const e = this.doc.entities[id]; if (!e) return null; b = E.bbox(e); this._bbox.set(id, b); }
     return b;
   }
-  /** Entities on visible layers (on and not frozen), in draw order. */
+  /**
+   * Entities on visible layers (on and not frozen), in draw order: on the current level (or every level), and the other
+   * levels' when they are shown faded; floors in the floor plan, ceilings in the ceiling plan (core/levels.js).
+   */
   *visible() {
     const vis = new Set(this.doc.layers.filter((l) => layerShown(l)).map((l) => l.id));
-    for (const id of this.doc.order) { const e = this.doc.entities[id]; if (e && vis.has(e.layer)) yield e; }
+    for (const id of this.doc.order) { const e = this.doc.entities[id]; if (e && vis.has(e.layer) && levelState(this.doc, e)) yield e; }
   }
-  /** Entities that can be selected / edited (visible and unlocked layers). */
-  isEditable(e) { const l = this.layer(e.layer); return !!l && layerShown(l) && !l.locked; }
+  /** Entities that can be selected / edited (visible and unlocked layers, on the current level or every level). */
+  isEditable(e) { const l = this.layer(e.layer); return !!l && layerShown(l) && !l.locked && levelState(this.doc, e) === 1; }
+  /** Shown faded: on another level, shown for reference (core/levels.js). */
+  isFaded(e) { return levelState(this.doc, e) === 2; }
   extents({ visibleOnly = true } = {}) {
     let b = null;
     // construction lines (XLINE / RAY) never end: left out, as in AutoCAD's ZOOM Extents
@@ -300,6 +315,9 @@ class Tx {
     const ent = { color: null, linetype: null, lineweight: null, ...(e.layer ? {} : currentProps(d.doc.settings)), ...clone(e) };
     if (!ent.id) ent.id = d.newId();
     if (!ent.layer) ent.layer = d.doc.currentLayer;
+    // levels: a new object goes on the current level (a copy keeps its own when that level exists)
+    if (levelsOn(d.doc)) { if (!ent.level || !levelById(d.doc, ent.level)) ent.level = currentLevel(d.doc).id; }
+    else delete ent.level;
     if (d.doc.entities[ent.id]) throw new Error("Duplicate object id.");
     if (!d.layer(ent.layer)) throw new Error("That layer does not exist.");
     if (!E.isValid(ent)) throw new Error(`That ${E.entityLabel(ent).toLowerCase()} has invalid or zero-size geometry.`);

@@ -7,6 +7,8 @@ import * as C from "../../studio/core/curves.js";
 import * as H from "../../studio/core/hatch.js";
 import * as AR from "../../studio/core/arch.js";
 import * as AS from "../../studio/core/archstyles.js";
+import * as LV from "../../studio/core/levels.js";
+import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
 import { MM_PER_UNIT } from "../../studio/core/dimformat.js";
@@ -98,6 +100,10 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
 
   const common = (key) => { const vals = [...new Set(sel.map((e) => e[key] ?? null))]; return vals.length === 1 ? vals[0] : VARIES; };
   const bulk = (key, value) => apply("Properties", () => sel.map((e) => ({ ...e, [key]: value })));
+  // levels (7c): the selection's level; "" = every level (not for architectural objects, which stand on one level)
+  const levelsOn = LV.levelsOn(d.doc);
+  const anyArch = sel.some((e) => AR.ARCH_TYPES.includes(e.type));
+  const setLevel = (id) => apply("Level", () => sel.map((e) => { const { level: _l, ...rest } = e; return id ? { ...rest, level: id } : rest; }));
 
   const general = sel.length ? (
     <>
@@ -110,6 +116,13 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
           {d.doc.layers.map((l) => <option key={l.id} value={l.id}>{l.name}{l.locked ? " (locked)" : ""}</option>)}
         </select></span>
       </Row>
+      {levelsOn && <Row label="Level">
+        <span className="v"><select disabled={ro} data-testid="pr-level" value={common("level") === null ? "" : common("level")} onChange={(e) => setLevel(e.target.value)}>
+          {common("level") === VARIES && <option value={VARIES}>{VARIES}</option>}
+          {(!anyArch || common("level") === null) && <option value="" disabled={anyArch}>All levels</option>}
+          {[...LV.levelsOf(d.doc)].reverse().map((l) => <option key={l.id} value={l.id}>{l.name} ({levelText(l.el, units)})</option>)}
+        </select></span>
+      </Row>}
       <Row label="Colour">
         <span className="v" style={{ display: "flex", gap: 4 }}>
           <select disabled={ro} value={common("color") === null ? "" : common("color")} onChange={(e) => bulk("color", e.target.value || null)}>
@@ -472,6 +485,47 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Depth"><EditField readOnly={ro} text={fl(e.depth ?? 450)} parse={pl} onCommit={(v) => (v > 0 ? upd({ depth: v }) : "x")} /></Row>
         <Row label="Underside elevation"><EditField readOnly={ro} text={fl(e.el ?? 2550)} parse={pl} onCommit={(v) => upd({ el: v })} /></Row>
         <RO label="Length" text={fl(G.dist(e.a, e.b))} />
+      </>);
+    } else if (e.type === "floor" || e.type === "ceiling") {
+      const isFloor = e.type === "floor";
+      const mats = AS.materialsOf(d.doc);
+      const room = e.room ? d.get(e.room) : null;
+      const matName = isFloor ? e.finish : e.material || "";
+      const matSel = (testid, onPick) => (
+        <span className="v"><select disabled={ro} data-testid={testid} value={matName} onChange={(ev) => onPick(ev.target.value)}>
+          {!isFloor && <option value="">(none)</option>}
+          {matName && !mats.some((m) => m.name.toLowerCase() === matName.toLowerCase()) && <option value={matName}>{matName} (missing)</option>}
+          {[...mats].sort((a, b) => ((b.cat === (isFloor ? "Flooring" : "Ceiling")) - (a.cat === (isFloor ? "Flooring" : "Ceiling")))).map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></span>);
+      geom = (<>
+        <Row label="Follows room"><span className="v" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="checkbox" disabled={ro || !e.room} data-testid="pr-surf-room" checked={!!e.room} title={e.room ? "Untick to keep this outline and stop following the room" : "Made from its own outline"}
+            onChange={() => { const { room: _r, ...rest } = e; upd(rest, true); }} />
+          <span className="ro" data-testid="pr-surf-roomname">{room ? [room.name, room.num].filter(Boolean).join(" ") || "Room" : "(its own outline)"}</span></span></Row>
+        {isFloor
+          ? <>
+            <Row label="Finish">{matSel("pr-floor-finish", (v) => upd({ finish: v }))}</Row>
+            <Row label="Finish thickness"><EditField readOnly={ro} testid="pr-floor-ft" text={fl(e.ft ?? 0)} parse={pl} onCommit={(v) => (v >= 0 ? upd({ ft: v }) : (setErr("The thickness cannot be negative."), "x"))} /></Row>
+            <Row label="Floor level offset"><EditField readOnly={ro} testid="pr-floor-off" text={fl(e.off || 0)} parse={pl} onCommit={(v) => upd({ off: v })} /></Row>
+            <RO label="Finished floor level" testid="pr-floor-ffl" text={e.geom?.text?.[1]?.replace(/^FFL /, "") || "—"} />
+          </>
+          : <>
+            <Row label="Type"><span className="v"><select disabled={ro} data-testid="pr-ceil-kind" value={e.kind} onChange={(ev) => { const k = ev.target.value; const m = AR.CEILING_MATERIAL[k]; upd({ kind: k, ...(AS.materialOf(d.doc, m) ? { material: m } : {}) }); }}>
+              {AR.CEILING_TYPES.map((k) => <option key={k} value={k}>{AR.CEILING_LABELS[k]}</option>)}</select></span></Row>
+            <Row label="Height above floor"><EditField readOnly={ro} testid="pr-ceil-ch" text={fl(e.ch)} parse={pl} onCommit={(v) => (v > 0 ? upd({ ch: v }) : (setErr("The ceiling height must be greater than zero."), "x"))} /></Row>
+            <Row label="Material">{matSel("pr-ceil-material", (v) => { const { material: _m, ...rest } = e; upd(v ? { ...rest, material: v } : rest, true); })}</Row>
+            {e.kind === "grid" && <>
+              <Row label="Grid X"><EditField readOnly={ro} testid="pr-ceil-gx" text={fl(e.gx ?? 600)} parse={pl} onCommit={(v) => (v >= 10 ? upd({ gx: v }) : (setErr("The grid must be at least 10 mm."), "x"))} /></Row>
+              <Row label="Grid Y"><EditField readOnly={ro} testid="pr-ceil-gy" text={fl(e.gy ?? 600)} parse={pl} onCommit={(v) => (v >= 10 ? upd({ gy: v }) : (setErr("The grid must be at least 10 mm."), "x"))} /></Row>
+            </>}
+          </>}
+        <Row label="Pattern angle"><EditField readOnly={ro} testid="pr-surf-angle" text={fa(e.angle || 0)} parse={pa} onCommit={(v) => upd({ angle: G.normAngle(v) })} /></Row>
+        <Row label="Pattern from"><span className="v"><select disabled={ro} data-testid="pr-surf-from" value={e.from || "corner"} onChange={(ev) => upd({ from: ev.target.value })}>
+          <option value="corner">Lower left corner</option><option value="centre">Centre</option></select></span></Row>
+        <Row label="Label"><span className="v"><input type="checkbox" disabled={ro} data-testid="pr-surf-label" checked={e.label !== false}
+          onChange={(ev) => { const { label: _l, ...rest } = e; upd(ev.target.checked ? rest : { ...rest, label: false }, true); }} /></span></Row>
+        <Row label="Text height"><EditField readOnly={ro} text={fl(e.h || 150)} parse={pl} onCommit={(v) => (v > 0 ? upd({ h: v }) : "x")} /></Row>
+        <RO label="Area" testid="pr-surf-area" text={formatArea(e.geom?.area ?? E.entityArea(e), units)} />
+        {isFloor && e.ft > 0 && <RO label="Finish volume" text={`${((e.geom?.area ?? 0) * e.ft / 1e9).toFixed(3)} m³`} />}
       </>);
     } else if (e.type === "attdef") {
       geom = (<>

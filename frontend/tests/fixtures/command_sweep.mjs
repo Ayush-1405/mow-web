@@ -134,6 +134,18 @@ export const SWEEP = [
     check: ({ ents }) => { const c = of(ents, "column")[0]; return ok(c && c.w === 230 && c.d === 450 && at(c.p, 1000, 1000), "a 230 × 450 column at 1000,1000"); } },
   { cmd: "BEAM", run: ["BEAM", "0,0", "4000,0", ""],
     check: ({ ents }) => { const b = of(ents, "beam")[0]; return ok(b && b.w === 230 && at(b.b, 4000, 0), "a 230 beam to 4000,0"); } },
+  { cmd: "FLOOR", seed: [["WALL", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["ROOM", "BEDROOM", "2000,1500"]], run: ["FLOOR", "2000,1500", ""],
+    check: ({ ents }) => { const f = of(ents, "floor")[0], r = of(ents, "room")[0]; return ok(f && f.room === r.id && near(f.geom?.area, 3770 * 2770, 1e-3) && f.geom.pattern === "TILE" && f.geom.text.join("|") === "Vitrified tile 600 × 600|FFL ±0.000", "a tiled floor following BEDROOM: 3770 × 2770, FFL ±0.000"); } },
+  { cmd: "CEILING", seed: [["WALL", "0,0", "4000,0", "4000,3000", "0,3000", "C"], ["ROOM", "BEDROOM", "2000,1500"]], run: ["CEILING", "T", "R", "2000,1500", ""],
+    check: ({ ents }) => { const c = of(ents, "ceiling")[0]; return ok(c && c.kind === "grid" && c.ch === 2700 && JSON.stringify(c.geom?.def) === "[[0,0,0,0,600],[90,0,0,0,600]]" && c.geom.text.join("|") === "Grid ceiling|CH +2.700", "a 600 × 600 grid ceiling at CH +2.700"); } },
+  { cmd: "RCP", seed: [["WALL", "0,0", "4000,0", "4000,3000", "0,3000", "C"]], run: ["RCP", "C"],
+    check: ({ doc }) => ok(doc.planView === "ceiling", "the ceiling plan is shown"),
+    // the Architecture tab: its Ceiling plan button is on, Floor plan off
+    page: "(async () => { [...document.querySelectorAll('.mds-rtab')].find((b) => b.textContent === 'Architecture').click(); await new Promise((r) => setTimeout(r, 250)); const on = (l) => [...document.querySelectorAll('.mds-rbody .mds-tool')].some((b) => (b.textContent.trim() || b.title).startsWith(l) && b.classList.contains('on')); return on('Ceiling plan') && !on('Floor plan'); })()" },
+  { cmd: "LEVEL", seed: [["WALL", "0,0", "4000,0", ""]], run: ["LEVEL", "N", "First", "3000", "3200"],
+    check: ({ ents, doc }) => { const L = doc.levels || [], f = L.find((l) => l.name === "First"), g = L.find((l) => l.name === "Ground");
+      return ok(L.length === 2 && f && g && f.el === 3000 && f.h === 3200 && doc.currentLevel === f.id && of(ents, "wall")[0]?.level === g.id, "two levels: the wall on Ground, First at 3000 (3200 high) current"); } },
+  { cmd: "LEVELS", host: true, run: ["LEVELS"], page: "!!document.querySelector('.mds-modal') && /Levels/.test(document.querySelector('.mds-modal').innerText) && !!document.querySelector('[data-testid=lv-list]')" },
   { cmd: "CAL", run: ["CAL", "(1800 - 3 * 18) / 2", ""],
     check: ({ log }) => ok(/= 873\b/.test(log), "873 shown") },
   { cmd: "DIST", run: ["DIST", "0,0", "3000,4000"],

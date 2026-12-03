@@ -14,6 +14,7 @@ import { DimStyleManager, DimStyleSelect } from "./dimstyle.jsx";
 import { DxfExportDialog, HelpDialog, OsnapDialog, PropertiesPanel, UnitsDialog } from "./panels.jsx";
 import { TextStyleManager } from "./textstyle.jsx";
 import { MaterialsManager, WallStyleManager } from "./archstyles.jsx";
+import { LevelSelect, LevelsDialog } from "./levels.jsx";
 import { AttdefEditor, AttributeEditor } from "./attedit.jsx";
 import { HatchEditorTab } from "./hatchedit.jsx";
 import { LayerPalette } from "./layers.jsx";
@@ -85,7 +86,7 @@ export default function StudioWorkspace() {
     prefs: () => prefsRef.current,
     setPref: (k, v) => setPref(k, v),
     ui: {
-      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
+      openLayers: () => setLayerPal((p) => p || (() => { const q = document.querySelector(".mds-canvaswrap")?.getBoundingClientRect(); return q ? { x: Math.round(q.left + 12), y: Math.round(q.top + 12) } : { x: 60, y: 140 }; })()), openUnits: () => setDialog({ type: "units" }), openOsnap: () => setDialog({ type: "osnap" }), openDimStyle: () => setDialog({ type: "dimstyle" }), openTextStyle: () => setDialog({ type: "textstyle" }), openWallStyles: () => setDialog({ type: "wallstyles" }), openMaterials: () => setDialog({ type: "materials" }), openLevels: () => setDialog({ type: "levels" }), openAttEditor: (id) => setDialog({ type: "attedit", id }), openAttdefEditor: (id) => setDialog({ type: "attdef", id }), openDxfExport: () => setDialog({ type: "dxfout" }), importFile: () => actRef.current?.("ui:importFile"),
       openPlot: () => setDialog({ type: "plot" }), openPublish: () => setDialog({ type: "publish" }), openPageSetup: () => setPref("propsCollapsed", false),
       openHelp: () => setDialog({ type: "help", tab: "commands" }), save: () => saveActiveRef.current?.(),
       showProps: (on) => uiRef.current?.showProps(on), cleanScreen: (on) => uiRef.current?.cleanScreen(on), commandLine: (on) => uiRef.current?.commandLine(on),
@@ -398,6 +399,7 @@ export default function StudioWorkspace() {
       {dialog?.type === "dimstyle" && ctl && <DimStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "textstyle" && ctl && <TextStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "wallstyles" && ctl && <WallStyleManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
+      {dialog?.type === "levels" && ctl && <LevelsDialog ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "materials" && ctl && <MaterialsManager ctl={ctl} onClose={() => { setDialog(null); bump(); }} />}
       {dialog?.type === "attedit" && ctl && <AttributeEditor key={dialog.id} ctl={ctl} id={dialog.id} onClose={() => { setDialog(null); bump(); }}
         onSelectBlock={() => { setDialog(null); ctl.engine.start("EATTEDIT"); ctl.redraw(); bump(); }} />}
@@ -502,8 +504,8 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
   const hatchTab = hatchSel && away !== selKey;
   const ctxTab = textTab || hatchTab;
   const def = RIBBON.find((r) => r.tab === tab) || RIBBON[0];
-  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark" };
   const d = ctl?.drawing;
+  const toggled = { grid: prefs.grid, lwt: prefs.lwt, dark: prefs.theme === "dark", rcp: d?.doc.planView === "ceiling", floorplan: !!d && d.doc.planView !== "ceiling", levelsAll: d?.doc.levelShow === "all" };
   // fitting the tab into the window: 0 = every label shown; 1 = the less-used groups show icons only; 2 = every small tool
   // shows its icon only (the name is in its tooltip). Beyond that the row scrolls sideways: groups never squeeze into each other.
   const bodyRef = useRef(null);
@@ -551,6 +553,7 @@ function Ribbon({ ctl, prefs, act, setPref, keyFor, bump }) {
                       </button>);
                   })}
                   {g.dimStyle && d && <DimStyleSelect ctl={ctl} bump={bump} />}
+                  {g.levels && d && <LevelSelect ctl={ctl} bump={bump} />}
                 </div>)}
               <div className="mds-rgroup-name">{g.name}</div>
             </div>))}

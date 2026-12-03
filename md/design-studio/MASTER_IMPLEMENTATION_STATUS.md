@@ -4,19 +4,21 @@
 For per-feature detail see [FEATURE_COMPATIBILITY_MATRIX.md](FEATURE_COMPATIBILITY_MATRIX.md); for commands see
 [cad-command-registry.json](cad-command-registry.json); for the test log see [DESIGN_STUDIO_TEST_REPORT.md](DESIGN_STUDIO_TEST_REPORT.md).
 
-Updated **2026-12-02**. Branch `studio-arch2` (worktree `wt-arch2`, Phase 7 batch 7b) is merged into local `main`. **Nothing is live** until the
+Updated **2026-12-03**. Branch `studio-arch3` (worktree `wt-arch3`, Phase 7 batch 7c) is merged into local `main`. **Nothing is live** until the
 Owner presses *Prepare a release* in Mood AI and approves it with MFA. That release would also carry v3_37, v3_38, DWG
 import, Phase 3 batches 1–4, P4a, DXF, layouts and PDF, faithful DWG import, office standard, text styles and fonts, keyboard
 shortcuts, system variables, draw and editing commands (second sets), tables and regions, selection, the "work like AutoCAD"
 batches A–D (text editing, Dimension Style Manager, Text Style and Layer dialogs, double-click editors), Phase 7a (walls,
-doors, windows, rooms, columns, beams) and Phase 7b (curved walls, wall styles, materials).
+doors, windows, rooms, columns, beams), Phase 7b (curved walls, wall styles, materials) and Phase 7c (floors, ceilings, the
+floor and ceiling plans, levels).
 
 ## Honest position
 
 This is a working professional **2D drafting** core inside Staff Pilot. It is **not** yet the full product of the activation
 specification:
 - Verified command coverage is in the totals of the latest batch below (cad-command-registry.json).
-- Architecture has started (Phase 7a: walls, doors, windows, rooms, columns, beams). 3D, furniture engineering,
+- Architecture is under way (Phase 7a–7c: walls, doors, windows, rooms, columns, beams, wall styles, materials, floors,
+  ceilings, levels). 3D, furniture engineering,
   manufacturing, rendering and the business flow have not been started.
 
 Each of those is a multi-month effort. They are built in the order below, and each step is verified before it is turned on.
@@ -32,7 +34,7 @@ Each of those is a multi-month effort. They are built in the order below, and ea
 | 4 | Advanced geometry: intersections, offsets, fillets, chamfers, curves, constraints | **PARTIAL** | Missing: fillet line–arc / arc–arc, dimensional constraints, tangent / concentric / collinear / symmetric constraints, region booleans. |
 | 5 | Documentation: layers, blocks, hatches, dimensions, annotation, model/paper space, plotting, sheets | **PARTIAL** | Layers, blocks, hatches, dimensions, text, **layouts, viewports at true scale, title block, vector PDF and batch plot verified** (PLOT_PDF_REPORT.md). **Not started:** drawing in paper space, per-viewport layer freeze, the company's own title block (needs the file), TABLE, MLEADER styles. |
 | 6 | File compatibility: native, DXF, references, imports/exports, recovery, comparison | **PARTIAL** | Native format, DWG import, DXF import and export verified (DXF not yet opened in AutoCAD itself — needs a designer). Vector PDF verified. **Not started:** references, SVG export, layouts in DXF, audit/recover. |
-| 7 | Architecture | **PARTIAL** (7a, 7b verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials (ARCHITECTURE_OBJECTS.md). Next: floors, ceilings, levels (7c); furniture, lighting, electrical symbols (7d). |
+| 7 | Architecture | **PARTIAL** (7a, 7b, 7c verified) | Walls with joins, doors / windows / openings in walls, rooms with net areas, columns, beams; curved walls; wall styles with components; materials; floors and ceilings from rooms; floor plan and ceiling plan; levels (ARCHITECTURE_OBJECTS.md). Next: furniture, lighting, electrical symbols (7d). |
 | 8 | 3D solids, surfaces, meshes | NOT STARTED | Needs a kernel evaluation first (open-source licence, WebAssembly size, accuracy). |
 | 9 | Interior and furniture | BLOCKED | Needs the Owner's approved construction rules and real factory examples (§36). |
 | 10 | Manufacturing | BLOCKED | Depends on 9. |
@@ -324,6 +326,19 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** floors, ceilings, levels (7c); furniture, lighting, electrical symbols (7d); cleanup between different styles' components at a join; the product library (spec §8, later). **To check with the Owner:** 12 mm plaster, the starting styles and materials. | ARCHITECTURE_OBJECTS.md |
 | Totals | Node: 551 tests, 546 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §32. Commands verified: 128 / 292 = 43.8 %. |
 
+## Batch "Phase 7c: floors, ceilings, levels" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **Floors** (FLOOR / SLABADD / FLOORADD): a click inside a room (the floor follows the room in the same undo step; one per room), a closed polyline or circle, or Points; finish = a material (its hatch drawn, set out from the room's corner or centre, at an angle), finish thickness, floor level offset; label: finish and FFL (level elevation + offset: ±0.000, +3.150, −0.020; feet and inches in imperial drawings). By hand: box 4000 × 3000 (230) → 3770 × 2770 = 10.44 m², tiles from 115,115; stretched 1000 → 4770 × 2770, one undo back. | `tests/studio_arch3.test.mjs` (10 tests), `dev/e2e_arch3.mjs` (44 checks) |
+| **Ceilings** (CEILING / CEILINGADD): the same outlines; type slab / gypsum / POP false ceiling / grid (600 × 600, Grid), height above the floor (2700), material; label type and CH. A 1200 × 600 grid by hand (lines 600 apart along y, 1200 along x). | same |
+| **Floor plan / ceiling plan** (RCP; Architecture tab buttons): floors or ceilings shown, the other hidden (not picked, snapped or plotted); kept in the drawing, an undo step. | same |
+| **Levels** (LEVELS dialog, LEVEL with New / All / Current / a name, the level box on the ribbon, Properties › Level): name, elevation, floor-to-floor height; the second level puts what is drawn on the first; new objects on the current level; walls join and rooms close only on their own level (a First wall across Ground's walls leaves them unchanged; BED on First 1770 × 2770 beside LIVING on Ground 3770 × 2770); other levels hidden or faded (not editable); doors on their wall's level, floors on their room's; FFL follows a level's elevation; a level with objects cannot be deleted; one level left → objects lose their level; drawings with damaged levels repaired when read. | same |
+| **Also:** materials count floor finishes and ceiling materials (rename follows, a hatch change redraws, delete refused); COPY of a room with its floor makes the copy follow the copied room, a floor copied alone keeps its outline; DXF writes floors and ceilings (as what they draw, on FLOORING / CEILING) and only the current level (the report counts the rest); PDF plots the current level and the plan shown; EXPLODE. | same; ARCHITECTURE_OBJECTS.md |
+| **Fixed while testing:** a floor copied with its room still followed the original room; the floor's label touched the room's area (now 3.2 × the text height below). | `tests/studio_arch3.test.mjs` |
+| **Not done:** skirting, coves, bulkheads, sloped floors, cut-tile counts; levels in 3D, sections and elevations (Phase 8); furniture, lighting, electrical symbols (7d). **To check with the Owner:** 50 mm floor build-up, 2700 ceiling, 600 grid, levels in metres to three places, the floor / ceiling labels, a new level 3000 up. | ARCHITECTURE_OBJECTS.md |
+| Totals | Node: 566 tests, 561 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §33. Commands verified: 133 / 297 = 44.8 % (FLOOR, CEILING, LEVEL, RCP, LEVELS added). |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -345,9 +360,8 @@ See OFFICE_STYLE_REFERENCE.md.
    Layer Properties Manager laid out like AutoCAD's~~ **done 2026-12-02** (TEXT_STYLE_AND_LAYERS.md); ~~(D) the other double-click editors (attributes, hatch, polyline)~~ **done 2026-12-02**
    (DOUBLE_CLICK_EDITORS.md). Task 6a is complete.
 7. **Phase 7 (architecture):** ~~7a walls, doors, windows, openings, rooms, columns, beams~~ and ~~7b curved walls, wall styles,
-   materials~~ **done 2026-12-02** (ARCHITECTURE_OBJECTS.md). Next: 7c floors and ceilings (from rooms: finish, level, ceiling
-   height and type), levels (storeys: walls join only on their own level); 7d furniture placement, lighting and electrical
-   symbols.
+   materials~~ **done 2026-12-02**; ~~7c floors and ceilings (from rooms), floor / ceiling plans, levels~~ **done 2026-12-03**
+   (ARCHITECTURE_OBJECTS.md). Next: 7d furniture placement, lighting and electrical symbols.
 8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)
@@ -359,6 +373,6 @@ npx vite --config vite.harness.config.js --port 5199 --strictPort   # Studio har
 node dev/e2e_studio.mjs; node dev/e2e_phase3.mjs; node dev/e2e_phase3b.mjs; node dev/e2e_phase3c.mjs
 node dev/e2e_dimstyle.mjs; node dev/e2e_phase3d.mjs; node dev/e2e_phase4a.mjs; node dev/e2e_command_sweep.mjs
 node dev/e2e_dxf.mjs; node dev/e2e_layout.mjs; node dev/e2e_office.mjs; node dev/e2e_textstyle.mjs; node dev/e2e_shortcuts.mjs
-node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs
+node dev/e2e_sysvars.mjs; node dev/e2e_draw2.mjs; node dev/e2e_edit2.mjs; node dev/e2e_table_region.mjs; node dev/e2e_select.mjs; node dev/e2e_textedit.mjs; node dev/e2e_dimstylemgr.mjs; node dev/e2e_dimtol.mjs; node dev/e2e_dlgs.mjs; node dev/e2e_dblclk.mjs; node dev/e2e_arch.mjs; node dev/e2e_arch2.mjs; node dev/e2e_arch3.mjs
 node dev/build_command_registry.mjs               # refresh the register and the matrix command table
 ```

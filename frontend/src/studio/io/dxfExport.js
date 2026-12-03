@@ -5,6 +5,7 @@
 // ($INSUNITS set) exactly: every number is the shortest text that reads back to the same value. Text is ASCII with \U+XXXX for other characters.
 import * as G from "../core/geom.js";
 import * as E from "../core/entities.js";
+import { currentLevel } from "../core/levels.js";
 import * as H from "../core/hatch.js";
 import { localAttdef, PROP_KEYS } from "../core/attribs.js";
 import { aciHex } from "./acad.js";
@@ -227,6 +228,11 @@ export function documentToDxf(doc, { unit = null } = {}) {
         for (const k of E.archParts(e0)) writeEntity(k, owner);
         bump("approximated", "walls, doors, windows, rooms, columns and beams (written as the lines, arcs, hatches and text they draw: AutoCAD opens them as plain drawing, not as AutoCAD Architecture objects)");
         return;
+      case "floor": case "ceiling":
+        // floors and ceilings: their pattern, outline and label, on their layers (both go out, whichever plan is shown)
+        for (const k of E.archParts(e0)) writeEntity(k, owner);
+        bump("approximated", "floors and ceilings (written as the hatch, outline and label they draw, on their layers: freeze FLOORING or CEILING in AutoCAD to see one plan)");
+        return;
       case "wipeout":
         // AutoCAD's WIPEOUT needs its image classes; a white solid hatch (colour 255) covers the same area on paper
         writeHatch(owner, { ...e, color: "#ffffff" }, [e.pts], "SOLID", { dxf: 1, len: 1 }, 0);
@@ -364,9 +370,13 @@ export function documentToDxf(doc, { unit = null } = {}) {
   const entStart = out.length;
   w(0, "SECTION"); w(2, "ENTITIES");
   let ext = null;
+  const cur = currentLevel(doc);
   for (const id of doc.order) {
     const e = doc.entities[id];
     if (!e) continue;
+    // levels: the current level goes out (with what is on every level); a DXF holds one plan, so each level is exported
+    // on its own by making it current
+    if (cur && e.level && e.level !== cur.id) { bump("skipped", `objects on other levels than ${cur.name} (make a level current to export it)`); continue; }
     const before = out.length;
     top = { id, hd: null };
     try { writeEntity(e, H_.brModel); ext = G.bboxUnion(ext, E.bbox(e)); if (top.hd) entHandle.set(id, top.hd); }

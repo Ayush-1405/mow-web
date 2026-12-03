@@ -113,10 +113,18 @@ export const styleThickness = (s) => Math.round(s.comps.reduce((t, c) => t + c.t
 const walls = (doc) => doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "wall");
 /** Where a wall style is used: { walls } (a count). */
 export const wallStyleUse = (doc, name) => ({ walls: walls(doc).filter((w) => same(w.style, name)).length });
-/** Where a material is used: { styles: [names], walls: count (walls with no style that name it) }. */
+const surfaces = (doc) => doc.order.map((id) => doc.entities[id]).filter((e) => e?.type === "floor" || e?.type === "ceiling");
+/** A floor's finish or a ceiling's material. */
+const surfaceMaterial = (e) => (e.type === "floor" ? e.finish : e.material);
+/**
+ * Where a material is used: { styles: [names], walls: count (walls with no style that name it), floors: count (their finish),
+ * ceilings: count }.
+ */
 export function materialUse(doc, name) {
+  const sf = surfaces(doc).filter((e) => same(surfaceMaterial(e), name));
   return { styles: wallStylesOf(doc).filter((s) => s.comps.some((c) => same(c.material, name))).map((s) => s.name),
-    walls: walls(doc).filter((w) => !w.style && same(w.material, name)).length };
+    walls: walls(doc).filter((w) => !w.style && same(w.material, name)).length,
+    floors: sf.filter((e) => e.type === "floor").length, ceilings: sf.filter((e) => e.type === "ceiling").length };
 }
 
 /**
@@ -166,6 +174,8 @@ export function saveMaterial(drawing, oldName, material) {
       for (const w of walls(doc)) if (!w.style && same(w.material, oldName)) tx.update({ ...w, material: m.name });
     }
     if (oldName) touchWalls(tx, doc, (w) => w.style && usedBy.has(String(w.style).toLowerCase()));
+    // floors and ceilings in this material: renamed, and drawn again with its pattern
+    if (oldName) for (const e of surfaces(doc)) if (same(surfaceMaterial(e), oldName)) tx.update(e.type === "floor" ? { ...e, finish: m.name } : { ...e, material: m.name });
   });
   return null;
 }
@@ -176,6 +186,8 @@ export function deleteMaterial(drawing, name) {
   const u = materialUse(doc, name);
   if (u.styles.length) return `"${name}" is used by the wall style${u.styles.length === 1 ? "" : "s"} ${u.styles.join(", ")}.`;
   if (u.walls) return `"${name}" is the material of ${u.walls} wall${u.walls === 1 ? "" : "s"}.`;
+  if (u.floors) return `"${name}" is the finish of ${u.floors} floor${u.floors === 1 ? "" : "s"}.`;
+  if (u.ceilings) return `"${name}" is the material of ${u.ceilings} ceiling${u.ceilings === 1 ? "" : "s"}.`;
   drawing.transact("Delete material", (tx) => tx.set("materials", list.filter((x) => !same(x.name, name)).map((x) => ({ ...x }))));
   return null;
 }

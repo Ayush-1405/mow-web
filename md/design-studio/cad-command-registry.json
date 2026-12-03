@@ -1,13 +1,13 @@
 {
   "summary": {
-    "generated": "2026-12-02",
+    "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 292,
+    "applicable": 297,
     "excluded": 16,
-    "verified": 128,
+    "verified": 133,
     "implementedUnverified": 2,
     "notStarted": 162,
-    "verifiedCoveragePercent": 43.8,
+    "verifiedCoveragePercent": 44.8,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -38,6 +38,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_arch3.mjs",
           "dev/e2e_dblclk.mjs",
           "dev/e2e_dimstylemgr.mjs",
           "dev/e2e_dimtol.mjs",
@@ -106,6 +107,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch3.test.mjs",
           "tests/studio_calc_lengthen.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_draw_more.test.mjs",
@@ -791,6 +793,7 @@
       "evidence": {
         "unit": [
           "tests/studio_arch.test.mjs",
+          "tests/studio_arch3.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
@@ -820,6 +823,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch3.test.mjs",
           "tests/studio_commands.test.mjs",
           "tests/studio_math_dataset.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -1150,6 +1154,7 @@
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
+          "tests/studio_arch3.test.mjs",
           "tests/studio_table_region.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
@@ -1179,6 +1184,7 @@
       "evidence": {
         "unit": [
           "tests/studio_arch.test.mjs",
+          "tests/studio_arch3.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_command_sweep.test.mjs"
@@ -2050,6 +2056,7 @@
         "browser": [
           "dev/e2e_arch.mjs",
           "dev/e2e_arch2.mjs",
+          "dev/e2e_arch3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6310,9 +6317,11 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
+          "tests/studio_arch3.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_arch3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6335,6 +6344,7 @@
         "unit": [
           "tests/studio_arch.test.mjs",
           "tests/studio_arch2.test.mjs",
+          "tests/studio_arch3.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6411,6 +6421,7 @@
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_arch3.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6456,6 +6467,103 @@
       "evidence": {
         "unit": [
           "tests/studio_arch.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "FLOOR",
+      "autocadAliases": [],
+      "studioCommand": "FLOOR",
+      "studioAliases": [
+        "SLABADD",
+        "FLOORADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Floors (AutoCAD Architecture's SLABADD, as a finish): click inside a room (the floor follows the room), on a closed polyline or circle, or Points; Finish (a material: its pattern is drawn), Thickness, Offset (finished floor level above the level). Shown in the floor plan.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch3.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_arch3.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CEILING",
+      "autocadAliases": [],
+      "studioCommand": "CEILING",
+      "studioAliases": [
+        "CEILINGADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Ceilings: click inside a room (the ceiling follows it), on a closed polyline or circle, or Points; Type (Slab, Gypsum, POP false ceiling, gRid 600 × 600), Height above the floor, Material, Grid size. Shown in the ceiling plan (RCP).",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch3.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "LEVEL",
+      "autocadAliases": [],
+      "studioCommand": "LEVEL",
+      "studioAliases": [
+        "LEVELSET"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Levels at the command line: type a level's name to make it current; New makes a level (name, elevation, height) and makes it current; ? lists them; All shows the other levels faded for reference, Current shows only the current one. The Levels dialog is LEVELS.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch3.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_arch3.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "RCP",
+      "autocadAliases": [],
+      "studioCommand": "RCP",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "The reflected ceiling plan (ceilings shown, floors hidden) or the floor plan (floors shown, ceilings hidden): Floor or Ceiling; Enter switches between them.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_arch3.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6540,6 +6648,27 @@
       "equivalent": null,
       "exclusionReason": null,
       "help": "Wall styles: named walls made of components (for example plaster, brick, plaster), each a material and a thickness; a wall with a style takes its width from it and draws each component.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "LEVELS",
+      "autocadAliases": [],
+      "studioCommand": "LEVELS",
+      "studioAliases": [],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Levels (storeys): name, elevation and floor-to-floor height; set the current level and whether the other levels are shown faded. Walls join, and rooms find their boundaries, on their own level.",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
