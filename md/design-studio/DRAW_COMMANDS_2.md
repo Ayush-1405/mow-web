@@ -59,7 +59,7 @@ These were skipped or thinned out before. Now they are kept:
 
 Polylines whose width changes along them are kept without width, and the import report says so.
 
-DWG files still list XLINE, RAY and WIPEOUT as not imported, because the Studio's own DWG reader does not decode those objects yet. Saving the file as DXF from AutoCAD brings them in.
+Since 2026-12-03 the Studio's own DWG reader decodes XLINE, RAY and WIPEOUT too, so DWG files bring them in as DXF files do. The 52 wipeouts of the sample drawings read bit-exactly. No sample has a ray or a construction line, so those two are decoded from the published layout and checked with a hand-made object only.
 
 ## Not done yet
 

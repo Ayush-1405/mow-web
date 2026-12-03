@@ -375,6 +375,16 @@ See OFFICE_STYLE_REFERENCE.md.
 | **Not done:** switching (which switch works which light), conduit and cable sizes, voltage drop, phase balance; wires end at a symbol's centre, not its outline; AutoCAD Architecture / MEP objects from DWG / DXF; door / window tags. **To check with the Owner:** the loads per point, the IS 732 checks used, dashed arcs. | ARCHITECTURE_OBJECTS.md |
 | Totals | Node: 590 tests, 585 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §36. Commands verified: 141 / 305 = 46.2 % (WIRE, CIRCUITS added). |
 
+## Batch "DWG wipeouts" (2026-12-03)
+
+| Item | Evidence |
+|---|---|
+| **WIPEOUT and IMAGE decoded** by the Studio's DWG reader (the image entity's R2010+ layout: insertion point, u / v pixel vectors, size, display and clip flags, clip mode, rectangle or polygon boundary; the image definition and reactor handles). The 52 wipeouts (14, 18, 20, 0) and 4 images of the samples read bit-exactly (the reader checks that each object's data ends where its decoder stops). | `tests/studio_dwg_fidelity.test.mjs` (real drawings, skipped where the samples are absent) |
+| **Wipeouts come in** as Studio wipeouts (the DXF import's pixel-to-drawing conversion, now tested by hand: a 1 × 1 image 400 × 300 at 100,200 → corners 100,200 … 500,500; a polygon boundary). Every wipeout of a block the drawing keeps comes in (12, 12, 18 in samples 1–3, each about 1 m²); the others are in blocks the drawing does not use, which the import leaves out. | same, `dev/e2e_dwg_import.mjs` samples 1–4 |
+| **RAY and XLINE decoded** (a point and a direction). No sample drawing has one: checked with a hand-made object through the converter only, not against a real file. | `tests/studio_dwg_fidelity.test.mjs` |
+| **Not done:** raster images (no Studio image object yet), REGION from DWG, paper-space layouts. LIMITATIONS.md's DWG section rewritten to what the import does today. | DESIGN_STUDIO_LIMITATIONS.md |
+| Totals | Node: 593 tests, 588 pass, 5 TODO, 0 fail. Browser: TEST_REPORT §37. |
+
 ## Next tasks, in order
 
 1. ~~Phase 6 — DXF import and export~~ **done 2026-12-01 (batch "DXF")**, see DXF_COMPATIBILITY_REPORT.md. Open item: a
@@ -402,9 +412,9 @@ See OFFICE_STYLE_REFERENCE.md.
    statistics for samples 1–4 (2026-12-03) show no AEC / AECB / MEP objects at all (sample 2 carries only an
    AEC_PROPERTY_SET_DEFS dictionary), so there is nothing real to build and test against; it needs one drawing with AutoCAD
    Architecture walls / doors from the office.
-7a. **DWG fidelity found while checking:** the DWG reader does not decode WIPEOUT objects (14, 18 and 20 in samples 1–3: lines
-   AutoCAD hides behind them show in the Studio), nor REGION (11 in sample 4) and IMAGE. Next: decode WIPEOUT (and REGION) in
-   the DWG reader; the DXF import already handles WIPEOUT.
+7a. ~~**DWG fidelity:** WIPEOUT (and RAY, XLINE) from DWG~~ **done 2026-12-03** (batch "DWG wipeouts"). Still not read from
+   DWG: REGION (11 in sample 4: its ACIS data), raster images (4 in the samples: the Studio has no image object yet),
+   paper-space layouts.
 8. Then Phase 8 (3D kernel evaluation, presented to the Owner before adopting any library).
 
 ## How to verify (commands)

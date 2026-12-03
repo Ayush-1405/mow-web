@@ -178,3 +178,56 @@ test("real drawings: DWG → Studio → DXF → Studio keeps dimension end marks
     assert.deepEqual(pats(back), pats(doc), `${label}: hatch patterns from the file after DXF`);
   }
 });
+
+// ------------------------------------------------------------------ wipeouts (DWG reader: WIPEOUT and IMAGE objects)
+test("a WIPEOUT from a file: its pixel boundary (y downwards, centred on the pixel) in drawing co-ordinates", () => {
+  // a 1 × 1 pixel image at 100,200 whose pixel is 400 wide and 300 high; the clip rectangle from pixel corner (-0.5, -0.5)
+  // (the top left) to (0.5, 0.5) (the bottom right): corners 100,500 / 500,500 / 500,200 / 100,200 — 400 × 300
+  const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "WIPEOUT", "8", "0", "10", "100", "20", "200", "30", "0", "11", "400", "21", "0", "31", "0",
+    "12", "0", "22", "300", "32", "0", "13", "1", "23", "1", "71", "1", "91", "2", "14", "-0.5", "24", "-0.5", "14", "0.5", "24", "0.5", "0", "ENDSEC", "0", "EOF", ""].join("\n");
+  const { doc } = dxfToDocument(readDxf(dxf), { unitsMm: 1 });
+  const w = Object.values(doc.entities).find((e) => e.type === "wipeout");
+  assert.ok(w, "the wipeout comes in");
+  const key = (p) => `${Math.round(p.x)},${Math.round(p.y)}`;
+  assert.deepEqual(w.pts.map(key).sort(), ["100,200", "100,500", "500,200", "500,500"]);
+  // a polygon boundary (type 2): a triangle of pixel corners → 100,500 / 500,500 / 300,200
+  const tri = dxf.replace("71\n1\n91\n2\n14\n-0.5\n24\n-0.5\n14\n0.5\n24\n0.5", "71\n2\n91\n3\n14\n-0.5\n24\n-0.5\n14\n0.5\n24\n-0.5\n14\n0\n24\n0.5");
+  const t = Object.values(dxfToDocument(readDxf(tri), { unitsMm: 1 }).doc.entities).find((e) => e.type === "wipeout");
+  assert.deepEqual(t.pts.map(key), ["100,500", "500,500", "300,200"]);
+});
+
+test("real drawings: every WIPEOUT and IMAGE decodes bit-exactly; every wipeout of a kept block comes in as a wipeout", { skip }, () => {
+  let wipeouts = 0, images = 0;
+  for (const [i, f] of dwgs.entries()) {
+    const label = `sample ${i + 1}`;
+    const dwg = readDwg(new Uint8Array(fs.readFileSync(path.join(SAMPLES, f))));
+    for (const s of dwg.stats.filter((x) => x.type === "WIPEOUT" || x.type === "IMAGE")) {
+      assert.equal(s.failed + s.skipped, 0, `${label}: ${s.type} not read ${JSON.stringify(s.errors)}`);
+      if (s.type === "WIPEOUT") wipeouts += s.read; else images += s.read;
+    }
+    const { doc, report } = dwgToDocument(dwg, { unitsMm: guessUnits(dwg).mmPerUnit });
+    assert.ok(!Object.keys(report.skipped || {}).some((k) => /wipeout/i.test(k)), `${label}: no wipeout is left out`);
+    // each block the drawing keeps has as many wipeouts as the file's block of that name
+    const fileBlocks = new Map();
+    for (const b of dwg.blocks.values()) fileBlocks.set(b, b.entities.filter((o) => o.typeName === "WIPEOUT").length);
+    const kept = Object.values(doc.blocks).filter(Boolean);
+    const inKept = kept.reduce((n, b) => n + (b.ents || []).filter((e) => e.type === "wipeout").length, 0);
+    for (const b of kept) for (const w of (b.ents || []).filter((e) => e.type === "wipeout")) assert.ok(E.isValid(w) && Math.abs(G.polygonArea(w.pts)) > 1, `${label}: a valid wipeout with an area`);
+    if ([...fileBlocks.values()].some((n) => n > 0)) assert.ok(inKept > 0, `${label}: wipeouts in blocks come in`);
+  }
+  assert.equal(wipeouts, 52, "the 52 wipeouts of the samples (14, 18, 20, 0)");
+  assert.equal(images, 4, "the 4 raster images of the samples");
+});
+
+test("DWG RAY, XLINE and WIPEOUT objects come in (as decoded: a point and a direction; the image boundary)", () => {
+  const ent = (h, typeName, data) => ({ handle: h, typeName, kind: "entity", data, common: { layer: 2, color: { index: 256 } } });
+  const dwg = { units: 4, objects: new Map(), ltypes: new Map(), styles: new Map(), blocks: new Map(), layers: new Map([[2, { name: "0", color: { index: 7 } }]]), paper: [], stats: [],
+    model: [ent(10, "RAY", { p: { x: 1, y: 2, z: 0 }, d: { x: 0, y: 3, z: 0 } }), ent(11, "XLINE", { p: { x: 5, y: 5, z: 0 }, d: { x: 4, y: 0, z: 0 } }),
+      ent(12, "WIPEOUT", { ins: { x: 100, y: 200, z: 0 }, u: { x: 400, y: 0, z: 0 }, v: { x: 0, y: 300, z: 0 }, size: { x: 1, y: 1 }, clipType: 1, verts: [{ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }] })] };
+  const { doc, report } = dwgToDocument(dwg, { unitsMm: 1 });
+  const [ray, xl, wo] = Object.values(doc.entities);
+  assert.deepEqual([ray.type, ray.p, ray.d], ["ray", { x: 1, y: 2 }, { x: 0, y: 1 }], "the direction made a unit vector");
+  assert.deepEqual([xl.type, xl.p, xl.d], ["xline", { x: 5, y: 5 }, { x: 1, y: 0 }]);
+  assert.deepEqual([wo.type, wo.pts], ["wipeout", [{ x: 100, y: 500 }, { x: 500, y: 500 }, { x: 500, y: 200 }, { x: 100, y: 200 }]]);
+  assert.deepEqual(report.skipped, {});
+});

@@ -11,11 +11,14 @@ The full feature register (with status per feature) is in the app: Help › Feat
   rendering (10), AI (11).
 - DWG: the Studio has its own DWG reader (Owner decision 2026-12-01: no outside converter). It imports AutoCAD 2004 / 2010 / 2013 / 2018
   format files (AutoCAD 2004–2025). Not yet: the 2007–2009 file format, DWG export, password-protected drawings.
-- DWG import simplifications (always counted in the import report): blocks are exploded into plain geometry; dimensions arrive
-  as their drawn lines and text (not associative); ellipses, splines and arcs in stretched blocks become fine polylines;
-  polylines with arc segments are split into lines + arcs; wide polylines are thin; gradient hatches become solid colour;
-  colour-book colours use the nearest standard colour; text uses a standard font with approximate width.
-- DWG import does not bring in yet: pattern hatches, leaders / multileaders, images, wipeouts, points, paper-space layouts.
+- DWG import keeps blocks as blocks (with attributes), dimensions as dimensions that update, the file's hatch patterns,
+  leaders, points, wipeouts, rays and construction lines (2026-12-03). Simplifications (always counted in the import report):
+  multiline text formatting inside the text is shown plain; splines given only by fit points are refitted; curved hatch
+  boundaries follow the curve in short straight steps; SHX (single-stroke) fonts are shown with a TrueType font; curved
+  leaders are drawn as the Studio's own smooth curve through the same points; a multileader becomes a leader with its note.
+- DWG import does not bring in yet: raster images, paper-space layouts and their viewports, regions, multilines, 3D solids,
+  surfaces and meshes, AutoCAD Architecture / MEP objects (none of the samples has any). Blocks the drawing does not use are
+  left out.
 - Company drawings usually have no units saved; the import suggests units from the dimension text (inch marks → inches)
   and the person confirms before importing.
 
