@@ -622,3 +622,17 @@ Not verified: a real flat drawn as walls (8d); curved walls in a section; Firefo
 | Found by the browser test | A second export of the same name overwrites the first in the download folder. The test now looks for a newly written file, not a new name |
 
 Not verified: the file opened in Blender, D5, Twinmotion or Enscape.
+
+## 42. Phase 8d: performance on a full flat (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_flat_perf.test.mjs` (6 tests) on the two-storey flat (`tests/fixtures/flat.mjs`: 24 walls, 36 openings, 16 rooms / floors / ceilings, 134 symbols). Its contents and BED 2's 3827.5 × 4827.5. A partition moved 40 west in 20 ms: still joined, BED 2 3787.5 × 4827.5; undo restores it. A click in the partition's middle with a 113 mm pick box picks the wall (it picks the floor with the old rule), and a click on a floor still picks it. 3D in about 110 ms: all solids closed, every symbol inside the flat, the walls at 0 … 3000 and 3000 … 6000. The section at y = 2500, all 8 structure cuts as worked by hand, in 185–280 ms. 4 interior elevations in about 230 ms (ground floor only). glTF in about 20 ms (896 KB, 8 groups) | 6 / 6 pass |
+| `tests/studio_sections.test.mjs` | Its level check corrected (it had switched levels with the wrong command); 10 / 10 pass, with a control that the level filter works |
+| All node tests | 627: 622 pass, 5 TODO, 0 fail |
+| `dev/e2e_flat_perf.mjs` (14 checks, each step timed against a budget): opening the flat 0.42 s; a zoom step 187 ms against an empty drawing's 145 ms (the flat adds 42 ms, within 50); a click selects the partition (a Wall); MOVE with everything that follows 1.2 s; undo 0.8 s; the 3D view 0.6 s (134 symbols); an orbit 1.3 s; the export 1.0 s, opened by three.js at 12.23 × 6.05 × 10.23 m; a section 1.6 s with the hand-worked cuts; 4 elevations 1.1 s. `MDS_PROFILE=1` prints where a zoom step's time goes (JavaScript about 5 ms a step; the rest is the headless browser waiting for frames) | 14 / 14 pass |
+| Full browser suite (33 suites) | 854 checks, all pass; samples 1–4: 11 / 11 each |
+| Found | A click in a wall picked the floor or room along its face (fixed). The fixture's own mistakes (furniture facing out through walls, lights outside small rooms) and a timing helper that counted a message as a pass were corrected |
+| Looked at by eye | The flat in plan, the section through both storeys, the living room's four elevations with its furniture |
+
+Not measured: a designer's computer with a graphics card, Firefox / Safari, memory, a flat drawn by the office.

@@ -100,7 +100,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | DIVIDE | DIV | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | MEASURE | ME | Draw | 8 | VERIFIED_WORKING | unit: studio_draw_more.test.mjs, studio_command_sweep.test.mjs; browser: e2e_draw2.mjs, e2e_command_sweep.mjs |
 | HELIX |  | Draw | 8 | NOT_STARTED |  |
-| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_arch.test.mjs, studio_edit_more.test.mjs, studio_select.test.mjs, studio_wiring.test.mjs, studio_command_sweep.test.mjs; browser: e2e_select.mjs, e2e_command_sweep.mjs |
+| MOVE | M | Modify | 9 | VERIFIED_WORKING | unit: studio_arch.test.mjs, studio_edit_more.test.mjs, studio_select.test.mjs, studio_wiring.test.mjs, studio_command_sweep.test.mjs; browser: e2e_flat_perf.mjs, e2e_select.mjs, e2e_command_sweep.mjs |
 | COPY | CO, CP | Modify | 9 | VERIFIED_WORKING | unit: studio_arch.test.mjs, studio_arch3.test.mjs, studio_commands.test.mjs, studio_edit_more.test.mjs, studio_select.test.mjs, studio_sysvars.test.mjs, studio_wiring.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | ROTATE | RO | Modify | 9 | VERIFIED_WORKING | unit: studio_arch3.test.mjs, studio_commands.test.mjs, studio_math_dataset.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SCALE | SC | Modify | 9 | VERIFIED_WORKING | unit: studio_commands.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
@@ -318,7 +318,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | SUBTRACT | SU | 3D solids | 30 | VERIFIED_WORKING | unit: studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_table_region.mjs, e2e_command_sweep.mjs |
 | INTERSECT | IN | 3D solids | 30 | VERIFIED_WORKING | unit: studio_table_region.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | SLICE |  | 3D solids | 30 | NOT_STARTED |  |
-| SECTION | SECTIONPLANE, BLDGSECTIONLINEADD | 3D solids | 30 | VERIFIED_WORKING | unit: studio_sections.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| SECTION | SECTIONPLANE, BLDGSECTIONLINEADD | 3D solids | 30 | VERIFIED_WORKING | unit: studio_sections.test.mjs, studio_command_sweep.test.mjs; browser: e2e_flat_perf.mjs, e2e_command_sweep.mjs |
 | SECTIONPLANE |  | 3D solids | 30 | NOT_STARTED |  |
 | FILLETEDGE |  | 3D solids | 30 | NOT_STARTED |  |
 | CHAMFEREDGE |  | 3D solids | 30 | NOT_STARTED |  |
@@ -386,7 +386,7 @@ refresh this table and the JSON, run `node dev/build_command_registry.mjs` from 
 | SCHEDULE | SCHEDULEADD | Studio |  | VERIFIED_WORKING | unit: studio_schedules.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | WIRE | WIREADD | Studio |  | VERIFIED_WORKING | unit: studio_wiring.test.mjs, studio_command_sweep.test.mjs; browser: e2e_wiring.mjs, e2e_command_sweep.mjs |
 | CIRCUITS | CIRCUITMANAGER | Studio |  | VERIFIED_WORKING | unit: studio_wiring.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
-| ELEVATION | BLDGELEVATIONLINEADD, INTERIORELEVATION | Studio |  | VERIFIED_WORKING | unit: studio_sections.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
+| ELEVATION | BLDGELEVATIONLINEADD, INTERIORELEVATION | Studio |  | VERIFIED_WORKING | unit: studio_sections.test.mjs, studio_command_sweep.test.mjs; browser: e2e_flat_perf.mjs, e2e_command_sweep.mjs |
 | SECTIONUPDATE | SECUP | Studio |  | VERIFIED_WORKING | unit: studio_sections.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | -HATCHEDIT |  | Studio |  | VERIFIED_WORKING | unit: studio_dblclk.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |
 | HATCHSETORIGIN |  | Studio |  | VERIFIED_WORKING | unit: studio_dblclk.test.mjs, studio_command_sweep.test.mjs; browser: e2e_command_sweep.mjs |

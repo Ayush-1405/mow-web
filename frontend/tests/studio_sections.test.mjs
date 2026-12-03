@@ -177,13 +177,19 @@ test("ELEVATION in a room: four marks and four drawings in a row; names 1 … 4;
   }
   // a second level with a wall over the living room: the living room's elevations do not show it
   t.type("LEVEL", "N", "First", "3000", "3000", "WALL", "0,2000", "3000,2000", "");
-  t.type("LEVEL", "S", "Ground");
+  const first = t.drawing.doc.currentLevel;
+  t.type("LEVEL", "Ground");                                        // back to the ground level (a level's name makes it current)
+  const ground = t.drawing.doc.currentLevel;
+  assert.ok(ground && ground !== first, "the ground level is current again");
   t.select([]);
-  t.type("ELEVATION", "1500,1000", "0,-20000");
+  t.type("ELEVATION", "1500,2000", "0,-20000");
   const m5 = all(t.drawing, "section").find((m) => m.name === "5");
-  assert.ok(m5?.lvl, "the new marks keep the room's level");
+  assert.equal(m5?.lvl, ground, "the new marks keep the room's level (Ground)");
   const v = S3.viewOf(t.drawing.doc, M, m5);
   assert.ok(v.box.maxY <= 3000 + 1e-6, `nothing above 3000: ${JSON.stringify(v.box)}`);
+  // the control: the same view without the level filter sees the first floor's wall (3000 … 6000) across the room
+  const { lvl: _l, ...unfiltered } = m5;
+  assert.ok(S3.sectionView(t.drawing.doc, M, unfiltered).box.maxY >= 6000 - 1e-6, "without the filter the upper wall shows");
 });
 
 test("the plan mark: arrows on the side it looks to, a mirror turns it round; it never bounds a room; DXF and validity", () => {

@@ -8,7 +8,9 @@ const delay = () => new Promise((r) => setTimeout(r, 30));
 
 export function seed() {
   const id = "dwg-1";
-  store.drawings[id] = { id, name: "Harness plan", project_id: "p1", data: createDocument(), version: 1, updated_at: new Date().toISOString(), archived_at: null, projects: { project_code: "ZZ-1", customer: "Test Client" } };
+  // a test may start the page with a drawing of its own (dev/e2e_flat_perf.mjs: window.__mdsSeedDoc set before the page loads)
+  const data = typeof window !== "undefined" && window.__mdsSeedDoc ? window.__mdsSeedDoc : createDocument();
+  store.drawings[id] = { id, name: "Harness plan", project_id: "p1", data, version: 1, updated_at: new Date().toISOString(), archived_at: null, projects: { project_code: "ZZ-1", customer: "Test Client" } };
   return id;
 }
 export const isConflict = (err) => /DS_CONFLICT/.test(err?.message || "");

@@ -94,6 +94,7 @@ export const FEATURES = [
   ["3D", "Furniture, light fittings and electrical points in 3D at their real sizes (lights under their room's ceiling, points at their mounting heights); materials' colours on walls, floors and ceilings — numeric tests + browser test", 6, "Verified"],
   ["3D", "Sections and elevations from the 3D model (SECTION, ELEVATION: a room's four interior elevations; SECTIONUPDATE): the cut filled and outlined heavy, what is seen beyond with hidden lines removed exactly; marks in plan; Properties says when a drawing is out of date — numeric tests + browser test", 6, "Verified"],
   ["3D", "Export for rendering (GLTFOUT; Export glTF in the 3D view): a glTF binary file (.glb) for Blender, D5 Render, Twinmotion, Enscape — each object named, materials named as the drawing's, metres, Y up — numeric tests, read back by three.js's loader + browser test", 6, "Verified"],
+  ["3D", "Performance on a full flat (two storeys of a 3-bedroom flat, about 250 objects): opening, zoom, a partition moved, the 3D view, a section, interior elevations, the glTF export, each timed against a budget — numeric tests + browser test", 6, "Verified"],
   ["3D", "3D editing, furniture from real panels (furniture engineering)", 6, "Not Started"],
   ["Furniture", "Custom & parametric furniture, construction rules, materials, hardware", 7, "Not Started"],
   ["Manufacturing", "Cutting lists, BOM, hardware lists, board optimisation", 8, "Not Started"],
