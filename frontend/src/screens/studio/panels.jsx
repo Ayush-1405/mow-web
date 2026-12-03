@@ -9,6 +9,7 @@ import * as AR from "../../studio/core/arch.js";
 import * as AS from "../../studio/core/archstyles.js";
 import * as LV from "../../studio/core/levels.js";
 import * as SY from "../../studio/core/symbols.js";
+import * as SC from "../../studio/core/schedules.js";
 import { levelText } from "../../studio/core/archupdate.js";
 import * as TS from "../../studio/core/textstyle.js";
 import * as DS from "../../studio/core/dimstyles.js";
@@ -331,7 +332,26 @@ export function PropertiesPanel({ ctl, collapsed, onToggle }) {
         <Row label="Text height"><EditField readOnly={ro} text={fl(e.h)} parse={pl} onCommit={(v) => { const r = TB.setTextHeight(e, v); if (r.error) { setErr(r.error); return "x"; } return upd({ h: r.h, rows: r.rows }); }} /></Row>
         <RO label="Table width" text={fl(L.W)} />
         <RO label="Table height" text={fl(L.Ht)} />
-        <RO label="Cells" text="TABLEDIT: click a cell to type, align, add or delete rows and columns, merge" />
+        {!e.schedule || e.schedule.follow === false
+          ? <RO label="Cells" text="TABLEDIT: click a cell to type, align, add or delete rows and columns, merge" />
+          : <RO label="Cells" testid="pr-sched-cells" text="Filled in from the drawing (untick Keep up to date to edit them)" />}
+        {e.schedule && (() => {
+          const s = e.schedule;
+          const setS = (next) => upd({ ...e, schedule: next }, true);
+          return (<>
+            <div className="mds-psec">Schedule</div>
+            <RO label="Lists" testid="pr-sched" text={`${SC.SCHEDULE_TITLES[s.kind]}${s.cat ? ` (${SY.CATEGORIES.find((c) => c.id === s.cat).label})` : ""}`} />
+            {s.kind === "symbols" && <Row label="Symbols"><span className="v"><select disabled={ro} data-testid="pr-sched-cat" value={s.cat || ""}
+              onChange={(ev) => { const { cat: _c, ...rest } = s; setS(ev.target.value ? { ...rest, cat: ev.target.value } : rest); }}>
+              <option value="">All</option>{SY.CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></span></Row>}
+            {LV.levelsOn(d.doc) && <Row label="Levels"><span className="v"><select disabled={ro} data-testid="pr-sched-levels" value={s.all ? "all" : "own"}
+              onChange={(ev) => { const { all: _a, ...rest } = s; setS(ev.target.value === "all" ? { ...rest, all: true } : rest); }}>
+              <option value="own">Its own level</option><option value="all">All levels</option></select></span></Row>}
+            <Row label="Keep up to date"><span className="v"><input type="checkbox" disabled={ro} data-testid="pr-sched-follow" checked={s.follow !== false}
+              title="Ticked: the schedule is filled in again whenever the drawing changes. Unticked: it stays as it is and its cells can be edited."
+              onChange={(ev) => { const { follow: _f, ...rest } = s; setS(ev.target.checked ? rest : { ...rest, follow: false }); }} /></span></Row>
+          </>);
+        })()}
       </>);
     } else if (e.type === "region") {
       const outer = e.loops.filter((L) => E.loopArea(L) > 0).length;

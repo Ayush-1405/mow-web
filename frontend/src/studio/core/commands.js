@@ -28,6 +28,7 @@ import * as AR from "./arch.js";
 import { archLayer, roomGeom, wallFaces, roomAt, surfaceGeom, levelText } from "./archupdate.js";
 import * as LV from "./levels.js";
 import * as SY from "./symbols.js";
+import * as SC from "./schedules.js";
 import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
@@ -44,7 +45,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2170,6 +2171,35 @@ def("SYMCOUNT", "Count the furniture, light fittings and electrical points on th
   addEntity(ctx, "Symbol table", make(p.point));
 });
 
+const SCHED = { kind: "rooms", cat: null };
+def("SCHEDULE", "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted) or Symbols (in each room) on the current level, or on every level; it keeps itself up to date as the drawing changes.", function* (ctx) {
+  const doc = ctx.drawing.doc;
+  const KINDS = { R: "rooms", D: "doors", W: "windows", S: "symbols" };
+  const k = yield { want: "value", kind: "option", prompt: "Schedule of", defaultText: { rooms: "Rooms", doors: "Doors", windows: "Windows", symbols: "Symbols" }[SCHED.kind], allowNone: true,
+    options: [opt("R", "Rooms"), opt("D", "Doors"), opt("W", "Windows"), opt("S", "Symbols")] };
+  const kind = k.none ? SCHED.kind : KINDS[k.option?.key];
+  if (!kind) return;
+  SCHED.kind = kind;
+  let cat = null;
+  if (kind === "symbols") {
+    const c = yield { want: "value", kind: "option", prompt: "Which symbols", defaultText: "All", allowNone: true,
+      options: [opt("A", "All"), opt("F", "Furniture"), opt("L", "Lighting"), opt("E", "Electrical")] };
+    cat = { F: "furniture", L: "lighting", E: "electrical" }[c.option?.key] || null;
+  }
+  let all = false;
+  if (LV.levelsOn(doc)) {
+    const l = yield { want: "value", kind: "option", prompt: `Levels`, defaultText: "Current", allowNone: true, options: [opt("C", "Current"), opt("A", "All")] };
+    all = l.option?.key === "A";
+  }
+  const tp = newTextProps(doc), h = tp.h > 0 ? tp.h : textSizeOf(doc);
+  const level = LV.currentLevel(doc)?.id;
+  const make = (p) => SC.newSchedule(ctx.drawing.doc, { kind, cat, all, p, h, style: tp.style, level });
+  const p = yield { want: "point", prompt: "Specify insertion point (top-left corner)", allowNone: true, preview: (q) => [make(q)] };
+  if (!p.point) return;
+  const t = addEntity(ctx, SC.SCHEDULE_TITLES[kind], make(p.point));
+  if (t) { const e = ctx.drawing.get(typeof t === "string" ? t : t.id); if (e) ctx.message(`${e.cells[0][0]}: ${Math.max(0, e.rows.length - 2)} row(s). It keeps itself up to date; Properties › Keep up to date turns that off.`); }
+});
+
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
 const hatchesIn = (ctx, ids) => ids.filter((id) => { const e = ctx.drawing.get(id); return e?.type === "hatch" && ctx.drawing.isEditable(e); });
 /** The hatches to change: the selected ones, or one picked. */
@@ -2904,6 +2934,7 @@ def("TABLEDIT", "Edit a table: click a cell, then type its text (Enter) or choos
   for (;;) {
     const s = yield* pickTableCell(ctx, "Pick a table cell");
     if (!s) return;
+    if (s.t.schedule && s.t.schedule.follow !== false) { ctx.message("That table is a schedule: its cells are filled in from the drawing. To edit them, turn off Keep up to date in Properties."); continue; }
     const id = s.t.id, { r, c } = s, cur = () => ctx.drawing.get(id), name = TB.cellName(r, c);
     const span = E.tableMerge(s.t, r, c) || { rs: 1, cs: 1 };
     const k = yield { want: "value", kind: "option", prompt: `Cell ${name}: enter an option`, defaultText: "Text", allowNone: true, options: [

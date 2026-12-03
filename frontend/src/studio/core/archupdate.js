@@ -12,7 +12,9 @@ import { levelKey, levelsOn, levelElevation } from "./levels.js";
 import { formatLength } from "./units.js";
 
 const BOUNDS = ["line", "polyline", "circle", "arc", "ellipse", "spline"];
-const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling"];
+const NOT_BOUNDS = ["wall", "opening", "room", "beam", "text", "dim", "leader", "hatch", "floor", "ceiling", "table"];
+/** Furniture, light fittings and electrical points (library symbols, 7d) stand in a room: they never bound it. */
+const isSymbol = (doc, e) => e.type === "insert" && !!doc.blocks?.[e.block]?.sym;
 /** On the level key (or on every level). */
 const onLevel = (doc, e, key) => !levelsOn(doc) || !e.level || e.level === key;
 const r6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -24,7 +26,7 @@ const typeIn = (tx, id) => { const c = tx.ent.get(id); return (c?.after || c?.be
  * in a box round the point that grows (×4) until the boundary is well inside it, as HATCH does. startSize: the first box's half size.
  */
 export function roomBoundary(doc, seed, wallFaces, startSize = 3000, key = "") {
-  const objs = doc.order.map((id) => doc.entities[id]).filter((e) => e && !NOT_BOUNDS.includes(e.type) && shown(doc, e) && onLevel(doc, e, key));
+  const objs = doc.order.map((id) => doc.entities[id]).filter((e) => e && !NOT_BOUNDS.includes(e.type) && !isSymbol(doc, e) && shown(doc, e) && onLevel(doc, e, key));
   const boxes = new Map(objs.map((e) => [e, E.bbox(e)]));
   const all = G.bboxOf([...wallFaces.flat(), ...objs.flatMap((e) => { const b = boxes.get(e); return b ? [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.maxY }] : []; })].concat([seed]));
   let last = { error: "No closed boundary was found around that point." };

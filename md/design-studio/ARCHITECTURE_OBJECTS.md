@@ -1,9 +1,10 @@
-# Mood Design Studio — architectural objects (Phase 7, batches 7a to 7d)
+# Mood Design Studio — architectural objects (Phase 7, batches 7a to 7e)
 
 **Date:** 2026-12-03. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
 their own properties, drawn on the same precision core as everything else (7a); curved walls, wall styles made of components,
 and materials (7b); floors and ceilings taken from rooms, the floor plan and the ceiling plan, and levels (storeys) (7c);
-furniture, lighting fixtures and electrical points from a symbol library (7d). The commands and the way they ask follow
+furniture, lighting fixtures and electrical points from a symbol library (7d); schedules of rooms, doors, windows and
+symbols that keep themselves up to date (7e). The commands and the way they ask follow
 AutoCAD Architecture.
 
 **Code:**
@@ -15,6 +16,7 @@ AutoCAD Architecture.
 - `screens/studio/levels.jsx`: the Levels dialog and the level box on the ribbon (7c).
 - `core/symbols.js`: the symbol library, its drawings and counts (7d).
 - `screens/studio/symbols.jsx`: the Symbol library dialog (7d).
+- `core/schedules.js`: schedules, what they list and how they follow the drawing (7e).
 - `core/entities.js`: the object types.
 - `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM; FLOOR, CEILING, LEVEL, RCP (7c).
 - `screens/studio/panels.jsx`: Properties.
@@ -23,11 +25,11 @@ AutoCAD Architecture.
 **Tests:**
 - `tests/studio_arch.test.mjs` (7 tests, values by hand), `tests/studio_arch2.test.mjs` (7 tests, 7b) and
   `tests/studio_arch3.test.mjs` (10 tests, 7c).
-- `tests/studio_symbols.test.mjs` (6 tests, 7d).
+- `tests/studio_symbols.test.mjs` (6 tests, 7d) and `tests/studio_schedules.test.mjs` (5 tests, 7e).
 - `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks), `dev/e2e_arch2.mjs` (43 checks, 7b), `dev/e2e_arch3.mjs` (44 checks, 7c) and
-  `dev/e2e_symbols.mjs` (21 checks, 7d).
-- The command sweep: 19 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c; SYMBOL, SYMCOUNT,
-  FURNITURE, LIGHTING, ELECTRICAL in 7d).
+  `dev/e2e_symbols.mjs` (21 checks, 7d) and `dev/e2e_schedules.mjs` (20 checks, 7e).
+- The command sweep: 20 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c; SYMBOL, SYMCOUNT,
+  FURNITURE, LIGHTING, ELECTRICAL in 7d; SCHEDULE in 7e).
 
 ## The objects
 
@@ -276,6 +278,42 @@ First raised to 3150.
 it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 125 and two lines; a wardrobe made 2400 wide is
 2400 across.
 
+## Schedules (7e)
+
+- **SCHEDULE** (Architecture tab › Schedules › Room / Door / Window schedule; Interior tab › Symbol schedule; AutoCAD
+  Architecture's SCHEDULEADD) asks what to list, which symbols (for a symbol schedule: all, furniture, lighting or
+  electrical), which levels (when the drawing has levels: the current one, or all), then the table's top-left corner. The
+  table is previewed at the cursor.
+- **What each lists:**
+
+  | Schedule | Columns | Rows |
+  |---|---|---|
+  | Rooms | No. · Room · Area · Perimeter · Floor · Ceiling | each room, by number (2 before 10) then name; a Total area row |
+  | Doors | Type · Width · Height · Number | each type and size once, with how many; largest first; Total |
+  | Windows | Type · Width · Height · Sill · Number | as doors, the sill too |
+  | Symbols | Room · Symbol · Number | each symbol size in each room (the room its insertion point is in, or "(not in a room)"); Total |
+
+  Floor is the room's floor finish with its FFL ("Vitrified tile 600 × 600 (FFL ±0.000)"); Ceiling the ceiling type with its
+  CH. Areas are written as the rooms write them (m² to 2 places, or sq ft); perimeters in metres to 2 places (or feet and
+  inches); sizes in whole millimetres (or the drawing's feet and inches). With every level, a Level column comes first.
+- **It keeps itself up to date**: a schedule is filled in again inside every edit that changes a room, wall, door, window,
+  floor, ceiling or symbol, the levels (a renamed level) or the units, so it is part of the same undo step: one Ctrl+Z puts
+  the drawing and the schedule back together. Its columns grow to fit their text (the title on one line); a column made
+  wider by its grip stays wider.
+- **It is a table:** it moves, rotates, scales, plots and explodes as any table, and goes into DXF as lines and text.
+  Properties shows what it lists, its symbols and levels (changed there), and **Keep up to date**: unticked, the schedule
+  stays as it is and its cells can be typed into (TABLEDIT); ticked again, it is filled in from the drawing. A schedule
+  that is kept up to date refuses TABLEDIT (its cells would be filled in again) and says why.
+- **On a level:** a schedule lists the objects on its own level (and those on every level); "All levels" lists everything.
+  Moving the table to another level (Properties › Level) makes it list that level.
+- **Fixed with it:** a room no longer takes a furniture symbol (or a table) for part of its boundary. Before, a room that
+  looked for its boundary again (a rename, a wall moved) shrank to the outline of a bed standing in it. Furniture never
+  bounds a space in AutoCAD Architecture either.
+
+**Checked by hand:** two rooms 2770 × 3770 = 10,442,900 mm² (10.44 m², perimeter 13.08 m), total 20,885,800 (20.89 m²); the
+partition moved 500 → 3270 × 3770 = 12.33 m² (14.08 m) and 2270 × 3770 = 8.56 m² (12.08 m); a wall across a room →
+1770 × 3770 = 6.67 m² (11.08 m); in feet and inches 10.44 m² = 112.4 sq ft and 13,080 mm = 42' 10 15/16".
+
 ## DXF, explode, plot
 
 - **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
@@ -296,9 +334,10 @@ it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 
   the join); AutoCAD Architecture's component priorities are not copied;
 - the product library (boards, laminates, hardware with suppliers and prices: spec §8) is a later phase; the materials here
   are the drawing's own list;
-- wiring between switches and lights, circuits and load (an electrical design tool), room schedules from the symbols;
+- wiring between switches and lights, circuits and load (an electrical design tool);
 - furniture linked to products and prices (the product library, Phase 9 with the Owner's rules);
-- room schedules and tags as separate objects;
+- door and window tags on the plan (a mark at each opening, matched to the schedule), room tags as separate objects; schedules
+  of walls, finishes by wall, or areas by AutoCAD Architecture's other rules (carpet / built-up);
 - reading AutoCAD Architecture objects from DWG / DXF.
 
 ## To check with the Owner
@@ -327,3 +366,5 @@ it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 
 - **Symbols (7d):** the drawings of the 38 symbols (the office may want its own block library instead, or IS 732 electrical
   symbols drawn its way), the furniture sizes, symbol sizes 250 (points) and 250 to 1200 (lights), lighting on ELECTRICAL when
   there is no LIGHTING layer.
+- **Schedules (7e):** the columns of each schedule; areas in m² and perimeters in metres; doors and windows counted by type
+  and size without marks (the office may want D1 / W1 marks and tags on the plan); the symbol schedule by room.
