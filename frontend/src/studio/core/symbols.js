@@ -171,6 +171,29 @@ export const SYMBOLS = [
   ...ELECTRICAL.map((s) => ({ ...s, cat: "electrical", base: "centre" })),
 ];
 export const symbolById = (id) => SYMBOLS.find((s) => s.id === id) || null;
+
+/**
+ * Electrical loads (7f), in watts, as the usual Indian practice counts them for a load calculation (to be confirmed by the
+ * Owner): LED downlight 12, spotlight 7, pendant 40, chandelier 100, wall light 20, LED strip 15 per metre, ceiling fan 75,
+ * exhaust fan 40, 6 A socket 100, 16 A power socket 1000, AC point 1500; switches, TV / data points and boards none. kind:
+ * light | fan | socket (6 A) | power (16 A, AC) | control (switches) | signal (TV, data) | board.
+ */
+export const LOADS = Object.freeze({
+  downlight: { w: 12, kind: "light" }, spotlight: { w: 7, kind: "light" }, pendant: { w: 40, kind: "light" }, chandelier: { w: 100, kind: "light" },
+  "wall-light": { w: 20, kind: "light" }, strip: { w: 15, perM: true, kind: "light" }, fan: { w: 75, kind: "fan" }, exhaust: { w: 40, kind: "fan" },
+  switch: { w: 0, kind: "control" }, "switch-2way": { w: 0, kind: "control" }, "socket-6a": { w: 100, kind: "socket" }, "socket-16a": { w: 1000, kind: "power" },
+  "tv-point": { w: 0, kind: "signal" }, "data-point": { w: 0, kind: "signal" }, "ac-point": { w: 1500, kind: "power" },
+  switchboard: { w: 0, kind: "board" }, db: { w: 0, kind: "board" },
+});
+/** A symbol's usual load in watts at its size (an LED strip by its length), or 0 (furniture). */
+export function symbolLoad(sym, params = {}) {
+  const l = LOADS[sym?.id];
+  if (!l) return 0;
+  return l.perM ? Math.round(l.w * ((params.w ?? sym.w) / 1000) * 10) / 10 : l.w;
+}
+export const loadKind = (sym) => LOADS[sym?.id]?.kind || null;
+/** Symbols wires connect to: light fittings and electrical points. */
+export const isWiredSymbol = (sym) => !!sym && (sym.cat === "lighting" || sym.cat === "electrical");
 /** A symbol by its id or its name (any case), or the only one whose name starts with what was typed. */
 export function findSymbol(text) {
   const t = String(text || "").trim().toLowerCase();

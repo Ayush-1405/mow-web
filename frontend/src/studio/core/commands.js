@@ -29,6 +29,7 @@ import { archLayer, roomGeom, wallFaces, roomAt, surfaceGeom, levelText } from "
 import * as LV from "./levels.js";
 import * as SY from "./symbols.js";
 import * as SC from "./schedules.js";
+import * as WR from "./wiring.js";
 import * as AS from "./archstyles.js";
 import { rectSelect } from "./snap.js";
 
@@ -45,7 +46,7 @@ export const DEFAULT_ALIASES = Object.freeze({
   B: "BLOCK", I: "INSERT", ATT: "ATTDEF", ATE: "ATTEDIT", D: "DIMSTYLE", DST: "DIMSTYLE", DDIM: "DIMSTYLE", ST: "STYLE",
   LO: "LAYOUT", MV: "MVIEW", PRINT: "PLOT", PR: "PROPERTIES", MO: "PROPERTIES", PROPS: "PROPERTIES", SET: "SETVAR",
   PO: "POINT", DIV: "DIVIDE", ME: "MEASURE", XL: "XLINE", DO: "DONUT", BO: "BOUNDARY", DR: "DRAWORDER",
-  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
+  G: "GROUP", MA: "MATCHPROP", PAINTER: "MATCHPROP", AL: "ALIGN", PE: "PEDIT", HE: "HATCHEDIT", WALLADD: "WALL", SLABADD: "FLOOR", FLOORADD: "FLOOR", CEILINGADD: "CEILING", LEVELSET: "LEVEL", SCHEDULEADD: "SCHEDULE", WIREADD: "WIRE", CIRCUITMANAGER: "CIRCUITS", MAT: "MATERIALS", MATBROWSEROPEN: "MATERIALS", DOORADD: "DOOR", WINDOWADD: "WINDOW", OPENINGADD: "OPENING", SPACEADD: "ROOM", COLUMNADD: "COLUMN", BEAMADD: "BEAM", TB: "TABLE", REG: "REGION", UNI: "UNION", SU: "SUBTRACT", IN: "INTERSECT",
   ED: "TEXTEDIT", DDEDIT: "TEXTEDIT",
 });
 
@@ -2172,11 +2173,11 @@ def("SYMCOUNT", "Count the furniture, light fittings and electrical points on th
 });
 
 const SCHED = { kind: "rooms", cat: null };
-def("SCHEDULE", "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted) or Symbols (in each room) on the current level, or on every level; it keeps itself up to date as the drawing changes.", function* (ctx) {
+def("SCHEDULE", "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted), Symbols (in each room) or Circuits (load, wiring, checks) on the current level, or on every level; it keeps itself up to date as the drawing changes.", function* (ctx) {
   const doc = ctx.drawing.doc;
-  const KINDS = { R: "rooms", D: "doors", W: "windows", S: "symbols" };
-  const k = yield { want: "value", kind: "option", prompt: "Schedule of", defaultText: { rooms: "Rooms", doors: "Doors", windows: "Windows", symbols: "Symbols" }[SCHED.kind], allowNone: true,
-    options: [opt("R", "Rooms"), opt("D", "Doors"), opt("W", "Windows"), opt("S", "Symbols")] };
+  const KINDS = { R: "rooms", D: "doors", W: "windows", S: "symbols", C: "circuits" };
+  const k = yield { want: "value", kind: "option", prompt: "Schedule of", defaultText: { rooms: "Rooms", doors: "Doors", windows: "Windows", symbols: "Symbols", circuits: "Circuits" }[SCHED.kind], allowNone: true,
+    options: [opt("R", "Rooms"), opt("D", "Doors"), opt("W", "Windows"), opt("S", "Symbols"), opt("C", "Circuits")] };
   const kind = k.none ? SCHED.kind : KINDS[k.option?.key];
   if (!kind) return;
   SCHED.kind = kind;
@@ -2198,6 +2199,76 @@ def("SCHEDULE", "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a tab
   if (!p.point) return;
   const t = addEntity(ctx, SC.SCHEDULE_TITLES[kind], make(p.point));
   if (t) { const e = ctx.drawing.get(typeof t === "string" ? t : t.id); if (e) ctx.message(`${e.cells[0][0]}: ${Math.max(0, e.rows.length - 2)} row(s). It keeps itself up to date; Properties › Keep up to date turns that off.`); }
+});
+
+/** WIRE's settings, kept for the next time: the circuit new wires are on, arcs or straight. */
+const WIRE = { circuit: null, straight: false };
+export const WIRE_BULGE = 0.3;
+def("WIRE", "Draw wiring (as AutoCAD MEP's WIRE): click a switch, light fitting or point, then each one the wiring goes on to; a wire joined to a symbol follows it. Circuit names the circuit (C1, C2 …; a circuit schedule adds them up); Arc or Straight; Undo.", function* (ctx) {
+  const tol = ctx.view.pickTolerance?.() ?? 1;
+  const at = (p) => WR.symbolAt(ctx.drawing.doc, p, tol, (e) => ctx.drawing.isEditable(e));
+  const layer = archLayer(ctx.drawing.doc, "wire");
+  const made = [];
+  let prev = null;
+  // a wire to a light fitting is shown where the light is: in the ceiling plan (between points, in both plans)
+  const inCeiling = (id) => !!id && ctx.drawing.get(id)?.plan === "ceiling";
+  const wire = (a, b, from, to) => ({ type: "wire", layer, a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, bulge: WIRE.straight ? 0 : WIRE_BULGE,
+    ...(from ? { from } : {}), ...(to ? { to } : {}), ...(WIRE.circuit ? { circuit: WIRE.circuit } : {}), ...(inCeiling(from) || inCeiling(to) ? { plan: "ceiling" } : {}) });
+  ctx.message(`Circuit: ${WIRE.circuit || "none"}; ${WIRE.straight ? "straight" : "arcs"}.`);
+  for (;;) {
+    const options = [opt("C", "Circuit"), opt(WIRE.straight ? "A" : "S", WIRE.straight ? "Arc" : "Straight"), ...(made.length ? [opt("U", "Undo")] : [])];
+    const r = yield { want: "point", prompt: prev ? "Next light, switch or point" : "Start at a switch, light or point", options, allowNone: true,
+      ...(prev ? { base: prev.p, preview: (q) => { const s = at(q), b = s ? s.p : q; return G.dist(prev.p, b) > 1e-6 ? [wire(prev.p, b)] : []; } } : {}) };
+    if (r.none) break;
+    const k = r.option?.key;
+    if (k === "C") {
+      const v = yield { want: "value", kind: "text", prompt: "Circuit name (. for none)", defaultText: WIRE.circuit || "C1", allowNone: true };
+      if (v.none) continue;
+      const t = String(v.value ?? "").trim();
+      if (t === ".") { WIRE.circuit = null; ctx.message("New wires are on no circuit."); continue; }
+      const err = WR.circuitNameError(t);
+      if (err) { ctx.message(err); continue; }
+      WIRE.circuit = t; ctx.message(`New wires are on circuit ${t}.`);
+      continue;
+    }
+    if (k === "A" || k === "S") { WIRE.straight = k === "S"; continue; }
+    if (k === "U") {
+      const id = made.pop();
+      const w = ctx.drawing.get(id);
+      try { ctx.drawing.transact("Undo wire", (tx) => tx.remove(id)); } catch (err) { ctx.message(err.message); }
+      prev = w ? { p: w.a, id: w.from } : null;
+      continue;
+    }
+    if (!r.point) break;
+    const s = at(r.point);
+    const p = s ? { x: s.p.x, y: s.p.y } : r.point;
+    if (!prev) {
+      prev = { p, id: s?.id };
+      ctx.message(s ? `From ${WR.wiredSymbol(s).def.name}.` : "That is not on a light or a point: the wiring starts at the point clicked.");
+      continue;
+    }
+    if (G.dist(prev.p, p) <= 1e-6) { ctx.message("That is where the wire starts."); continue; }
+    const made1 = addEntity(ctx, "Wire", wire(prev.p, p, prev.id, s?.id));
+    if (!made1) continue;
+    made.push(made1.id);
+    prev = { p, id: s?.id };
+  }
+  if (made.length) ctx.message(`${made.length} wire${made.length === 1 ? "" : "s"}${WIRE.circuit ? ` on circuit ${WIRE.circuit}` : ""}.`);
+});
+def("CIRCUITS", "List the circuits (as AutoCAD MEP's circuit report): for each, its lights, fans, sockets and power points, its load and the length of its wiring, with the IS 732 checks (a lighting circuit up to 10 points and 800 W; a power circuit up to 2 power points); Table places a circuit schedule.", function* (ctx) {
+  const doc = ctx.drawing.doc, cur = LV.currentLevel(doc);
+  const list = WR.circuitsOf(doc, (e) => !cur || !e.level || e.level === cur.id);
+  if (!list.length) { ctx.message(`There are no wires${cur ? ` on ${cur.name}` : ""}. Draw them with WIRE.`); return; }
+  for (const c of list) {
+    ctx.message(`${c.name}: ${c.lights} light${c.lights === 1 ? "" : "s"}, ${c.fans} fan${c.fans === 1 ? "" : "s"}, ${c.sockets} socket${c.sockets === 1 ? "" : "s"}, ${c.power} power point${c.power === 1 ? "" : "s"}; ${c.load} W; wiring ${formatLength(c.length, ctx.units())}${c.notes.length ? ` — check: ${c.notes.join("; ")}` : ""}.`);
+  }
+  const t = yield { want: "value", kind: "option", prompt: "Place them as a table", options: [opt("T", "Table")], allowNone: true };
+  if (t.none || t.option?.key !== "T") return;
+  const tp = newTextProps(doc), h = tp.h > 0 ? tp.h : textSizeOf(doc);
+  const make = (p) => SC.newSchedule(ctx.drawing.doc, { kind: "circuits", p, h, style: tp.style, level: cur?.id });
+  const p = yield { want: "point", prompt: "Specify insertion point (top-left corner)", allowNone: true, preview: (q) => [make(q)] };
+  if (!p.point) return;
+  addEntity(ctx, SC.SCHEDULE_TITLES.circuits, make(p.point));
 });
 
 // ------------------------------------------------------------------ double-click editors (batch D): hatches and attributes
@@ -2392,6 +2463,13 @@ function rehost(tx, pairs) {
     if ((src.type === "floor" || src.type === "ceiling") && src.room) {
       if (made.has(src.room)) tx.update({ ...add, room: made.get(src.room).id });
       else { const { room: _r, ...rest } = add; tx.update(rest); }
+      continue;
+    }
+    // wires (7f) copied with their lights and points join the copies; an end whose symbol was not copied lets go
+    if (src.type === "wire" && (src.from || src.to)) {
+      const { from: _f, to: _t, ...rest } = add;
+      const f = src.from && made.get(src.from), t = src.to && made.get(src.to);
+      tx.update({ ...rest, ...(f ? { from: f.id } : {}), ...(t ? { to: t.id } : {}) });
       continue;
     }
     if (src.type !== "opening" || !made.has(src.wall)) continue;

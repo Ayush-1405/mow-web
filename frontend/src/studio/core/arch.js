@@ -17,6 +17,8 @@
 //              off (finished floor level above its level), angle (pattern angle), from: corner|centre (where the pattern
 //              starts), p (label point), h (label height), label (false: no label) — worked out (core/archupdate.js):
 //              geom { pattern, scale, def?, area, text: [label lines] } }  (7c)
+//   wire     { a, b, bulge (an arc: as a polyline's; 0 straight), from?, to? (the light fittings / electrical points it joins:
+//              their ids; its ends follow them), circuit? (its circuit's name, e.g. "C1") }  (7f, core/wiring.js)
 //   ceiling  { loops, room?, kind: slab|gypsum|pop|grid, ch (ceiling height above its level), material, gx, gy (grid size),
 //              angle, from, p, h, label — geom as a floor's }  (7c)
 // Any of them may be on a level (entity.level, core/levels.js): walls join, and rooms find their boundaries, on their own
@@ -31,7 +33,7 @@
 import * as G from "./geom.js";
 import * as R from "./region.js";
 
-export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling"];
+export const ARCH_TYPES = ["wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire"];
 export const WALL_DEFAULTS = Object.freeze({ t: 230, h: 3000, base: 0, just: "center" });     // a 9-inch brick wall, 3 m high
 export const OPENING_DEFAULTS = Object.freeze({
   door: { w: 900, h: 2100, sill: 0, style: "single", frame: 40 },
@@ -43,7 +45,7 @@ export const WINDOW_STYLES = ["casement", "sliding", "fixed"];
 export const JUSTIFY = ["center", "left", "right"];
 /** Layers new objects go on: the first of these the drawing has (office standard, then the default set), else the current one. */
 export const LAYER_FOR = { wall: ["WALL"], door: ["DOOR", "DOOR WINDOW"], window: ["WINDOW", "DOOR WINDOW"], opening: ["WALL"],
-  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"] };
+  column: ["COLUMN", "WALL"], beam: ["BEAM", "CEILING", "WALL"], room: ["ROOM", "TEXT"], floor: ["FLOORING", "FLOOR"], ceiling: ["CEILING"], wire: ["ELECTRICAL"] };
 /** A new floor: vitrified tiles 600 × 600 on a 50 mm build-up (tile and bedding), at its level's floor. */
 export const FLOOR_DEFAULTS = Object.freeze({ finish: "Vitrified tile 600 × 600", ft: 50, off: 0, angle: 0, from: "corner", h: 150 });
 /** Ceiling types: the bare slab, false ceilings (gypsum board or plaster of Paris), and a lay-in grid. */
@@ -509,6 +511,30 @@ export function beamParts(e) {
   if (!(L > 0)) return [];
   const n = G.mul(left(G.mul(d, 1 / L)), e.w / 2);
   return [seg(props, G.add(e.a, n), G.add(e.b, n)), seg(props, G.sub(e.a, n), G.sub(e.b, n))];
+}
+
+/** A wire (7f): an arc (dashed, as concealed wiring is drawn) or a straight line between its ends. */
+export function wireParts(e) {
+  const props = { layer: e.layer, color: e.color ?? null, linetype: e.linetype ?? "dashed", lineweight: e.lineweight ?? null };
+  if (!(G.dist(e.a, e.b) > 1e-9)) return [];
+  const b = e.bulge || 0;
+  if (Math.abs(b) < 1e-9) return [seg(props, e.a, e.b)];
+  const k = G.bulgeArc(e.a, e.b, b);
+  return [{ ...props, type: "arc", c: k.c, r: k.r, a0: k.a0, a1: k.a1 }];
+}
+/** A wire's length along its arc (or line). */
+export function wireLength(e) {
+  const c = G.dist(e.a, e.b), b = e.bulge || 0;
+  if (Math.abs(b) < 1e-9) return c;
+  const th = 4 * Math.atan(Math.abs(b));
+  return (c / (2 * Math.sin(th / 2))) * th;
+}
+/** The middle of a wire's arc (its grip). */
+export function wireMid(e) {
+  const m = G.mid(e.a, e.b), d = G.sub(e.b, e.a), L = G.len(d);
+  if (!(L > 0)) return m;
+  const s = (L / 2) * (e.bulge || 0);            // sagitta: + on the right of a → b
+  return { x: m.x + (d.y / L) * s, y: m.y - (d.x / L) * s };
 }
 
 /** The part of a line through points (a polyline) inside any of the polygons: the runs inside, as point lists. */

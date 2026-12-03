@@ -1,10 +1,10 @@
-# Mood Design Studio — architectural objects (Phase 7, batches 7a to 7e)
+# Mood Design Studio — architectural objects (Phase 7, batches 7a to 7f)
 
 **Date:** 2026-12-03. Phase 7 (spec §3 and §4): walls, doors, windows, openings, rooms, columns and beams as real objects with
 their own properties, drawn on the same precision core as everything else (7a); curved walls, wall styles made of components,
 and materials (7b); floors and ceilings taken from rooms, the floor plan and the ceiling plan, and levels (storeys) (7c);
 furniture, lighting fixtures and electrical points from a symbol library (7d); schedules of rooms, doors, windows and
-symbols that keep themselves up to date (7e). The commands and the way they ask follow
+symbols that keep themselves up to date (7e); wiring and circuits (7f). The commands and the way they ask follow
 AutoCAD Architecture.
 
 **Code:**
@@ -17,6 +17,7 @@ AutoCAD Architecture.
 - `core/symbols.js`: the symbol library, its drawings and counts (7d).
 - `screens/studio/symbols.jsx`: the Symbol library dialog (7d).
 - `core/schedules.js`: schedules, what they list and how they follow the drawing (7e).
+- `core/wiring.js`: wires following their symbols, circuits, loads and the IS 732 checks (7f).
 - `core/entities.js`: the object types.
 - `core/commands.js`: WALL, DOOR, WINDOW, OPENING, ROOM, COLUMN, BEAM; FLOOR, CEILING, LEVEL, RCP (7c).
 - `screens/studio/panels.jsx`: Properties.
@@ -25,11 +26,13 @@ AutoCAD Architecture.
 **Tests:**
 - `tests/studio_arch.test.mjs` (7 tests, values by hand), `tests/studio_arch2.test.mjs` (7 tests, 7b) and
   `tests/studio_arch3.test.mjs` (10 tests, 7c).
-- `tests/studio_symbols.test.mjs` (6 tests, 7d) and `tests/studio_schedules.test.mjs` (5 tests, 7e).
+- `tests/studio_symbols.test.mjs` (6 tests, 7d) `tests/studio_schedules.test.mjs` (5 tests, 7e) and
+  `tests/studio_wiring.test.mjs` (5 tests, 7f).
 - `dev/e2e_arch.mjs` (Edge, 29 checks, real clicks), `dev/e2e_arch2.mjs` (43 checks, 7b), `dev/e2e_arch3.mjs` (44 checks, 7c) and
-  `dev/e2e_symbols.mjs` (21 checks, 7d) and `dev/e2e_schedules.mjs` (20 checks, 7e).
-- The command sweep: 20 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c; SYMBOL, SYMCOUNT,
-  FURNITURE, LIGHTING, ELECTRICAL in 7d; SCHEDULE in 7e).
+  `dev/e2e_symbols.mjs` (21 checks, 7d) `dev/e2e_schedules.mjs` (20 checks, 7e) and
+  `dev/e2e_wiring.mjs` (17 checks, 7f).
+- The command sweep: 22 new commands (WALLSTYLE and MATERIALS in 7b; FLOOR, CEILING, LEVEL, RCP, LEVELS in 7c; SYMBOL, SYMCOUNT,
+  FURNITURE, LIGHTING, ELECTRICAL in 7d; SCHEDULE in 7e; WIRE, CIRCUITS in 7f).
 
 ## The objects
 
@@ -314,6 +317,49 @@ it spans 1050 … 3000 by −900 … 900; a downlight 250 is a circle of radius 
 partition moved 500 → 3270 × 3770 = 12.33 m² (14.08 m) and 2270 × 3770 = 8.56 m² (12.08 m); a wall across a room →
 1770 × 3770 = 6.67 m² (11.08 m); in feet and inches 10.44 m² = 112.4 sq ft and 13,080 mm = 42' 10 15/16".
 
+## Wiring and circuits (7f)
+
+- **WIRE** (Interior tab › Wiring › Wire; AutoCAD MEP's WIRE): click a switch, a light fitting or a point, then each one the
+  wiring goes on to; Enter ends. A click anywhere on a symbol (inside its extents) joins the wire to the symbol's centre; a
+  click elsewhere starts or ends the wire at that point. Options: **Circuit** (the name new wires carry, C1, C2 …; "." for
+  none), **Arc** / **Straight**, **Undo** (the last wire). The settings are kept for the next time. A wire is drawn as a dashed
+  arc (bulge 0.3, bending to the right of its way, the way concealed wiring is drawn on an electrical layout) or a straight
+  dashed line, on ELECTRICAL.
+- **Wires follow their symbols**, in the same undo step: a light moved, dragged by its grip, rotated or moved with MOVE takes
+  its wires' ends with it. A symbol erased lets its wires' ends go (they stay where they were). A wire's end grip dragged away
+  lets go of that end. Its middle grip bends it through the point (up to a half circle). Lights and wires copied together
+  are joined in the copy. A wire copied alone is joined to nothing.
+- **Plans:** a wire that joins a light fitting is shown with it, in the ceiling plan. Wires between switches, sockets and
+  boards are shown in both plans.
+- **Circuits** are named on the wires: a circuit is the wires that carry its name and the symbols they join. Each light
+  fitting and point has a **load** in watts. The usual value comes from the library, and Properties › Load (W) changes it for one
+  symbol (Properties also shows its circuit):
+
+  | Symbol | Load (W) | Counted as |
+  |---|---|---|
+  | Downlight, spotlight, pendant, chandelier, wall light | 12, 7, 40, 100, 20 | light |
+  | LED strip / cove light | 15 per metre | light |
+  | Ceiling fan, exhaust fan | 75, 40 | fan |
+  | Socket 6 A | 100 | socket |
+  | Power socket 16 A, AC point | 1000, 1500 | power point |
+  | Switches, TV / data points, switchboard, distribution board | 0 | — |
+
+- **CIRCUITS** (Interior › Wiring › Circuits) lists each circuit on the current level: lights, fans, sockets, power points,
+  its load and the length of its wiring, with the checks of IS 732 / the CPWD specification for final sub-circuits:
+  - a lighting circuit has at most 10 points (lights, fans, 6 A sockets) and 800 W;
+  - a power circuit has at most 2 power points.
+
+  Table places a **circuit schedule** (also SCHEDULE › Circuits; Interior › Wiring › Circuit schedule): Circuit · Lights ·
+  Fans · Sockets · Power · Load · Wire (m) · Check, with a total, kept up to date like every schedule.
+- **Properties of a wire:** its circuit (typed), its shape (Arc / Straight), the symbols it joins, its length.
+- **DXF:** a wire goes out as the dashed arc or line it draws, on ELECTRICAL. AutoCAD MEP's own wire objects need its classes,
+  which a plain DXF cannot carry. The export report says so.
+
+**Checked by hand:** a 1000 mm wire with bulge 0.3 turns 4 atan 0.3 = 1.165829 rad, is 1000 × 1.058961 = 1058.96 long, and
+its middle stands 150 to the right of its way; the run switch → three downlights → fan is (√2 + 1 + 1 + √5) × 1000 × 1.058961
+= 5983.42 mm; three downlights and a fan are 3 × 12 + 75 = 111 W; three 16 A sockets on one circuit are 3000 W and fail the
+two-power-point check; eleven downlights on one circuit fail the ten-point check.
+
 ## DXF, explode, plot
 
 - **DXF:** walls, doors, windows, rooms, columns and beams go out as what they draw (lines, arcs, polylines, hatches, text) on their layers. A curved wall's faces are ARCs; a style's component lines and hatches go out too. AutoCAD Architecture's own objects need its classes, which a plain DXF cannot carry. The export report says so.
@@ -334,7 +380,8 @@ partition moved 500 → 3270 × 3770 = 12.33 m² (14.08 m) and 2270 × 3770 = 8.
   the join); AutoCAD Architecture's component priorities are not copied;
 - the product library (boards, laminates, hardware with suppliers and prices: spec §8) is a later phase; the materials here
   are the drawing's own list;
-- wiring between switches and lights, circuits and load (an electrical design tool);
+- which switch works which light (switching legs), conduit routes and sizes, cable sizes, voltage drop and the distribution
+  board's phase balance (an electrical design tool); wires stop at a symbol's centre, not at its outline;
 - furniture linked to products and prices (the product library, Phase 9 with the Owner's rules);
 - door and window tags on the plan (a mark at each opening, matched to the schedule), room tags as separate objects; schedules
   of walls, finishes by wall, or areas by AutoCAD Architecture's other rules (carpet / built-up);
@@ -368,3 +415,6 @@ partition moved 500 → 3270 × 3770 = 12.33 m² (14.08 m) and 2270 × 3770 = 8.
   there is no LIGHTING layer.
 - **Schedules (7e):** the columns of each schedule; areas in m² and perimeters in metres; doors and windows counted by type
   and size without marks (the office may want D1 / W1 marks and tags on the plan); the symbol schedule by room.
+- **Wiring (7f):** the loads per point (12 W downlight, 75 W fan, 100 W 6 A socket, 1000 W 16 A socket, 1500 W AC point),
+  the IS 732 / CPWD checks (10 points and 800 W per lighting circuit, 2 power points per power circuit), dashed arcs for
+  wiring, wires to the symbols' centres.

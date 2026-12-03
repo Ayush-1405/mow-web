@@ -38,7 +38,7 @@ import { localAttdef, validAo } from "./attribs.js";
 import * as AR from "./arch.js";
 import { DEFAULT_UNIT_SETTINGS, MM_PER, formatLength } from "./units.js";
 
-export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling"];
+export const ENTITY_TYPES = ["line", "polyline", "circle", "arc", "text", "dim", "ellipse", "spline", "hatch", "leader", "insert", "attdef", "point", "xline", "ray", "wipeout", "table", "region", "wall", "opening", "room", "column", "beam", "floor", "ceiling", "wire"];
 /** Half-length used for construction lines (XLINE / RAY) when they meet other objects: 100 km, far beyond any drawing. */
 export const INFINITE = 1e8;
 /** Objects with no end: zoom extents and drawing extents leave them out (as AutoCAD does). */
@@ -208,7 +208,7 @@ export function pieces(e) {
     case "insert": return insertChildren(e).flatMap(pieces);
     case "table": return tableChildren(e).filter((k) => k.type === "line").flatMap(pieces);
     case "region": return regionChildren(e).flatMap(pieces);
-    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": return archParts(e).flatMap(pieces);
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": return archParts(e).flatMap(pieces);
     case "ellipse": case "spline": { const pts = curvePoints(e); const out = []; for (let i = 1; i < pts.length; i++) out.push({ k: "seg", a: pts[i - 1], b: pts[i] }); return out; }
     case "xline": case "ray": return [farSeg(e)];
     case "wipeout": return wipeSegs(e);
@@ -1062,7 +1062,7 @@ const T = {
     valid: (e) => typeof e.block === "string" && !!getBlock(e.block) && finPt(e.p) && fin(e.s ?? 1) && (e.s ?? 1) > 0 && fin(e.rot ?? 0)
       && (e.flip === undefined || typeof e.flip === "boolean")
       && (e.attrs === undefined || (e.attrs && typeof e.attrs === "object" && Object.values(e.attrs).every((v) => typeof v === "string" && v.length <= 1000)))
-      && validAo(e.ao),
+      && validAo(e.ao) && (e.load === undefined || (fin(e.load) && e.load >= 0 && e.load <= 1e6)),
   },
   // ---- architectural objects (core/arch.js): drawn as their parts; geom is worked out by core/archupdate.js
   wall: {
@@ -1159,6 +1159,23 @@ const T = {
     transform: (e, m) => ({ ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), w: e.w * G.mUniformScale(m) }),
     length: (e) => G.dist(e.a, e.b),
     valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.w) && e.w > 0 && fin(e.depth ?? 450) && (e.depth ?? 450) > 0 && fin(e.el ?? 2700),
+  },
+  // a wire (7f): its ends (each dropped from the symbol it was joined to when dragged), the middle of its arc (its bulge)
+  wire: {
+    label: "Wire",
+    ...archShape(),
+    snaps: (e) => [{ type: "endpoint", point: e.a }, { type: "endpoint", point: e.b }, { type: "midpoint", point: AR.wireMid(e) }],
+    grips: (e) => [e.a, AR.wireMid(e), e.b],
+    moveGrip: (e, i, p) => {
+      if (i === 1) { const k = AR.bulgeThrough(e.a, p, e.b); return k === null ? e : { ...e, bulge: Math.max(-1, Math.min(1, k)) }; }     // through p, up to a half circle
+      const { from, to, ...rest } = e;
+      return i === 0 ? { ...rest, ...(to ? { to } : {}), a: cp(p) } : { ...rest, ...(from ? { from } : {}), b: cp(p) };
+    },
+    transform: (e, m) => ({ ...e, a: G.mApply(m, e.a), b: G.mApply(m, e.b), ...(G.mDet(m) < 0 ? { bulge: -(e.bulge || 0) } : {}) }),
+    length: (e) => AR.wireLength(e),
+    valid: (e) => finPt(e.a) && finPt(e.b) && G.dist(e.a, e.b) > 1e-6 && fin(e.bulge ?? 0) && Math.abs(e.bulge ?? 0) <= 1
+      && [e.from, e.to].every((x) => x === undefined || (typeof x === "string" && x.length > 0 && x.length <= 64))
+      && (e.circuit === undefined || (typeof e.circuit === "string" && e.circuit.length > 0 && e.circuit.length <= 32)),
   },
   floor: surfaceType("Floor", (e) => typeof e.finish === "string" && e.finish.length <= 255 && fin(e.ft ?? 0) && (e.ft ?? 0) >= 0 && (e.ft ?? 0) <= 10000
     && fin(e.off ?? 0) && Math.abs(e.off ?? 0) <= 100000),
@@ -1303,7 +1320,7 @@ const T = {
 //   merges: [{ r, c, rs, cs }], aligns: [[code | null]], style }. Rows grow to fit their text (wrapped to the column width).
 export const TABLE_LIMITS = { rows: 1000, cols: 100, text: 2000 };
 /** Schedules (core/schedules.js, Phase 7e): a table may list the drawing's rooms, doors, windows or symbols. */
-export const SCHEDULE_KINDS = ["rooms", "doors", "windows", "symbols"];
+export const SCHEDULE_KINDS = ["rooms", "doors", "windows", "symbols", "circuits"];
 export const SCHEDULE_CATS = ["furniture", "lighting", "electrical"];
 /** table.schedule as it may be stored: { kind, cat? (symbols), all?: true, follow?: false } and nothing else. */
 export function validSchedule(s) {
@@ -1456,7 +1473,7 @@ export function partsOf(e) {
   return null;
 }
 const AKIDS = new WeakMap();
-const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts };
+const ARCH_PARTS = { wall: AR.wallParts, opening: AR.openingParts, room: AR.roomParts, column: AR.columnParts, beam: AR.beamParts, floor: AR.floorParts, ceiling: AR.ceilingParts, wire: AR.wireParts };
 /** What an architectural object draws (walls: their joined edges; doors and windows: their plan symbol; rooms: boundary and label). */
 export function archParts(e) {
   const hit = AKIDS.get(e);
@@ -1490,7 +1507,7 @@ export function selectShape(e) {
       return { pieces: [dot(e.p), ...kids.flatMap((s) => s.pieces)], ...(areas.length ? { area: (p) => areas.some((s) => s.area(p)) } : {}) };
     }
     case "xline": case "ray": return { pieces: pieces(e), endless: true };
-    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": {
+    case "wall": case "opening": case "room": case "column": case "beam": case "floor": case "ceiling": case "wire": {
       const kids = archParts(e).map(selectShape), areas = kids.filter((k) => k.area);
       const body = e.type === "wall" ? (e.geom?.body || []) : [];
       return { pieces: kids.flatMap((k) => k.pieces), ...(areas.length || body.length ? { area: (p) => areas.some((k) => k.area(p)) || body.some((pts) => G.pointInPolygon(p, pts)) } : {}) };

@@ -118,6 +118,7 @@ export const RIBBON = [
   { tab: "Interior", groups: [
     { name: "Place", tools: [{ label: "Furniture", a: "cmd:FURNITURE", icon: "furniture", key: "FURNITURE", big: true }, { label: "Lighting", a: "cmd:LIGHTING", icon: "lighting", key: "LIGHTING" }, { label: "Electrical", a: "cmd:ELECTRICAL", icon: "electrical", key: "ELECTRICAL" }] },
     { name: "Plans", tools: [{ label: "Floor plan", a: "cmd:RCP F", icon: "floorplan", toggle: "floorplan" }, { label: "Ceiling plan", a: "cmd:RCP C", icon: "rcp", toggle: "rcp" }] },
+    { name: "Wiring", tools: [{ label: "Wire", a: "cmd:WIRE", icon: "wire", key: "WIRE", big: true }, { label: "Circuits", a: "cmd:CIRCUITS", icon: "circuits", key: "CIRCUITS" }, { label: "Circuit schedule", a: "cmd:SCHEDULE C", icon: "schedule" }] },
     { name: "Count", tools: [{ label: "Symbol count", a: "cmd:SYMCOUNT", icon: "count", key: "SYMCOUNT" }, { label: "Symbol schedule", a: "cmd:SCHEDULE S", icon: "schedule" }] },
   ] },
   { tab: "Furniture", groups: [{ name: "Engineer", tools: [P("Panel", 7), P("Parametric template", 7), P("Hardware", 7)] }] },

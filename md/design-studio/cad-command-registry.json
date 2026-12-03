@@ -2,12 +2,12 @@
   "summary": {
     "generated": "2026-12-03",
     "referenceCommands": 296,
-    "applicable": 303,
+    "applicable": 305,
     "excluded": 16,
-    "verified": 139,
+    "verified": 141,
     "implementedUnverified": 2,
     "notStarted": 162,
-    "verifiedCoveragePercent": 45.9,
+    "verifiedCoveragePercent": 46.2,
     "method": "Statuses are computed by dev/build_command_registry.mjs from the engine's command list and the test files; see the file header."
   },
   "commands": [
@@ -131,6 +131,7 @@
           "dev/e2e_schedules.mjs",
           "dev/e2e_studio.mjs",
           "dev/e2e_table_region.mjs",
+          "dev/e2e_wiring.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -765,6 +766,7 @@
           "tests/studio_arch.test.mjs",
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -799,6 +801,7 @@
           "tests/studio_edit_more.test.mjs",
           "tests/studio_select.test.mjs",
           "tests/studio_sysvars.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -1158,6 +1161,7 @@
           "tests/studio_arch3.test.mjs",
           "tests/studio_symbols.test.mjs",
           "tests/studio_table_region.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -2061,6 +2065,7 @@
           "dev/e2e_arch3.mjs",
           "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
+          "dev/e2e_wiring.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6323,6 +6328,7 @@
           "tests/studio_arch2.test.mjs",
           "tests/studio_arch3.test.mjs",
           "tests/studio_schedules.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
@@ -6578,9 +6584,11 @@
         "unit": [
           "tests/studio_arch3.test.mjs",
           "tests/studio_symbols.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
+          "dev/e2e_wiring.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6601,11 +6609,13 @@
         "unit": [
           "tests/studio_schedules.test.mjs",
           "tests/studio_symbols.test.mjs",
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
           "dev/e2e_schedules.mjs",
           "dev/e2e_symbols.mjs",
+          "dev/e2e_wiring.mjs",
           "dev/e2e_command_sweep.mjs"
         ]
       }
@@ -6644,11 +6654,60 @@
       "status": "VERIFIED_WORKING",
       "equivalent": null,
       "exclusionReason": null,
-      "help": "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted) or Symbols (in each room) on the current level, or on every level; it keeps itself up to date as the drawing changes.",
+      "help": "Place a schedule (as AutoCAD Architecture's SCHEDULEADD): a table of the Rooms (area, perimeter, floor, ceiling), Doors, Windows (type and size, counted), Symbols (in each room) or Circuits (load, wiring, checks) on the current level, or on every level; it keeps itself up to date as the drawing changes.",
       "undo": "one undo step per committed change",
       "evidence": {
         "unit": [
           "tests/studio_schedules.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "WIRE",
+      "autocadAliases": [],
+      "studioCommand": "WIRE",
+      "studioAliases": [
+        "WIREADD"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "Draw wiring (as AutoCAD MEP's WIRE): click a switch, light fitting or point, then each one the wiring goes on to; a wire joined to a symbol follows it. Circuit names the circuit (C1, C2 …; a circuit schedule adds them up); Arc or Straight; Undo.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_wiring.test.mjs",
+          "tests/studio_command_sweep.test.mjs"
+        ],
+        "browser": [
+          "dev/e2e_wiring.mjs",
+          "dev/e2e_command_sweep.mjs"
+        ]
+      }
+    },
+    {
+      "command": "CIRCUITS",
+      "autocadAliases": [],
+      "studioCommand": "CIRCUITS",
+      "studioAliases": [
+        "CIRCUITMANAGER"
+      ],
+      "category": "Studio",
+      "specSection": null,
+      "status": "VERIFIED_WORKING",
+      "equivalent": null,
+      "exclusionReason": null,
+      "help": "List the circuits (as AutoCAD MEP's circuit report): for each, its lights, fans, sockets and power points, its load and the length of its wiring, with the IS 732 checks (a lighting circuit up to 10 points and 800 W; a power circuit up to 2 power points); Table places a circuit schedule.",
+      "undo": "one undo step per committed change",
+      "evidence": {
+        "unit": [
+          "tests/studio_wiring.test.mjs",
           "tests/studio_command_sweep.test.mjs"
         ],
         "browser": [
