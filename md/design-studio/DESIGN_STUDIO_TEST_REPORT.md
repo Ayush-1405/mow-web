@@ -609,3 +609,16 @@ Not verified: the heights with the Owner; furniture against a curved wall; a com
 | Looked at by eye | The section drawing: grey cut walls, the window beyond, the title. After Flip: the door in the near room, the floor strip on the other side. Four interior elevations in a row. |
 
 Not verified: a real flat drawn as walls (8d); curved walls in a section; Firefox and Safari.
+
+## 41. Phase 8c: export for rendering (glTF) (added 2026-12-03)
+
+| Suite | Result |
+|---|---|
+| `tests/studio_gltf.test.mjs` (6 tests). The house as a .glb: valid glTF 2.0; walls at x ±3.115, y 0 … 3, z ±2.115 m; their volume from the file's triangles is 16.4013 m³ (= 5,467,100 mm² × 3000), and it is positive, so the axes are turned, not mirrored. A Queen bed at x −2.75 … −1.25, z −0.95 … 1, 1 m high, as one object of 3 primitives named after its block. Materials named Cement plaster and Vitrified tile 600 × 600; #cfc8b8 → linear 0.6240, 0.5776, 0.4793 (sRGB → linear checked at 0, 1, below and above the knee); the downlight glows; one material per name and colour. three.js's GLTFLoader opens the file with the same groups, size and 9 meshes. An empty model gives a valid empty file. Ceilings and furniture can be left out. 100 walls with 50 doors: 2000 triangles, 189 KB, 72 bytes a triangle | 6 / 6 pass |
+| All node tests | 621: 616 pass, 5 TODO, 0 fail |
+| `dev/e2e_gltf.mjs`: Export glTF on 3D Modeling and Output (both fit) and in the File menu. GLTFOUT → the browser saves "Harness plan.glb", and the command line reports 9 objects. The file read back: Walls 5, Floors 1, Ceilings 1, Furniture 1, Light fittings 1; the floor's material by name; the light glows. Opened by three.js: 6.23 × 3.05 × 4.23 m, centred; the bed where it is in the plan. The 3D view's Export glTF with furniture off → walls and floor only | 9 / 9 pass |
+| Command sweep | GLTFOUT added (148 scenarios). The browser checks an asynchronous export's on-screen result for up to 15 s |
+| Full browser suite (32 suites) | 840 checks, all pass; samples 1–4: 11 / 11 each |
+| Found by the browser test | A second export of the same name overwrites the first in the download folder. The test now looks for a newly written file, not a new name |
+
+Not verified: the file opened in Blender, D5, Twinmotion or Enscape.

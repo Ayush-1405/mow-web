@@ -424,7 +424,7 @@ See OFFICE_STYLE_REFERENCE.md.
 | **core/gltf.js:** the model as glTF 2.0 binary, written here (no library). Metres, Y up (a turn, not a mirror), the plan's middle at 0, 0 (kept in extras); a node per object under a node per kind; symbols named after their blocks; materials named as the drawing's, colours in linear light, light fittings glowing; flat faces. By hand: the house x ±3.115, y 0 … 3, z ±2.115 m, walls 16.4013 m³ from the file's triangles; a bed at its plan place; #cfc8b8 → 0.6240, 0.5776, 0.4793. three.js's own loader opens every file the same. 100 walls, 50 doors: 2000 triangles, 189 KB. | `tests/studio_gltf.test.mjs` (6 tests) |
 | **GLTFOUT** (EXPORTGLTF, GLBOUT), File › Export glTF, Output › Export › glTF (3D), 3D Modeling › View › Export glTF; the 3D view's Export glTF saves what it shows. | `dev/e2e_gltf.mjs` (9 checks: the browser's saved file read back and opened with three.js), command sweep |
 | **Not checked:** the file in Blender / D5 / Twinmotion / Enscape (needs the office's software); no textures, door leaves or glass yet. **To check with the Owner:** the office's renderer and what its importer wants. | KERNEL_EVALUATION.md |
-| Totals | TOTALS_8C |
+| Totals | Node: 621 tests, 616 pass, 5 TODO, 0 fail. Browser: all 32 suites, 840 checks, pass; samples 1–4 pass (TEST_REPORT §41). |
 
 ## Next tasks, in order
 
